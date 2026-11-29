@@ -1,0 +1,115 @@
+import * as Location from 'expo-location';
+import { z } from 'zod';
+
+import { decodeGooglePolyline } from './polyline';
+import type { GeoPoint, PlaceSuggestion, RouteDetails } from './types';
+
+const GOOGLE_MAPS_API_KEY = process.env.EXPO_PUBLIC_GOOGLE_MAPS_API_KEY;
+const ULAANBAATAR_CENTER: GeoPoint = { latitude: 47.9184, longitude: 106.9177 };
+
+const placesResponseSchema = z.object({
+  places: z.array(z.object({
+    id: z.string(),
+    displayName: z.object({ text: z.string() }),
+    formattedAddress: z.string(),
+    location: z.object({ latitude: z.number(), longitude: z.number() }),
+  })).optional(),
+});
+
+const routesResponseSchema = z.object({
+  routes: z.array(z.object({
+    distanceMeters: z.number().nonnegative(),
+    duration: z.string(),
+    polyline: z.object({ encodedPolyline: z.string() }),
+  })).min(1),
+});
+
+export class MapsConfigurationError extends Error {}
+
+export function hasGoogleMapsApiKey(): boolean {
+  return Boolean(GOOGLE_MAPS_API_KEY);
+}
+
+function getApiKey(): string {
+  if (!GOOGLE_MAPS_API_KEY) {
+    throw new MapsConfigurationError('Google Maps API түлхүүр тохируулаагүй байна.');
+  }
+  return GOOGLE_MAPS_API_KEY;
+}
+
+export async function searchGooglePlaces(query: string, signal?: AbortSignal): Promise<PlaceSuggestion[]> {
+  const normalizedQuery = query.trim();
+  if (normalizedQuery.length < 2) return [];
+  const response = await fetch('https://places.googleapis.com/v1/places:searchText', {
+    method: 'POST',
+    signal,
+    headers: {
+      'Content-Type': 'application/json',
+      'X-Goog-Api-Key': getApiKey(),
+      'X-Goog-FieldMask': 'places.id,places.displayName,places.formattedAddress,places.location',
+    },
+    body: JSON.stringify({
+      textQuery: normalizedQuery,
+      languageCode: 'mn',
+      regionCode: 'MN',
+      maxResultCount: 5,
+      locationBias: {
+        circle: { center: ULAANBAATAR_CENTER, radius: 45_000 },
+      },
+    }),
+  });
+  if (!response.ok) throw new Error(`Google Places хүсэлт амжилтгүй боллоо (${response.status}).`);
+  const parsed = placesResponseSchema.safeParse(await response.json());
+  if (!parsed.success) throw new Error('Google Places хариу танигдсангүй.');
+  return (parsed.data.places ?? []).map((place) => ({
+    id: place.id,
+    name: place.displayName.text,
+    address: place.formattedAddress,
+    location: place.location,
+  }));
+}
+
+export async function computeGoogleRoute(origin: GeoPoint, destination: GeoPoint): Promise<RouteDetails> {
+  const response = await fetch('https://routes.googleapis.com/directions/v2:computeRoutes', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'X-Goog-Api-Key': getApiKey(),
+      'X-Goog-FieldMask': 'routes.distanceMeters,routes.duration,routes.polyline.encodedPolyline',
+    },
+    body: JSON.stringify({
+      origin: { location: { latLng: origin } },
+      destination: { location: { latLng: destination } },
+      travelMode: 'DRIVE',
+      routingPreference: 'TRAFFIC_AWARE',
+      computeAlternativeRoutes: false,
+      languageCode: 'mn',
+      units: 'METRIC',
+    }),
+  });
+  if (!response.ok) throw new Error(`Google Routes хүсэлт амжилтгүй боллоо (${response.status}).`);
+  const parsed = routesResponseSchema.safeParse(await response.json());
+  if (!parsed.success) throw new Error('Google Routes хариу танигдсангүй.');
+  const route = parsed.data.routes[0];
+  const durationSeconds = Number.parseInt(route.duration.replace('s', ''), 10);
+  if (!Number.isFinite(durationSeconds)) throw new Error('Маршрутын хугацаа буруу байна.');
+  return {
+    distanceMeters: route.distanceMeters,
+    distanceKm: route.distanceMeters / 1_000,
+    durationSeconds,
+    durationMinutes: Math.max(1, Math.ceil(durationSeconds / 60)),
+    encodedPolyline: route.polyline.encodedPolyline,
+    coordinates: decodeGooglePolyline(route.polyline.encodedPolyline),
+  };
+}
+
+export async function getCurrentPlace(): Promise<PlaceSuggestion> {
+  const permission = await Location.requestForegroundPermissionsAsync();
+  if (!permission.granted) throw new Error('Байршлын зөвшөөрөл олгогдоогүй байна.');
+  const position = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
+  const location = { latitude: position.coords.latitude, longitude: position.coords.longitude };
+  const addresses = await Location.reverseGeocodeAsync(location);
+  const address = addresses[0];
+  const label = [address?.district, address?.street, address?.name].filter(Boolean).join(', ');
+  return { id: 'current-location', name: 'Одоогийн байршил', address: label || 'Таны одоогийн байршил', location };
+}

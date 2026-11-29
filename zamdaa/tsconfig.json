@@ -8,6 +8,9 @@
       ],
       "@/assets/*": [
         "./assets/*"
+      ],
+      "@domain/*": [
+        "./packages/domain/src/*"
       ]
     }
   },
@@ -15,6 +18,11 @@
     "**/*.ts",
     "**/*.tsx",
     ".expo/types/**/*.ts",
-    "expo-env.d.ts"
+    "expo-env.d.ts",
+    "packages/domain/src/**/*.ts"
+  ],
+  "exclude": [
+    "src/components/app-tabs.tsx",
+    "src/components/app-tabs.web.tsx"
   ]
 }

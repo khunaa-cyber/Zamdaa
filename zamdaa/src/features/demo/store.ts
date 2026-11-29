@@ -1,0 +1,82 @@
+import { create } from 'zustand';
+
+import type { BookingStatus } from '@domain/state-machines/booking';
+import type { DemoPaymentMethod, ImpactAnswer } from './fixtures';
+import type { PlaceSuggestion, RouteDetails } from '@/features/maps/types';
+
+type DemoStore = {
+  role: 'passenger' | 'driver';
+  pickup: string;
+  destination: string;
+  departureTime: string;
+  pickupPlace: PlaceSuggestion | null;
+  destinationPlace: PlaceSuggestion | null;
+  routeDetails: RouteDetails | null;
+  demoMode: boolean;
+  womenOnly: boolean;
+  selectedDriverId: string | null;
+  bookingStatus: BookingStatus;
+  paymentMethod: DemoPaymentMethod;
+  paymentCompleted: boolean;
+  impactAnswer: ImpactAnswer | null;
+  driverApproved: boolean;
+  setRole: (role: 'passenger' | 'driver') => void;
+  setRoute: (
+    pickup: string,
+    destination: string,
+    departureTime: string,
+    pickupPlace?: PlaceSuggestion | null,
+    destinationPlace?: PlaceSuggestion | null,
+    routeDetails?: RouteDetails | null,
+  ) => void;
+  setWomenOnly: (enabled: boolean) => void;
+  selectDriver: (driverId: string) => void;
+  setBookingStatus: (status: BookingStatus) => void;
+  setPaymentMethod: (method: DemoPaymentMethod) => void;
+  completePayment: () => void;
+  setImpactAnswer: (answer: ImpactAnswer) => void;
+  approveDriver: () => void;
+  resetDemo: () => void;
+};
+
+export const useDemoStore = create<DemoStore>((set) => ({
+  role: 'passenger',
+  pickup: '3-р хороолол, 14-р байр',
+  destination: 'Эрдэнэ хотхон',
+  departureTime: '09:40',
+  pickupPlace: null,
+  destinationPlace: null,
+  routeDetails: null,
+  demoMode: true,
+  womenOnly: false,
+  selectedDriverId: null,
+  bookingStatus: 'REQUESTED',
+  paymentMethod: 'qpay',
+  paymentCompleted: false,
+  impactAnswer: null,
+  driverApproved: false,
+  setRole: (role) => set({ role }),
+  setRoute: (pickup, destination, departureTime, pickupPlace = null, destinationPlace = null, routeDetails = null) =>
+    set({ pickup, destination, departureTime, pickupPlace, destinationPlace, routeDetails }),
+  setWomenOnly: (womenOnly) => set({ womenOnly }),
+  selectDriver: (selectedDriverId) =>
+    set({ selectedDriverId, bookingStatus: 'ACCEPTED' }),
+  setBookingStatus: (bookingStatus) => set({ bookingStatus }),
+  setPaymentMethod: (paymentMethod) => set({ paymentMethod }),
+  completePayment: () => set({ paymentCompleted: true, bookingStatus: 'COMPLETED' }),
+  setImpactAnswer: (impactAnswer) => set({ impactAnswer }),
+  approveDriver: () => set({ driverApproved: true }),
+  resetDemo: () =>
+    set({
+      role: 'passenger',
+      selectedDriverId: null,
+      bookingStatus: 'REQUESTED',
+      paymentMethod: 'qpay',
+      paymentCompleted: false,
+      impactAnswer: null,
+      driverApproved: false,
+      pickupPlace: null,
+      destinationPlace: null,
+      routeDetails: null,
+    }),
+}));

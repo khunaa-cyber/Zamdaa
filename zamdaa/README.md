@@ -1,88 +1,42 @@
-# Welcome to your Expo app 👋
+# Замдаа Mobile MVP
 
-This is an [Expo](https://expo.dev) project created with [`create-expo-app`](https://www.npmjs.com/package/create-expo-app).
+Улаанбаатарын зорчигч, ижил чиглэлд явж буй жолоочийг холбох Expo Go-compatible зардал хуваалцах демо апп.
 
-## Get started
+## Implemented demo flows
 
-1. Install dependencies
+- Зорчигч: маршрут хайх, жолооч сонгох, идэвхтэй аялал/PIN, демо төлбөр, баримт ба CO₂ асуулга.
+- Жолооч: 5 алхамт демо KYC, маршрут нийтлэх, 15 секундийн хүсэлт, booking state progression, орлогын тойм.
+- Shared domain: fare cap, segmented pricing, adjustments, CO₂ counterfactuals, deterministic matching, booking/seat/payment idempotency.
 
-   ```bash
-   npm install
-   ```
+All user data is synthetic. Demo QPay, KYC, SMS, SOS, location, and payment actions do not contact external services or synchronize across devices.
 
-2. Start the app
-
-   ```bash
-   npx expo start
-   ```
-
-In the output, you'll find options to open the app in a
-
-- [development build](https://docs.expo.dev/develop/development-builds/introduction/)
-- [Android emulator](https://docs.expo.dev/workflow/android-studio-emulator/)
-- [iOS simulator](https://docs.expo.dev/workflow/ios-simulator/)
-- [Expo Go](https://expo.dev/go), a limited sandbox for trying out app development with Expo
-
-You can start developing by editing the files inside the **src/app** directory. This project uses [file-based routing](https://docs.expo.dev/router/introduction).
-
-## Get a fresh project
-
-When you're ready, run:
+## Run
 
 ```bash
-npm run reset-project
+npm install
+npx expo start
 ```
 
-This command will move the starter code to the **example** directory and create a blank **src/app** directory where you can start developing.
+If LAN discovery is unavailable:
 
-### Other setup steps
+```bash
+npx expo start --tunnel
+```
 
-- To set up ESLint for linting, run `npx expo lint`, or follow our guide on ["Using ESLint and Prettier"](https://docs.expo.dev/guides/using-eslint/)
-- If you'd like to set up unit testing, follow our guide on ["Unit Testing with Jest"](https://docs.expo.dev/develop/unit-testing/)
-- Learn more about the TypeScript setup in this template in our guide on ["Using TypeScript"](https://docs.expo.dev/guides/typescript/)
+Open the QR code with Expo Go. The application uses Expo SDK 58 and Expo Router routes under `src/app`.
 
-## Learn more
+Google place search and real route distance require API configuration. See [docs/MAPS.md](./docs/MAPS.md).
 
-To learn more about developing your project with Expo, look at the following resources:
+## Quality checks
 
-- [Expo documentation](https://docs.expo.dev/): Learn fundamentals, or go into advanced topics with our [guides](https://docs.expo.dev/guides).
-- [Learn Expo tutorial](https://docs.expo.dev/tutorial/introduction/): Follow a step-by-step tutorial where you'll create a project that runs on Android, iOS, and the web.
+```bash
+npm run lint
+npm run typecheck
+npm run test
+npx expo-doctor
+npm run build
+```
 
-## Join the community
+## Architecture
 
-Join our community of developers creating universal apps.
-
-- [Expo on GitHub](https://github.com/expo/expo): View our open source platform and contribute.
-- [Discord community](https://chat.expo.dev): Chat with Expo users and ask questions.
-{
-  "tech_stack": {
-    "platform": ["Android", "iOS"],
-    "mobile_framework": "React Native",
-    "development_framework": "Expo",
-    "language": "TypeScript",
-    "navigation": "Expo Router",
-    "styling": "NativeWind",
-    "state_management": "Zustand",
-    "data_fetching": "TanStack Query",
-    "backend": "Supabase",
-    "server_logic": "Supabase Edge Functions",
-    "database": "PostgreSQL",
-    "geospatial_database": "PostGIS",
-    "authentication": "Supabase Auth",
-    "realtime": "Supabase Realtime",
-    "storage": "Supabase Storage",
-    "maps": "React Native Maps",
-    "map_data": "OpenStreetMap",
-    "routing": "OSRM",
-    "gps": "Expo Location",
-    "notifications": "Expo Notifications",
-    "analytics": ["Python", "Pandas", "NumPy"],
-    "machine_learning": "scikit-learn",
-    "simulation": "Monte Carlo",
-    "dashboard": ["React", "Recharts"],
-    "design": "Figma",
-    "version_control": "GitHub",
-    "deployment": ["Expo EAS", "Supabase"],
-    "security": ["RLS", "HTTPS", "SecureStore"]
-  }
-}
+See [ARCHITECTURE.md](./ARCHITECTURE.md), [IMPLEMENTATION_PLAN.md](./IMPLEMENTATION_PLAN.md), and `docs/`. Production Supabase/PostGIS, authenticated API endpoints, private Realtime, web dashboard, and Monte Carlo analytics remain later phases and are not claimed as operational.

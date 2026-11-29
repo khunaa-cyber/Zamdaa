@@ -1,0 +1,12 @@
+{
+  "project": "Zamdaa",
+  "dataStatus": "simulated",
+  "kpis": {
+    "completedSharedRides": { "unit": "rides", "definition": "Bookings reaching COMPLETED" },
+    "averageVehicleOccupancy": { "unit": "people", "definition": "Verified occupants per completed route" },
+    "avoidedVehicleDistance": { "unit": "km", "definition": "Deduplicated counterfactual private-vehicle distance" },
+    "netProjectCo2": { "unit": "kgCO2", "definition": "Avoided emissions minus detour emissions and allocated digital footprint" },
+    "passengerSavings": { "unit": "MNT", "definition": "Taxi benchmark minus final passenger fare" },
+    "driverCostRecovery": { "unit": "percent", "definition": "Driver revenue divided by eligible vehicle cost" }
+  }
+}
