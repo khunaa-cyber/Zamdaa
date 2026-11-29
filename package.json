@@ -1,0 +1,13 @@
+{
+  "name": "zamdaa-monorepo",
+  "private": true,
+  "workspaces": ["zamdaa", "zamdaa/packages/*"],
+  "scripts": {
+    "dev:mobile": "npm run start --workspace zamdaa",
+    "lint": "npm run lint --workspace zamdaa",
+    "typecheck": "npm run typecheck --workspace zamdaa",
+    "test": "npm run test --workspace zamdaa",
+    "build": "npm run build --workspace zamdaa",
+    "dev:web": "echo 'Web app not implemented yet'"
+  }
+}
