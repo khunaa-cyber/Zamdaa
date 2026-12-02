@@ -1,4 +1,3 @@
-<<<<<<< Updated upstream
 # Замдаа — Системийн Архитектурын Баримт
 
 **Төслийн нэр:** Замдаа (Ухаалаг хамтран зорчих систем)  
@@ -307,14 +306,13 @@ zamdaa-app/
 - [ ] **Чиглэл 2 — Зорчигчийн урсгал (Frontend):** Landing page, Хайлт, Тааруулах дэлгэц, Төлбөр/Баримт ба $\text{CO}_2$ асуулга.
 - [ ] **Чиглэл 3 — Жолоочийн урсгал (Frontend):** 5 шаттай KYC, Чиглэл нийтлэх, 15 сек хүсэлт + PIN дэлгэц, Орлогын тайлан.
 - [ ] **Чиглэл 4 — Газрын зураг, SOS & Impact Dashboard:** Интерактив газрын зураг, шууд байршлын хөдөлгөөн, SOS урсгал, SDG KPI самбар.
-=======
 # Замдаа (Zamdaa)
 
 Улаанбаатар хотын ухаалаг хөлбөрлөлт, зардал хуваалцах платформын Expo Go-compatible MVP.
 
 ## Structure
 
-- `zamdaa/` — React Native + Expo Router mobile application
+- `src/app/` — React Native + Expo Router дэлгэцүүд
 - `packages/domain/` — framework-independent pricing, CO2, matching, and booking rules
 - `docs/` — architecture decisions and technical documentation
 - `ARCHITECTURE.md` — selected modular monolith architecture
@@ -327,10 +325,9 @@ npm install
 npm run dev:mobile
 ```
 
-Alternative direct mobile command:
+Alternative direct mobile command (project root-оос):
 
 ```bash
-cd zamdaa
 npx expo start
 npx expo start --tunnel
 ```
@@ -345,4 +342,3 @@ npm run build
 ```
 
 Demo mode is visible in the application and runs with synthetic Ulaanbaatar data. It does not synchronize across devices. Supabase, OSRM, PostGIS, QPay, KYC, SMS, and emergency integrations remain future or adapter-level work until credentials and implementations exist.
->>>>>>> Stashed changes
