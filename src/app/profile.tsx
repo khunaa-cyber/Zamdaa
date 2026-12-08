@@ -8,6 +8,7 @@ import { ScreenContainer } from '@/components/ui/ScreenContainer';
 import { ScreenHeader } from '@/components/ui/ScreenHeader';
 import { demoPassenger } from '@/features/demo/fixtures';
 import { useDemoStore } from '@/features/demo/store';
+import { useDriverStore } from '@/features/driver/store';
 import { colors, radii, spacing } from '@/theme/tokens';
 
 export default function ProfileScreen() {
@@ -17,12 +18,12 @@ export default function ProfileScreen() {
   const resetDemo = useDemoStore((state) => state.resetDemo);
 
   function openPassenger() { setRole('passenger'); router.replace('/'); }
-  function openDriver() { setRole('driver'); router.replace(driverApproved ? '/driver/publish' : '/driver/onboarding'); }
+  function openDriver() { setRole('driver'); router.replace(driverApproved ? '/driver' : '/driver/onboarding'); }
 
   return (
     <View style={styles.page}>
       <ScreenContainer>
-        <ScreenHeader title="Миний профайл" />
+        <ScreenHeader title="Миний профайл" back={role === 'driver' && driverApproved} backFallback="/driver" />
         <View style={styles.profile}>
           <View style={styles.avatar}><AppText size={28} weight="900">{demoPassenger.name.slice(0, 1)}</AppText></View>
           <AppText size={22} weight="900">{demoPassenger.name}</AppText>
@@ -41,7 +42,7 @@ export default function ProfileScreen() {
           <AppText weight="900">Демо горимын тухай</AppText>
           <AppText size={12} tone="secondary">Өгөгдөл зөвхөн энэ апп нээлттэй байх хугацаанд хадгалагдана. Supabase, QPay, SMS, SOS болон төрийн KYC үйлчилгээтэй холбогдоогүй.</AppText>
         </View>
-        <AppButton title="Демо төлөвийг шинэчлэх" variant="secondary" onPress={() => { resetDemo(); router.replace('/'); }} />
+        <AppButton title="Демо төлөвийг шинэчлэх" variant="secondary" onPress={() => { resetDemo(); useDriverStore.getState().reset(); router.replace('/'); }} />
       </ScreenContainer>
       <BottomNav />
     </View>

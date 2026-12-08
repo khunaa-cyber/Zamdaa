@@ -8,6 +8,7 @@ import { ActivityIndicator, StyleSheet, View } from 'react-native';
 import type { GeoPoint } from '@/features/maps/types';
 import { colors, radii, spacing } from '@/theme/tokens';
 import { AppText } from '../ui/AppText';
+import { RouteMap } from '../ui/RouteMap';
 import type { GoogleRouteMapProps } from './GoogleRouteMap';
 
 const GOOGLE_MAPS_API_KEY = process.env.EXPO_PUBLIC_GOOGLE_MAPS_API_KEY;
@@ -46,7 +47,7 @@ const mapElementStyle: CSSProperties = {
   height: '100%',
 };
 
-export function GoogleRouteMap({ origin, destination, routeCoordinates = [], compact = false }: GoogleRouteMapProps) {
+function InteractiveGoogleMap({ origin, destination, routeCoordinates = [], compact = false }: GoogleRouteMapProps) {
   const mapElementRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<google.maps.Map | null>(null);
   const constructorsRef = useRef<MapConstructors | null>(null);
@@ -246,3 +247,9 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surface,
   },
 });
+
+/** Without a key the web build shows the same illustrated map as the demo mode. */
+export function GoogleRouteMap(props: GoogleRouteMapProps) {
+  if (!GOOGLE_MAPS_API_KEY) return <RouteMap compact={props.compact} showCar={false} />;
+  return <InteractiveGoogleMap {...props} />;
+}

@@ -1,75 +1,252 @@
-import { router } from 'expo-router';
-import { Controller, useForm, useWatch } from 'react-hook-form';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { calculatePassengerFare } from '@domain/engines/pricing';
+import { router, useLocalSearchParams } from 'expo-router';
+import { useState } from 'react';
+import { Pressable, StyleSheet, Text, TextInput, View, type GestureResponderEvent, type LayoutChangeEvent } from 'react-native';
 import { z } from 'zod';
 
-import { AppButton } from '@/components/ui/AppButton';
-import { AppText } from '@/components/ui/AppText';
-import { BottomNav } from '@/components/ui/BottomNav';
-import { LocationInput } from '@/components/ui/LocationInput';
-import { RouteMap } from '@/components/ui/RouteMap';
-import { ScreenContainer } from '@/components/ui/ScreenContainer';
-import { ScreenHeader } from '@/components/ui/ScreenHeader';
-import { demoRoute } from '@/features/demo/fixtures';
-import { useDemoStore } from '@/features/demo/store';
-import { colors, radii, spacing } from '@/theme/tokens';
+import { DriverMap, MapPill } from '@/components/driver/DriverMap';
+import { Card, Chip, DriverScreen, LimeButton, Row, SectionTitle, ToggleRow, TopBar, driverText, mnt } from '@/components/driver/DriverUi';
+import { estimateDriverRoute } from '@/features/demo/selectors';
+import { driverStartXY, weekdayLabels, type MapXY, type RecurringRoute, type Weekday } from '@/features/driver/fixtures';
+import { useDriverStore } from '@/features/driver/store';
+import { goBack } from '@/features/ui/navigation';
+import { driverColors as c } from '@/theme/tokens';
 
-const routeSchema = z.object({ from: z.string().min(3), to: z.string().min(3), seats: z.number().int().min(1).max(4), maxDetourKm: z.number().min(0).max(5) });
-type RouteForm = z.infer<typeof routeSchema>;
+const DEFAULT_ROUTE_KM = 12;
+const TYPICAL_SHARED_KM = 6;
+const MAX_DESTINATION = 30;
+const waitOptions = [5, 10, 15] as const;
+const moreWaitOptions = [20, 30, 45] as const;
+const timeOptions = ['06:30', '07:00', '07:30', '08:00', '08:30', '12:30', '17:30', '18:10', '18:40'] as const;
+const weekdays: Weekday[] = [1, 2, 3, 4, 5, 6, 7];
 
-export default function PublishRouteScreen() {
-  const setRoute = useDemoStore((state) => state.setRoute);
-  const { control, handleSubmit, setValue } = useForm<RouteForm>({ defaultValues: { from: '3-р хороолол, 14-р байр', to: 'Шангри-Ла төв', seats: 3, maxDetourKm: 1.5 } });
-  const seats = useWatch({ control, name: 'seats' });
-  const maxDetourKm = useWatch({ control, name: 'maxDetourKm' });
+/** Demo destinations the driver can tap on the map. */
+const mapDestinations: { name: string; xy: MapXY }[] = [
+  { name: 'Зайсан', xy: { x: 0.25, y: 0.9 } },
+  { name: 'Сүхбаатарын талбай', xy: { x: 0.84, y: 0.4 } },
+  { name: 'Шангри-Ла төв', xy: { x: 0.62, y: 0.86 } },
+  { name: 'МУИС, 2-р байр', xy: { x: 0.84, y: 0.16 } },
+  { name: 'Улсын их дэлгүүр', xy: { x: 0.5, y: 0.64 } },
+];
 
-  function publish(values: RouteForm) {
-    const parsed = routeSchema.safeParse(values);
-    if (!parsed.success) return;
-    setRoute(parsed.data.from, parsed.data.to, demoRoute.departureTime);
-    router.push('/driver/request');
-  }
+const offerSchema = z.object({
+  destination: z.string().trim().min(2, 'Хаашаа явахаа бичнэ үү.').max(MAX_DESTINATION),
+  waitMinutes: z.number().int().min(1).max(60),
+  seats: z.number().int().min(1).max(4),
+});
 
+const routeSchema = z.object({
+  from: z.string().trim().min(3, 'Хаанаас хөдлөхөө оруулна уу.'),
+  to: z.string().trim().min(3, 'Хаашаа явахаа оруулна уу.'),
+  days: z.array(z.number().int().min(1).max(7)).min(1, 'Дор хаяж нэг өдөр сонгоно уу.'),
+});
+
+const range = (a: number, b: number, format: (value: number) => string) => (a === b ? format(a) : `${format(a)}–${format(b)}`);
+
+function PreferencesCard() {
+  const preferences = useDriverStore((state) => state.preferences);
+  const setPreferences = useDriverStore((state) => state.setPreferences);
   return (
-    <View style={styles.page}>
-      <ScreenContainer>
-        <ScreenHeader eyebrow="Жолоочийн горим" title="Маршрут нийтлэх" />
-        <Controller control={control} name="from" render={({ field: fromField }) => (
-          <Controller control={control} name="to" render={({ field: toField }) => (
-            <LocationInput pickup={fromField.value} destination={toField.value} onPickupChange={fromField.onChange} onDestinationChange={toField.onChange} />
-          )} />
-        )} />
-        <View style={styles.optionsCard}>
-          <AppText weight="900">Суудлын тоо</AppText>
-          <View style={styles.stepper}>{[1, 2, 3, 4].map((value) => <Pressable key={value} onPress={() => setValue('seats', value)} style={[styles.step, seats === value && styles.stepActive]}><AppText weight="900" tone={seats === value ? 'inverse' : 'primary'}>{value}</AppText></Pressable>)}</View>
-          <View style={styles.divider} />
-          <AppText weight="900">Зөвшөөрөх тойруу зам</AppText>
-          <View style={styles.stepper}>{[0.5, 1.5, 3].map((value) => <Pressable key={value} onPress={() => setValue('maxDetourKm', value)} style={[styles.detour, maxDetourKm === value && styles.stepActive]}><AppText size={12} weight="800" tone={maxDetourKm === value ? 'inverse' : 'primary'}>{value} км</AppText></Pressable>)}</View>
-        </View>
-        <View style={styles.map}><RouteMap compact /></View>
-        <View style={styles.estimate}>
-          <View><AppText size={11} tone="secondary">Тооцоолсон зардал</AppText><AppText size={21} weight="900">6,600₮</AppText></View>
-          <View style={styles.right}><AppText size={11} tone="secondary">Нөхөх боломж</AppText><AppText size={21} weight="900" style={styles.green}>68%</AppText></View>
-        </View>
-        <AppButton title="Маршрут нийтлэх" onPress={handleSubmit(publish)} />
-        <AppText size={11} tone="secondary" style={styles.center}>Демо маршрут · Бусад төхөөрөмжтэй синк хийхгүй</AppText>
-      </ScreenContainer>
-      <BottomNav />
+    <Card>
+      <ToggleRow title="Зөвхөн эмэгтэй зорчигч" description="Эмэгтэй жолоочид илүү аюулгүй сонголт" value={preferences.womenOnlyPassengers} onChange={(value) => setPreferences({ womenOnlyPassengers: value })} />
+      <ToggleRow title="Тамхи татахгүй" value={preferences.noSmoking} onChange={(value) => setPreferences({ noSmoking: value })} />
+      <ToggleRow title="Ачаа тээш зөвшөөрнө" description="Унтраавал ачаатай хүсэлт харагдахгүй" value={preferences.luggageOk} onChange={(value) => setPreferences({ luggageOk: value })} />
+    </Card>
+  );
+}
+
+function Field({ label, value, onChange, placeholder, error, icon, helper, max }: { label: string; value: string; onChange: (value: string) => void; placeholder: string; error?: string; icon: string; helper?: string; max?: number }) {
+  const [focused, setFocused] = useState(false);
+  return (
+    <View style={styles.field}>
+      <Text style={styles.label}>{label} <Text style={styles.required}>*</Text></Text>
+      <View style={[styles.inputBox, focused && styles.inputFocused, error ? styles.inputError : null]}>
+        <Text style={styles.inputIcon}>{icon}</Text>
+        <TextInput
+          accessibilityLabel={label}
+          value={value}
+          onChangeText={onChange}
+          onFocus={() => setFocused(true)}
+          onBlur={() => setFocused(false)}
+          placeholder={placeholder}
+          placeholderTextColor={c.muted}
+          maxLength={max}
+          style={styles.input}
+        />
+      </View>
+      <View style={styles.helperRow}>
+        <Text style={[styles.helper, error ? styles.errorText : null]}>{error ?? helper ?? ''}</Text>
+        {max ? <Text style={styles.helper}>{value.length}/{max}</Text> : null}
+      </View>
     </View>
   );
 }
 
+function QuickOfferEditor() {
+  const publishOffer = useDriverStore((state) => state.publishOffer);
+  const offer = useDriverStore((state) => state.offer);
+  const [destination, setDestination] = useState(offer?.destination ?? '');
+  const [waitMinutes, setWaitMinutes] = useState<number>(offer?.waitMinutes ?? 5);
+  const [showMoreWait, setShowMoreWait] = useState(false);
+  const [seats, setSeats] = useState(offer?.seats ?? 3);
+  const [error, setError] = useState<string | undefined>();
+  const [mapWidth, setMapWidth] = useState(0);
+  const MAP_HEIGHT = 300;
+
+  const picked = mapDestinations.find((item) => item.name === destination.trim());
+  const fullFare = calculatePassengerFare({ passengerCount: seats, sharedDistanceKm: TYPICAL_SHARED_KM, additionalDetourKm: 1.5 }).farePerPassenger;
+  const soloFare = calculatePassengerFare({ passengerCount: 1, sharedDistanceKm: TYPICAL_SHARED_KM, additionalDetourKm: 1 }).farePerPassenger;
+  const estimate = estimateDriverRoute({ routeKm: DEFAULT_ROUTE_KM, seats, maxDetourKm: 1.5 });
+
+  function tapMap(event: GestureResponderEvent) {
+    if (!mapWidth) return;
+    const x = event.nativeEvent.locationX / mapWidth;
+    const y = event.nativeEvent.locationY / MAP_HEIGHT;
+    const nearest = [...mapDestinations].sort((a, b) => Math.hypot(a.xy.x - x, a.xy.y - y) - Math.hypot(b.xy.x - x, b.xy.y - y))[0];
+    setDestination(nearest.name);
+    setError(undefined);
+  }
+
+  function submit() {
+    const parsed = offerSchema.safeParse({ destination, waitMinutes, seats });
+    if (!parsed.success) {
+      setError(parsed.error.issues[0]?.message);
+      return;
+    }
+    publishOffer(parsed.data);
+    router.replace('/driver/requests');
+  }
+
+  return (
+    <DriverScreen
+      top={<TopBar title="Хурдан санал" onBack={() => goBack('/driver')} />}
+      footer={<LimeButton title={offer ? 'Санал шинэчлэх' : 'Санал илгээх'} disabled={destination.trim().length < 2} onPress={submit} />}>
+      <View onLayout={(event: LayoutChangeEvent) => setMapWidth(event.nativeEvent.layout.width)}>
+        <DriverMap
+          height={MAP_HEIGHT}
+          car={driverStartXY}
+          radius={{ ...driverStartXY, size: 150 }}
+          route={picked ? [driverStartXY, picked.xy] : []}
+          stops={mapDestinations.map((item) => ({ id: item.name, label: item.name, x: item.xy.x, y: item.xy.y, tone: item.name === picked?.name ? 'dropoff' : 'stop' }))}
+          accessibilityLabel="Очих цэгээ газрын зурагт дарж сонгоно">
+          <Pressable accessibilityRole="button" accessibilityLabel="Газрын зураг дээр дарж очих цэг сонгох" onPress={tapMap} style={StyleSheet.absoluteFill} />
+          <View pointerEvents="none" style={styles.hint}><Text style={styles.hintIcon}>⌖</Text><Text style={styles.hintText}>Очих цэгээ газрын зурагт дарна уу</Text></View>
+          <MapPill label={`${waitMinutes} мин · ${seats} суудал`} style={styles.mapPill} />
+        </DriverMap>
+      </View>
+      <View style={styles.body}>
+        <Field label="Хаашаа явах вэ?" icon="⌾" value={destination} onChange={(value) => { setDestination(value); setError(undefined); }} placeholder="Жишээ нь: Зайсан" helper="Хаашаа явахаа цөөн үгээр тодорхойлно уу" error={error} max={MAX_DESTINATION} />
+
+        <Text style={styles.label}>Хүлээх хугацаа</Text>
+        <View style={styles.wrap}>
+          {waitOptions.map((minutes) => <Chip key={minutes} label={`${minutes} мин`} selected={waitMinutes === minutes} onPress={() => { setWaitMinutes(minutes); setShowMoreWait(false); }} />)}
+          <Chip role="button" label={waitOptions.some((m) => m === waitMinutes) ? '✎ Бусад' : `✎ ${waitMinutes} мин`} selected={!waitOptions.some((m) => m === waitMinutes)} accessibilityLabel="Бусад хугацаа" onPress={() => setShowMoreWait((value) => !value)} />
+        </View>
+        {showMoreWait ? <View style={[styles.wrap, styles.more]}>{moreWaitOptions.map((minutes) => <Chip key={minutes} label={`${minutes} мин`} selected={waitMinutes === minutes} onPress={() => { setWaitMinutes(minutes); setShowMoreWait(false); }} />)}</View> : null}
+
+        <Text style={styles.label}>Суудлын тоо</Text>
+        <View style={styles.wrap}>{[1, 2, 3, 4].map((value) => <Chip key={value} grow label={`${value}`} accessibilityLabel={`${value} суудал`} selected={seats === value} onPress={() => setSeats(value)} />)}</View>
+
+        <Card tone="lime" style={styles.estimate}>
+          <View style={styles.rowBetween}>
+            <Text style={driverText.small}>Зорчигч нэг бүрийн үнэ</Text>
+            <Text style={driverText.priceBig}>{range(fullFare, soloFare, mnt)}<Text style={driverText.small}> /суудал</Text></Text>
+          </View>
+          <Row label="Бүтэн дүүрвэл танд (10% хассан)" value={`≈ ${mnt(estimate.maxRevenueMnt)}`} />
+          <Row label="Шатахууны нөхөлт" value={range(estimate.minCoveragePercent, estimate.maxCoveragePercent, (value) => `${value}%`)} valueTone="success" />
+          <Text style={driverText.small}>Үнийг систем зардал хуваалтаар тооцно: орлого машины зардлаас хэтрэхгүй (≤100%).</Text>
+        </Card>
+
+        <SectionTitle>Зорчигчийн тохиргоо</SectionTitle>
+        <PreferencesCard />
+      </View>
+    </DriverScreen>
+  );
+}
+
+function RecurringRouteEditor({ id }: { id?: string }) {
+  const existing = useDriverStore((state) => state.routes.find((route) => route.id === id));
+  const saveRoute = useDriverStore((state) => state.saveRoute);
+  const [from, setFrom] = useState(existing?.from ?? 'Гэр — 32-р хороо');
+  const [to, setTo] = useState(existing?.to ?? 'Ажил — Сүхбаатарын талбай');
+  const [departureTime, setDepartureTime] = useState(existing?.departureTime ?? '07:30');
+  const [days, setDays] = useState<Weekday[]>(existing ? [...existing.days] : [1, 2, 3, 4, 5]);
+  const [seats, setSeats] = useState(existing?.seats ?? 3);
+  const [maxDetourKm, setMaxDetourKm] = useState(existing?.maxDetourKm ?? 1.5);
+  const [errors, setErrors] = useState<Partial<Record<'from' | 'to' | 'days', string>>>({});
+  const routeKm = existing?.routeKm ?? DEFAULT_ROUTE_KM;
+  const estimate = estimateDriverRoute({ routeKm, seats, maxDetourKm });
+
+  function save() {
+    const parsed = routeSchema.safeParse({ from, to, days });
+    if (!parsed.success) {
+      const next: typeof errors = {};
+      for (const issue of parsed.error.issues) {
+        const field = issue.path[0];
+        if (field === 'from' || field === 'to' || field === 'days') next[field] = issue.message;
+      }
+      setErrors(next);
+      return;
+    }
+    const route: RecurringRoute = { id: existing?.id ?? `route-${Date.now()}`, from: parsed.data.from, to: parsed.data.to, departureTime, days, routeKm, seats, maxDetourKm, active: true };
+    saveRoute(route);
+    goBack('/driver');
+  }
+
+  return (
+    <DriverScreen
+      top={<TopBar title={existing ? 'Маршрут засах' : 'Давтагдах маршрут'} onBack={() => goBack('/driver')} />}
+      footer={<LimeButton title={existing ? 'Хадгалах' : 'Маршрут нэмэх'} onPress={save} />}>
+      <View style={styles.body}>
+        <Field label="Хаанаас" icon="◉" value={from} onChange={(value) => { setFrom(value); setErrors((e) => ({ ...e, from: undefined })); }} placeholder="Гэр" error={errors.from} />
+        <Field label="Хаашаа" icon="⌾" value={to} onChange={(value) => { setTo(value); setErrors((e) => ({ ...e, to: undefined })); }} placeholder="Ажил" error={errors.to} />
+        <Text style={styles.label}>Хөдлөх цаг</Text>
+        <View style={styles.wrap}>{timeOptions.map((time) => <Chip key={time} label={time} selected={departureTime === time} onPress={() => setDepartureTime(time)} />)}</View>
+        <Text style={styles.label}>Давтагдах өдрүүд</Text>
+        <View style={styles.wrap}>
+          {weekdays.map((day) => <Chip key={day} role="checkbox" label={weekdayLabels[day]} selected={days.includes(day)} onPress={() => { setDays((current) => (current.includes(day) ? current.filter((item) => item !== day) : [...current, day].sort())); setErrors((e) => ({ ...e, days: undefined })); }} />)}
+        </View>
+        {errors.days ? <Text style={[styles.helper, styles.errorText]}>{errors.days}</Text> : null}
+        <Text style={styles.label}>Суудлын тоо</Text>
+        <View style={styles.wrap}>{[1, 2, 3, 4].map((value) => <Chip key={value} grow label={`${value}`} accessibilityLabel={`${value} суудал`} selected={seats === value} onPress={() => setSeats(value)} />)}</View>
+        <Text style={styles.label}>Зөвшөөрөх тойруу зам</Text>
+        <View style={styles.wrap}>{[0.5, 1.5, 3].map((value) => <Chip key={value} grow label={`${value} км`} selected={maxDetourKm === value} onPress={() => setMaxDetourKm(value)} />)}</View>
+        <Card tone="lime" style={styles.estimate}>
+          <Row label={`Нэг аялал · ~${routeKm} км`} value={`${range(estimate.minPassengers, estimate.maxPassengers, String)} зорчигч`} />
+          <Row label="Танд орох (10% хассан)" value={range(estimate.minRevenueMnt, estimate.maxRevenueMnt, mnt)} valueTone="indigo" />
+          <Row label="Шатахууны нөхөлт" value={range(estimate.minCoveragePercent, estimate.maxCoveragePercent, (value) => `${value}%`)} valueTone="success" />
+        </Card>
+        <SectionTitle>Зорчигчийн тохиргоо</SectionTitle>
+        <PreferencesCard />
+      </View>
+    </DriverScreen>
+  );
+}
+
+export default function DriverPublishScreen() {
+  const { id, mode } = useLocalSearchParams<{ id?: string; mode?: string }>();
+  return id || mode === 'recurring' ? <RecurringRouteEditor id={id} /> : <QuickOfferEditor />;
+}
+
 const styles = StyleSheet.create({
-  page: { flex: 1, backgroundColor: colors.background },
-  optionsCard: { backgroundColor: colors.surface, borderRadius: radii.lg, padding: spacing.lg, marginTop: spacing.md, gap: spacing.md },
-  stepper: { flexDirection: 'row', gap: spacing.sm },
-  step: { width: 48, height: 44, alignItems: 'center', justifyContent: 'center', borderRadius: radii.md, backgroundColor: colors.surfaceMuted, borderWidth: 1, borderColor: colors.border },
-  detour: { minWidth: 72, height: 44, alignItems: 'center', justifyContent: 'center', borderRadius: radii.pill, backgroundColor: colors.surfaceMuted, borderWidth: 1, borderColor: colors.border },
-  stepActive: { backgroundColor: colors.primaryDark, borderColor: colors.primaryDark },
-  divider: { height: 1, backgroundColor: colors.border },
-  map: { marginTop: spacing.md },
-  estimate: { flexDirection: 'row', justifyContent: 'space-between', backgroundColor: colors.mint, borderRadius: radii.lg, padding: spacing.lg, marginVertical: spacing.md },
-  right: { alignItems: 'flex-end' },
-  green: { color: colors.primary },
-  center: { textAlign: 'center', marginTop: spacing.sm },
+  body: { paddingHorizontal: 16, paddingTop: 16 },
+  hint: { position: 'absolute', top: 12, left: 12, right: 12, flexDirection: 'row', alignItems: 'center', gap: 10, height: 46, paddingHorizontal: 14, borderRadius: 14, backgroundColor: '#FFFFFF', shadowColor: '#000', shadowOpacity: 0.08, shadowRadius: 8, shadowOffset: { width: 0, height: 2 }, elevation: 2 },
+  hintIcon: { fontSize: 18, color: c.indigo },
+  hintText: { fontSize: 14, color: c.text },
+  mapPill: { left: 12, top: 120 },
+  field: { marginBottom: 8 },
+  label: { fontSize: 15, fontWeight: '800', color: c.text, marginBottom: 8, marginTop: 6 },
+  required: { color: c.danger },
+  inputBox: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 60, paddingHorizontal: 16, borderRadius: 16, borderWidth: 1.5, borderColor: c.line, backgroundColor: '#FFFFFF' },
+  inputFocused: { borderColor: c.indigo },
+  inputError: { borderColor: c.danger },
+  inputIcon: { fontSize: 18, color: c.indigo },
+  input: { flex: 1, minHeight: 56, fontSize: 18, fontWeight: '800', color: c.text },
+  helperRow: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 6 },
+  helper: { fontSize: 12, color: c.muted },
+  errorText: { color: c.danger },
+  wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 8 },
+  more: { marginTop: -2 },
+  estimate: { marginTop: 10 },
+  rowBetween: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
 });

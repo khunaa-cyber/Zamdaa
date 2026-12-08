@@ -1,4 +1,4 @@
-import { router } from 'expo-router';
+import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { AppButton } from '@/components/ui/AppButton';
@@ -7,29 +7,50 @@ import { FareBreakdown } from '@/components/ui/FareBreakdown';
 import { ImpactCard } from '@/components/ui/ImpactCard';
 import { ScreenContainer } from '@/components/ui/ScreenContainer';
 import { ScreenHeader } from '@/components/ui/ScreenHeader';
-import { demoImpactByAnswer, impactOptions } from '@/features/demo/fixtures';
-import { calculateDemoFare } from '@/features/demo/selectors';
+import { impactOptions } from '@/features/demo/fixtures';
+import { calculateTripImpactKg, findDemoDriver, quoteTrip } from '@/features/demo/selectors';
 import { useDemoStore } from '@/features/demo/store';
+import { finishFlow } from '@/features/ui/navigation';
 import { colors, radii, spacing } from '@/theme/tokens';
+
+const mnt = (value: number) => `${value.toLocaleString('mn-MN')}₮`;
 
 export default function ReceiptScreen() {
   const answer = useDemoStore((state) => state.impactAnswer);
   const routeDistanceKm = useDemoStore((state) => state.routeDetails?.distanceKm);
+  const selectedDriverId = useDemoStore((state) => state.selectedDriverId);
+  const paymentMethod = useDemoStore((state) => state.paymentMethod);
   const setImpactAnswer = useDemoStore((state) => state.setImpactAnswer);
-  const impact = answer ? demoImpactByAnswer[answer] : 0;
-  const fare = calculateDemoFare(routeDistanceKm);
+  const resetTrip = useDemoStore((state) => state.resetTrip);
+  const [rating, setRating] = useState(0);
+  const driver = findDemoDriver(selectedDriverId);
+  const quote = quoteTrip(driver, routeDistanceKm);
+  const impact = answer ? calculateTripImpactKg(answer, quote.distanceKm, quote.detourKm) : 0;
+
+  function finish() {
+    resetTrip();
+    finishFlow('/');
+  }
 
   return (
     <ScreenContainer>
       <ScreenHeader title="Баримт ба нөлөөлөл" demo={false} />
       <View style={styles.success}>
         <View style={styles.check}><AppText tone="inverse" size={24} weight="900">✓</AppText></View>
-        <View><AppText size={19} weight="900">Төлбөр амжилттай</AppText><AppText size={12} tone="secondary">Демо гүйлгээ · ZM-2026-1125</AppText></View>
+        <View><AppText size={19} weight="900">Төлбөр амжилттай</AppText><AppText size={12} tone="secondary">Демо гүйлгээ · {paymentMethod === 'qpay' ? 'QPay' : 'Бэлэн'} · {driver.name}</AppText></View>
       </View>
-      <FareBreakdown rows={[{ label: 'Аяллын төлбөр', value: `${fare.farePerPassenger.toLocaleString('mn-MN')}₮` }, { label: 'Таксинаас хэмнэсэн', value: `${fare.passengerSavings.toLocaleString('mn-MN')}₮`, positive: true }]} totalLabel="Төлсөн" total={`${fare.farePerPassenger.toLocaleString('mn-MN')}₮`} />
+      <FareBreakdown
+        rows={[
+          { label: `Аяллын төлбөр · ${quote.distanceKm.toFixed(1)} км`, value: mnt(quote.farePerPassenger) },
+          { label: `${driver.name}-д (90%)`, value: mnt(quote.driverSharePerPassenger) },
+          { label: 'Таксинаас хэмнэсэн', value: mnt(quote.passengerSavings), positive: true },
+        ]}
+        totalLabel="Төлсөн"
+        total={mnt(quote.farePerPassenger)}
+      />
 
       <AppText style={styles.question} size={17} weight="900">Замдаа байгаагүй бол та юугаар зорчих байсан бэ?</AppText>
-      <AppText size={12} tone="secondary">Таны хариултаар байгаль орчны тооцоог шинэчилнэ.</AppText>
+      <AppText size={12} tone="secondary">Хариултаар CO₂-ийг шударгаар тооцно: такси/машиныг орлосон үед л хэмнэлт, тойруу замыг хасна.</AppText>
       <View style={styles.options}>
         {impactOptions.map((option) => {
           const selected = answer === option.value;
@@ -38,9 +59,16 @@ export default function ReceiptScreen() {
       </View>
       {answer ? <ImpactCard valueKg={impact} /> : <View style={styles.placeholder}><AppText size={12} tone="secondary">Хариултаа сонгосны дараа тооцоолсон CO₂ нөлөө харагдана.</AppText></View>}
 
-      <AppText style={styles.ratingTitle} weight="900">Жолоочийг үнэлэх</AppText>
-      <View style={styles.rating}>{[1, 2, 3, 4, 5].map((star) => <Pressable key={star} accessibilityLabel={`${star} од`} hitSlop={8}><AppText size={28} style={styles.star}>★</AppText></Pressable>)}</View>
-      <AppButton title="Дуусгах" disabled={!answer} onPress={() => router.replace('/')} />
+      <AppText style={styles.ratingTitle} weight="900">{driver.name}-г үнэлэх</AppText>
+      <View style={styles.rating}>
+        {[1, 2, 3, 4, 5].map((star) => (
+          <Pressable key={star} accessibilityRole="button" accessibilityLabel={`${star} од`} accessibilityState={{ selected: star <= rating }} hitSlop={8} onPress={() => setRating(star)}>
+            <AppText size={30} style={star <= rating ? styles.starOn : styles.starOff}>★</AppText>
+          </Pressable>
+        ))}
+        {rating ? <AppText size={12} tone="secondary" style={styles.ratingLabel}>{rating}/5 · баярлалаа!</AppText> : null}
+      </View>
+      <AppButton title={answer ? 'Дуусгах' : 'Асуултад хариулаад дуусгана уу'} disabled={!answer} onPress={finish} />
     </ScreenContainer>
   );
 }
@@ -54,6 +82,8 @@ const styles = StyleSheet.create({
   selected: { backgroundColor: colors.primaryDark, borderColor: colors.primaryDark },
   placeholder: { minHeight: 90, justifyContent: 'center', padding: spacing.lg, borderRadius: radii.lg, borderWidth: 1, borderStyle: 'dashed', borderColor: colors.border },
   ratingTitle: { marginTop: spacing.xl },
-  rating: { flexDirection: 'row', gap: spacing.sm, marginVertical: spacing.md },
-  star: { color: colors.accent },
+  rating: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginVertical: spacing.md },
+  starOn: { color: colors.accent },
+  starOff: { color: colors.border },
+  ratingLabel: { marginLeft: spacing.sm },
 });

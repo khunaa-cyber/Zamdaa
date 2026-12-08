@@ -1,0 +1,255 @@
+import { useEffect, useState, type ReactNode } from 'react';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+
+import { BottomNav } from '@/components/ui/BottomNav';
+import { driverColors as c } from '@/theme/tokens';
+
+export const mnt = (value: number) => `₮${Math.round(value).toLocaleString('mn-MN')}`;
+
+/** Re-renders every `intervalMs`; drives countdowns and the waiting timer. */
+export function useNow(intervalMs = 1000): number {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const id = setInterval(() => setNow(Date.now()), intervalMs);
+    return () => clearInterval(id);
+  }, [intervalMs]);
+  return now;
+}
+
+export function formatClock(totalSeconds: number): string {
+  const seconds = Math.max(0, Math.floor(totalSeconds));
+  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+}
+
+/** Page shell for driver screens: safe area, scroll, bottom tabs. */
+export function DriverScreen({ children, top, footer }: { children: ReactNode; top?: ReactNode; footer?: ReactNode }) {
+  return (
+    <View style={styles.page}>
+      <SafeAreaView edges={['top', 'left', 'right']} style={styles.safe}>
+        {top}
+        <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} contentContainerStyle={styles.scroll}>
+          <View style={styles.column}>{children}</View>
+        </ScrollView>
+        {footer ? <View style={styles.footer}><View style={styles.column}>{footer}</View></View> : null}
+      </SafeAreaView>
+      <BottomNav />
+    </View>
+  );
+}
+
+/** "‹  Хурдан санал  Цуцлах" header. */
+export function TopBar({ title, onBack, right }: { title: string; onBack?: () => void; right?: ReactNode }) {
+  return (
+    <View style={styles.topBar}>
+      <View style={styles.topSide}>
+        {onBack ? (
+          <Pressable accessibilityRole="button" accessibilityLabel="Буцах" onPress={onBack} style={styles.iconButton}>
+            <Text style={styles.chevron}>‹</Text>
+          </Pressable>
+        ) : null}
+      </View>
+      <Text accessibilityRole="header" style={styles.topTitle}>{title}</Text>
+      <View style={[styles.topSide, styles.topRight]}>{right}</View>
+    </View>
+  );
+}
+
+export function LimeButton({ title, onPress, disabled, loading, icon, tone = 'lime', accessibilityLabel, style }: { title: string; onPress: () => void; disabled?: boolean; loading?: boolean; icon?: string; tone?: 'lime' | 'ink' | 'outline' | 'danger'; accessibilityLabel?: string; style?: StyleProp<ViewStyle> }) {
+  const off = disabled || loading;
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel ?? title}
+      accessibilityState={{ disabled: off, busy: loading }}
+      disabled={off}
+      onPress={onPress}
+      style={({ pressed }) => [styles.button, styles[`button_${tone}`], pressed && styles.pressed, off && styles.disabled, style]}>
+      {loading ? <ActivityIndicator color={c.ink} /> : (
+        <Text style={[styles.buttonText, (tone === 'ink' || tone === 'danger') && styles.buttonTextInverse]}>{icon ? `${icon}  ` : ''}{title}</Text>
+      )}
+    </Pressable>
+  );
+}
+
+export function Card({ children, tone = 'surface', style }: { children: ReactNode; tone?: 'surface' | 'lime' | 'indigo' | 'amber' | 'success' | 'muted' | 'ink'; style?: StyleProp<ViewStyle> }) {
+  return <View style={[styles.card, styles[`card_${tone}`], style]}>{children}</View>;
+}
+
+export function Row({ label, value, strong, valueTone }: { label: string; value: string; strong?: boolean; valueTone?: 'indigo' | 'success' }) {
+  return (
+    <View style={styles.row}>
+      <Text style={styles.rowLabel}>{label}</Text>
+      <Text style={[styles.rowValue, strong && styles.rowStrong, valueTone === 'indigo' && styles.indigoText, valueTone === 'success' && styles.successText]}>{value}</Text>
+    </View>
+  );
+}
+
+/** Rounded option chip; selected = indigo (as in the reference "5 мин"). */
+export function Chip({ label, selected, onPress, accessibilityLabel, role = 'radio', grow }: { label: string; selected: boolean; onPress: () => void; accessibilityLabel?: string; role?: 'checkbox' | 'radio' | 'button'; grow?: boolean }) {
+  return (
+    <Pressable
+      accessibilityRole={role}
+      accessibilityState={role === 'button' ? undefined : { checked: selected }}
+      accessibilityLabel={accessibilityLabel ?? label}
+      onPress={onPress}
+      style={[styles.chip, grow && styles.grow, selected && styles.chipActive]}>
+      <Text style={[styles.chipText, selected && styles.chipTextActive]}>{label}</Text>
+    </Pressable>
+  );
+}
+
+export function Tag({ label, tone = 'muted' }: { label: string; tone?: 'muted' | 'amber' | 'success' | 'indigo' | 'lime' }) {
+  return <View style={[styles.tag, styles[`tag_${tone}`]]}><Text style={[styles.tagText, styles[`tagText_${tone}`]]}>{label}</Text></View>;
+}
+
+/** A large, one-tap switch row (driving-safe target size). */
+export function ToggleRow({ title, description, value, onChange }: { title: string; description?: string; value: boolean; onChange: (value: boolean) => void }) {
+  return (
+    <Pressable accessibilityRole="switch" accessibilityState={{ checked: value }} accessibilityLabel={title} onPress={() => onChange(!value)} style={styles.toggleRow}>
+      <View style={styles.grow}>
+        <Text style={styles.toggleTitle}>{title}</Text>
+        {description ? <Text style={styles.small}>{description}</Text> : null}
+      </View>
+      <View style={[styles.track, value && styles.trackOn]}><View style={[styles.thumb, value && styles.thumbOn]} /></View>
+    </Pressable>
+  );
+}
+
+export function Meter({ percent }: { percent: number }) {
+  return <View style={styles.meter}><View style={[styles.meterFill, { width: `${Math.max(0, Math.min(100, percent))}%` }]} /></View>;
+}
+
+export function SectionTitle({ children, action }: { children: string; action?: ReactNode }) {
+  return (
+    <View style={styles.section}>
+      <Text style={styles.sectionText}>{children}</Text>
+      {action}
+    </View>
+  );
+}
+
+/** Bottom sheet that overlaps the map above it. */
+export function Sheet({ children, style }: { children: ReactNode; style?: StyleProp<ViewStyle> }) {
+  return (
+    <View style={[styles.sheet, style]}>
+      <View style={styles.handle} />
+      {children}
+    </View>
+  );
+}
+
+export type StepState = 'done' | 'current' | 'todo';
+/** Horizontal status stepper (Нээлттэй — Дүүрсэн — Аялж байна — Хүргэж байна — Дууссан). */
+export function Stepper({ steps, current }: { steps: readonly string[]; current: number }) {
+  return (
+    <View accessibilityLabel={`Төлөв: ${steps[current]}`} style={styles.stepper}>
+      {steps.map((step, index) => {
+        const state: StepState = index < current ? 'done' : index === current ? 'current' : 'todo';
+        return (
+          <View key={step} style={styles.step}>
+            <View style={styles.stepLineRow}>
+              <View style={[styles.stepLine, index === 0 && styles.invisible, index <= current && styles.stepLineOn]} />
+              <View style={[styles.stepDot, state === 'done' && styles.stepDotDone, state === 'current' && styles.stepDotCurrent]}>
+                {state === 'done' ? <Text style={styles.stepCheck}>✓</Text> : state === 'current' ? <View style={styles.stepInner} /> : null}
+              </View>
+              <View style={[styles.stepLine, index === steps.length - 1 && styles.invisible, index < current && styles.stepLineOn]} />
+            </View>
+            <Text numberOfLines={1} style={[styles.stepLabel, state === 'current' && styles.stepLabelCurrent]}>{step}</Text>
+          </View>
+        );
+      })}
+    </View>
+  );
+}
+
+export const driverText = StyleSheet.create({
+  h1: { fontSize: 26, lineHeight: 31, fontWeight: '900', color: c.text },
+  h2: { fontSize: 19, lineHeight: 24, fontWeight: '900', color: c.text },
+  h3: { fontSize: 16, lineHeight: 21, fontWeight: '800', color: c.text },
+  body: { fontSize: 14, lineHeight: 19, color: c.text },
+  small: { fontSize: 12, lineHeight: 16, color: c.muted },
+  price: { fontSize: 17, fontWeight: '900', color: c.indigo },
+  priceBig: { fontSize: 24, fontWeight: '900', color: c.indigo },
+  bold: { fontWeight: '800' },
+});
+
+const styles = StyleSheet.create({
+  page: { flex: 1, backgroundColor: c.page },
+  safe: { flex: 1 },
+  scroll: { paddingBottom: 28 },
+  column: { width: '100%', maxWidth: 560, alignSelf: 'center' },
+  footer: { paddingHorizontal: 16, paddingTop: 10, paddingBottom: 10, backgroundColor: c.sheet, borderTopWidth: 1, borderTopColor: c.line },
+  topBar: { flexDirection: 'row', alignItems: 'center', height: 52, paddingHorizontal: 8, backgroundColor: c.sheet, width: '100%', maxWidth: 560, alignSelf: 'center' },
+  topSide: { width: 92, flexDirection: 'row' },
+  topRight: { justifyContent: 'flex-end' },
+  topTitle: { flex: 1, textAlign: 'center', fontSize: 17, fontWeight: '800', color: c.text },
+  iconButton: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
+  chevron: { fontSize: 32, lineHeight: 34, fontWeight: '400', color: c.text },
+  button: { minHeight: 56, borderRadius: 999, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 20 },
+  button_lime: { backgroundColor: c.lime },
+  button_ink: { backgroundColor: c.ink },
+  button_outline: { backgroundColor: c.card, borderWidth: 1, borderColor: c.line },
+  button_danger: { backgroundColor: c.danger },
+  buttonText: { fontSize: 16, fontWeight: '800', color: c.ink },
+  buttonTextInverse: { color: '#FFFFFF' },
+  pressed: { opacity: 0.85, transform: [{ scale: 0.99 }] },
+  disabled: { opacity: 0.4 },
+  card: { borderRadius: 18, padding: 14, gap: 8, marginBottom: 10, borderWidth: 1, borderColor: c.line },
+  card_surface: { backgroundColor: c.card },
+  card_lime: { backgroundColor: c.limeSoft, borderColor: c.limeBorder },
+  card_indigo: { backgroundColor: c.card, borderColor: c.indigo, borderWidth: 1.5 },
+  card_amber: { backgroundColor: c.amberSoft, borderColor: '#F5DDAE' },
+  card_success: { backgroundColor: c.successSoft, borderColor: '#9FD7B3', borderWidth: 1.5 },
+  card_muted: { backgroundColor: c.cardMuted, borderColor: c.cardMuted },
+  card_ink: { backgroundColor: c.ink, borderColor: c.ink },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  rowLabel: { flex: 1, fontSize: 13, color: c.muted },
+  rowValue: { fontSize: 14, fontWeight: '800', color: c.text },
+  rowStrong: { fontSize: 18, fontWeight: '900' },
+  indigoText: { color: c.indigo },
+  successText: { color: c.success },
+  chip: { minHeight: 46, minWidth: 64, paddingHorizontal: 16, alignItems: 'center', justifyContent: 'center', borderRadius: 999, backgroundColor: c.card, borderWidth: 1, borderColor: c.line },
+  chipActive: { backgroundColor: c.indigo, borderColor: c.indigo, shadowColor: c.indigo, shadowOpacity: 0.25, shadowRadius: 8, shadowOffset: { width: 0, height: 3 }, elevation: 2 },
+  chipText: { fontSize: 14, fontWeight: '700', color: c.text },
+  chipTextActive: { color: '#FFFFFF', fontWeight: '800' },
+  grow: { flex: 1 },
+  tag: { alignSelf: 'flex-start', paddingHorizontal: 10, paddingVertical: 5, borderRadius: 999 },
+  tag_muted: { backgroundColor: c.cardMuted },
+  tag_amber: { backgroundColor: c.amberSoft },
+  tag_success: { backgroundColor: c.successSoft },
+  tag_indigo: { backgroundColor: c.indigoSoft },
+  tag_lime: { backgroundColor: c.lime },
+  tagText: { fontSize: 12, fontWeight: '800' },
+  tagText_muted: { color: c.text },
+  tagText_amber: { color: c.amber },
+  tagText_success: { color: c.success },
+  tagText_indigo: { color: c.indigo },
+  tagText_lime: { color: c.ink },
+  toggleRow: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 56 },
+  toggleTitle: { fontSize: 15, fontWeight: '700', color: c.text },
+  small: { fontSize: 12, lineHeight: 16, color: c.muted },
+  track: { width: 52, height: 30, borderRadius: 15, padding: 3, backgroundColor: c.line },
+  trackOn: { backgroundColor: c.indigo },
+  thumb: { width: 24, height: 24, borderRadius: 12, backgroundColor: '#FFFFFF' },
+  thumbOn: { transform: [{ translateX: 22 }] },
+  meter: { height: 10, borderRadius: 5, backgroundColor: c.line, overflow: 'hidden' },
+  meterFill: { height: 10, borderRadius: 5, backgroundColor: c.lime },
+  section: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 14, marginBottom: 8 },
+  sectionText: { fontSize: 15, fontWeight: '800', color: c.text },
+  sheet: { marginTop: -26, borderTopLeftRadius: 26, borderTopRightRadius: 26, backgroundColor: c.sheet, paddingHorizontal: 16, paddingTop: 8, paddingBottom: 12, minHeight: 200 },
+  handle: { alignSelf: 'center', width: 40, height: 4, borderRadius: 2, backgroundColor: c.line, marginBottom: 12 },
+  stepper: { flexDirection: 'row', paddingVertical: 8 },
+  step: { flex: 1, alignItems: 'center', gap: 6 },
+  stepLineRow: { flexDirection: 'row', alignItems: 'center', alignSelf: 'stretch' },
+  stepLine: { flex: 1, height: 2, backgroundColor: c.line },
+  stepLineOn: { backgroundColor: c.indigo },
+  invisible: { opacity: 0 },
+  stepDot: { width: 24, height: 24, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: c.line },
+  stepDotDone: { backgroundColor: c.indigo },
+  stepDotCurrent: { backgroundColor: c.indigoSoft, borderWidth: 2, borderColor: c.indigo },
+  stepInner: { width: 10, height: 10, borderRadius: 5, backgroundColor: c.indigo },
+  stepCheck: { color: '#FFFFFF', fontSize: 12, fontWeight: '900' },
+  stepLabel: { fontSize: 10, color: c.muted, fontWeight: '600' },
+  stepLabelCurrent: { color: c.text, fontWeight: '900' },
+});

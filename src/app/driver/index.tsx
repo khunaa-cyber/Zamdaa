@@ -1,0 +1,239 @@
+import { router } from 'expo-router';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+
+import { DriverMap, MapPill, type MapStop } from '@/components/driver/DriverMap';
+import { Card, Chip, DriverScreen, LimeButton, Meter, Sheet, Tag, driverText, formatClock, mnt, useNow } from '@/components/driver/DriverUi';
+import { demoDriverProfile, driverStartXY, weekdayLabels, type RecurringRoute, type Weekday } from '@/features/driver/fixtures';
+import { documentReminders, groupByStop, previewRequest, summarizeWeek, todaysRoutes } from '@/features/driver/logic';
+import { useDriverStore } from '@/features/driver/store';
+import { showNotice } from '@/features/ui/dialogs';
+import { driverColors as c } from '@/theme/tokens';
+
+const allDays: Weekday[] = [1, 2, 3, 4, 5, 6, 7];
+const short = (place: string) => place.split(' — ')[0];
+
+function daysLabel(days: readonly Weekday[]): string {
+  if (days.length === 5 && [1, 2, 3, 4, 5].every((day) => days.includes(day as Weekday))) return 'Даваа–Баасан';
+  if (days.length === 7) return 'Өдөр бүр';
+  return allDays.filter((day) => days.includes(day)).map((day) => weekdayLabels[day]).join(', ');
+}
+
+export default function DriverHomeScreen() {
+  const now = useNow(1000);
+  const online = useDriverStore((state) => state.online);
+  const setOnline = useDriverStore((state) => state.setOnline);
+  const routes = useDriverStore((state) => state.routes);
+  const toggleRoute = useDriverStore((state) => state.toggleRoute);
+  const requests = useDriverStore((state) => state.requests);
+  const trip = useDriverStore((state) => state.trip);
+  const offer = useDriverStore((state) => state.offer);
+  const history = useDriverStore((state) => state.history);
+  const documents = useDriverStore((state) => state.documents);
+
+  const recurring = routes.filter((route) => !route.oneOff);
+  const today = todaysRoutes(recurring, new Date(now));
+  const pending = online ? requests.filter((request) => request.status === 'pending') : [];
+  const accepted = requests.filter((request) => request.status === 'accepted');
+  const activeRoute = routes.find((route) => route.id === (offer?.routeId ?? pending[0]?.routeId ?? accepted[0]?.routeId)) ?? today.next;
+  const routeKm = activeRoute?.routeKm ?? 12;
+  const groups = groupByStop(pending);
+  const waiting = pending.length;
+  const week = summarizeWeek(history);
+  const reminders = documentReminders(documents);
+
+  const stops: MapStop[] = groups.map((group) => ({ id: group.stop, label: group.stop, x: group.xy.x, y: group.xy.y, badge: String(group.requests.length) }));
+
+  function editRoute(route?: RecurringRoute) {
+    router.push(route ? { pathname: '/driver/publish', params: { id: route.id } } : { pathname: '/driver/publish', params: { mode: 'recurring' } });
+  }
+
+  return (
+    <DriverScreen>
+      <DriverMap height={400} stops={stops} car={driverStartXY} radius={online ? { ...driverStartXY, size: 210 } : null} accessibilityLabel={`Газрын зураг: ойролцоо ${waiting} зорчигч хүлээж байна`}>
+        <View style={styles.topRow}>
+          <Pressable
+            accessibilityRole="switch"
+            accessibilityState={{ checked: online }}
+            accessibilityLabel={online ? 'Онлайн — офлайн болох' : 'Офлайн — онлайн болох'}
+            onPress={() => setOnline(!online)}
+            style={styles.pill}>
+            <View style={[styles.dot, online && styles.dotOn]} />
+            <Text style={[styles.pillText, online && styles.onlineText]}>{online ? 'Онлайн' : 'Офлайн'}</Text>
+            <Text style={styles.swap}>⇅</Text>
+          </Pressable>
+          <View style={styles.grow} />
+          <Pressable accessibilityRole="button" accessibilityLabel={reminders.length ? `Мэдэгдэл, ${reminders.length}` : 'Мэдэгдэл'} onPress={() => void showNotice('Мэдэгдэл', reminders.length ? reminders.map((item) => `${item.title} ${item.expiresInDays} хоногийн дараа дуусна.`).join('\n') : 'Шинэ мэдэгдэл алга.')} style={styles.round}>
+            <Text style={styles.bell}>🔔</Text>
+            {reminders.length ? <View style={styles.redDot} /> : null}
+          </Pressable>
+          <Pressable accessibilityRole="button" accessibilityLabel={`Энэ долоо хоногийн орлого ${mnt(week.earningsMnt)}`} onPress={() => router.replace('/driver/earnings')} style={styles.pill}>
+            <Text style={styles.earnText}>{mnt(week.earningsMnt)} ılı</Text>
+          </Pressable>
+          <Pressable accessibilityRole="button" accessibilityLabel="Профайл ба горим солих" onPress={() => router.push('/profile')} style={[styles.round, styles.avatar]}>
+            <Text style={styles.avatarText}>{demoDriverProfile.name.slice(0, 1)}</Text>
+          </Pressable>
+        </View>
+        {online && waiting > 0 ? <MapPill label={`${waiting} хүн хүлээж байна`} style={styles.waitingPill} /> : null}
+        {!online ? <MapPill tone="ink" label="Онлайн болж зорчигч хар" style={styles.waitingPill} /> : null}
+      </DriverMap>
+
+      <Sheet>
+        {trip ? (
+          <Pressable accessibilityRole="button" accessibilityLabel="Идэвхтэй аялал руу очих" onPress={() => router.replace('/driver/trip')}>
+            <Card tone="ink">
+              <Text style={styles.inkKicker}>ИДЭВХТЭЙ АЯЛАЛ</Text>
+              <Text style={styles.inkTitle}>{trip.stops.filter((stop) => stop.status !== 'pending' && stop.status !== 'arrived').length}/{trip.stops.length} зогсоол дууссан · үргэлжлүүлэх ›</Text>
+            </Card>
+          </Pressable>
+        ) : null}
+
+        {!trip && (offer || accepted.length > 0) && activeRoute ? (
+          <Pressable accessibilityRole="button" accessibilityLabel="Идэвхтэй санал руу очих" onPress={() => router.replace('/driver/trip')}>
+            <Card tone="lime">
+              <View style={styles.rowBetween}>
+                <Text style={driverText.h3}>Идэвхтэй санал · → {short(activeRoute.to)}</Text>
+                <Text style={styles.chev}>›</Text>
+              </View>
+              <View style={styles.tags}>
+                <Tag tone="indigo" label={`${accepted.length}/${activeRoute.seats} суудал`} />
+                {offer ? <Tag tone="amber" label={`${formatClock((offer.expiresAt - now) / 1000)} үлдсэн`} /> : <Tag tone="muted" label={`${activeRoute.departureTime} хөдөлнө`} />}
+              </View>
+            </Card>
+          </Pressable>
+        ) : null}
+
+        {online ? (
+          <>
+            <View style={styles.sheetHead}>
+              <Text style={styles.sheetTitle}>🚌  Ойролцоох буудлууд</Text>
+              {activeRoute ? <Text style={driverText.small}>→ {short(activeRoute.to)}</Text> : null}
+            </View>
+            {groups.length === 0 ? (
+              <Card tone="muted">
+                <Text style={driverText.h3}>Одоогоор хүлээж буй зорчигч алга</Text>
+                <Text style={driverText.small}>Хурдан санал гаргавал таны чиглэлийн зорчигчид шууд харна.</Text>
+              </Card>
+            ) : null}
+            {groups.map((group) => (
+              <Pressable key={group.stop} accessibilityRole="button" accessibilityLabel={`${group.stop}, ${group.requests.length} хүн хүлээж байна`} onPress={() => router.replace('/driver/requests')}>
+                <Card>
+                  <View style={styles.rowBetween}>
+                    <View style={styles.grow}>
+                      <Text style={driverText.h3}>{group.stop}</Text>
+                      <Text style={driverText.small}>Танаас {group.distanceKm.toFixed(1)} км</Text>
+                    </View>
+                    <Tag tone="success" label={`${group.requests.length} хүн`} />
+                  </View>
+                  {group.requests.map((request) => {
+                    const fare = previewRequest(routeKm, accepted, request).after.shares.find((share) => share.id === request.id)?.fareMnt ?? 0;
+                    return (
+                      <View key={request.id} style={styles.destRow}>
+                        <Text style={styles.arrow}>→</Text>
+                        <Text style={[driverText.body, styles.grow]} numberOfLines={1}>{request.dropoff}</Text>
+                        <Text style={[driverText.body, driverText.bold]}>1 хүн</Text>
+                        <Text style={styles.fare}>{mnt(fare)}</Text>
+                      </View>
+                    );
+                  })}
+                </Card>
+              </Pressable>
+            ))}
+          </>
+        ) : (
+          <Card tone="muted">
+            <Text style={driverText.h2}>Та офлайн байна</Text>
+            <Text style={driverText.small}>Онлайн болбол ойролцоох буудлуудад хүлээж буй, таны чиглэлийн зорчигчид харагдана.</Text>
+            <LimeButton title="Онлайн болох" onPress={() => setOnline(true)} />
+          </Card>
+        )}
+
+        {!trip ? <LimeButton icon="⚡" title={offer ? 'Санал шинэчлэх' : 'Хурдан санал гаргах'} tone="ink" onPress={() => router.push('/driver/publish')} style={styles.offerButton} /> : null}
+
+        {reminders.map((document) => (
+          <Card key={document.id} tone="amber">
+            <Text style={driverText.h3}>⚠ {document.title} {document.expiresInDays} хоногийн дараа дуусна</Text>
+            <Text style={driverText.small}>Хугацаа дуусвал санал гаргах түр хаагдана. 14 хоногийн өмнөөс сануулж байна.</Text>
+          </Card>
+        ))}
+
+        <View style={styles.sheetHead}>
+          <Text style={styles.sheetTitle}>Давтагдах маршрут</Text>
+          <Pressable accessibilityRole="button" accessibilityLabel="Шинэ давтагдах маршрут" onPress={() => editRoute()} style={styles.link}><Text style={styles.linkText}>+ Нэмэх</Text></Pressable>
+        </View>
+        {recurring.map((route) => (
+          <Card key={route.id} style={!route.active ? styles.inactive : undefined}>
+            <View style={styles.rowBetween}>
+              <Text style={styles.time}>{route.departureTime}</Text>
+              <View style={styles.grow}>
+                <Text style={driverText.h3}>{short(route.from)} → {short(route.to)}</Text>
+                <Text style={driverText.small}>{daysLabel(route.days)} · {route.seats} суудал · {route.routeKm} км{today.next?.id === route.id ? ' · өнөөдөр' : ''}</Text>
+              </View>
+            </View>
+            <View style={styles.tags}>
+              <Chip role="checkbox" label={route.active ? 'Идэвхтэй' : 'Зогсоосон'} selected={route.active} accessibilityLabel={`${route.departureTime} маршрут ${route.active ? 'идэвхтэй' : 'зогсоосон'}`} onPress={() => toggleRoute(route.id)} />
+              <Chip role="button" label="Засах" selected={false} accessibilityLabel={`${route.departureTime} маршрут засах`} onPress={() => editRoute(route)} />
+            </View>
+          </Card>
+        ))}
+
+        <Pressable accessibilityRole="button" accessibilityLabel="Орлогын дэлгэрэнгүй" onPress={() => router.replace('/driver/earnings')}>
+          <Card>
+            <View style={styles.rowBetween}>
+              <View style={styles.grow}>
+                <Text style={driverText.small}>Энэ долоо хоног · 10% шимтгэл хассан</Text>
+                <Text style={driverText.priceBig}>{mnt(week.earningsMnt)}</Text>
+              </View>
+              <View style={styles.right}>
+                <Text style={driverText.small}>Шатахуун нөхсөн</Text>
+                <Text style={[driverText.h2, styles.successText]}>{week.coveragePercent}%</Text>
+              </View>
+            </View>
+            <Meter percent={week.coveragePercent} />
+            <Text style={driverText.small}>{week.trips} аялал · {week.passengers} зорчигч · ≈ {week.co2Kg} кг CO₂ бууруулсан</Text>
+          </Card>
+        </Pressable>
+        <Text style={styles.footnote}>Зардал хуваалт: орлого машины зардлаас хэтрэхгүй (≤100%) · Демо горим</Text>
+      </Sheet>
+    </DriverScreen>
+  );
+}
+
+const shadow = { shadowColor: '#000', shadowOpacity: 0.1, shadowRadius: 8, shadowOffset: { width: 0, height: 3 }, elevation: 2 };
+
+const styles = StyleSheet.create({
+  topRow: { position: 'absolute', top: 12, left: 12, right: 12, flexDirection: 'row', alignItems: 'center', gap: 8 },
+  logo: { width: 44, height: 44, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: c.ink, ...shadow },
+  logoText: { color: c.lime, fontSize: 22, fontWeight: '900' },
+  pill: { height: 44, flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 14, borderRadius: 22, backgroundColor: '#FFFFFF', ...shadow },
+  dot: { width: 8, height: 8, borderRadius: 4, backgroundColor: c.muted },
+  dotOn: { backgroundColor: c.success },
+  pillText: { fontSize: 14, fontWeight: '800', color: c.muted },
+  onlineText: { color: c.success },
+  swap: { fontSize: 12, color: c.muted },
+  earnText: { fontSize: 13, fontWeight: '900', color: c.indigo },
+  round: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: '#FFFFFF', ...shadow },
+  bell: { fontSize: 16 },
+  redDot: { position: 'absolute', top: 9, right: 10, width: 9, height: 9, borderRadius: 5, backgroundColor: c.danger, borderWidth: 1.5, borderColor: '#FFFFFF' },
+  avatar: { backgroundColor: c.indigoSoft },
+  avatarText: { fontSize: 16, fontWeight: '900', color: c.indigo },
+  waitingPill: { right: 14, top: '46%' },
+  grow: { flex: 1 },
+  right: { alignItems: 'flex-end' },
+  rowBetween: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  chev: { fontSize: 22, color: c.text },
+  inkKicker: { color: c.lime, fontSize: 11, fontWeight: '900', letterSpacing: 1 },
+  inkTitle: { color: '#FFFFFF', fontSize: 16, fontWeight: '800' },
+  tags: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  sheetHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 6, marginBottom: 10 },
+  sheetTitle: { fontSize: 17, fontWeight: '900', color: c.indigo },
+  destRow: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 30 },
+  arrow: { color: c.muted, fontSize: 14 },
+  fare: { minWidth: 70, textAlign: 'right', fontSize: 14, color: c.muted, fontWeight: '700' },
+  offerButton: { marginVertical: 8 },
+  link: { minHeight: 36, justifyContent: 'center' },
+  linkText: { fontSize: 14, fontWeight: '900', color: c.indigo },
+  time: { fontSize: 22, fontWeight: '900', color: c.text },
+  inactive: { opacity: 0.6 },
+  successText: { color: c.success },
+  footnote: { fontSize: 11, color: c.muted, textAlign: 'center', marginTop: 6 },
+});

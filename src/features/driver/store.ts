@@ -1,0 +1,230 @@
+import { create } from 'zustand';
+
+import {
+  baseWeekHistory, defaultDocuments, defaultPreferences, defaultRoutes, requestTemplates,
+  type DriverDocument, type DriverPreferences, type HistoryEntry, type RecurringRoute, type RequestTemplate,
+} from './fixtures';
+import { buildStops, clockAfter, MAX_PIN_ATTEMPTS, REQUEST_TTL_SECONDS, summarizeTrip, todaysRoutes, visibleRequests, weekdayOf, type TripStop } from './logic';
+
+export type RequestStatus = 'pending' | 'accepted' | 'declined' | 'expired' | 'in_trip' | 'done';
+export type DriverRequest = RequestTemplate & { status: RequestStatus; expiresAt: number; routeId: string };
+export type ActiveTrip = { routeId: string; startedAt: number; stops: TripStop[] };
+export type PinResult = { ok: boolean; attemptsLeft: number };
+export type QuickOffer = { routeId: string; destination: string; waitMinutes: number; seats: number; createdAt: number; expiresAt: number };
+export type OfferInput = { destination: string; waitMinutes: number; seats: number; maxDetourKm?: number };
+
+type DriverState = {
+  online: boolean;
+  routes: RecurringRoute[];
+  preferences: DriverPreferences;
+  requests: DriverRequest[];
+  trip: ActiveTrip | null;
+  offer: QuickOffer | null;
+  history: HistoryEntry[];
+  ratings: Record<string, number>;
+  documents: DriverDocument[];
+  setOnline: (online: boolean, now?: number) => void;
+  refreshRequests: (now?: number) => void;
+  acceptRequest: (id: string) => boolean;
+  acceptMany: (ids: readonly string[]) => number;
+  publishOffer: (input: OfferInput, now?: number) => QuickOffer;
+  cancelOffer: () => void;
+  declineRequest: (id: string) => void;
+  expireRequests: (now?: number) => void;
+  saveRoute: (route: RecurringRoute) => void;
+  toggleRoute: (id: string) => void;
+  setPreferences: (preferences: Partial<DriverPreferences>) => void;
+  startTrip: (now?: number) => boolean;
+  arriveAtStop: (stopId: string, now?: number) => void;
+  verifyPickupPin: (stopId: string, pin: string, now?: number) => PinResult;
+  markNoShow: (stopId: string) => void;
+  completeDropoff: (stopId: string) => void;
+  finishTrip: (now?: number) => HistoryEntry | null;
+  ratePassenger: (requestId: string, stars: number) => void;
+  reset: () => void;
+};
+
+const initial = () => ({
+  online: false,
+  routes: defaultRoutes.map((route) => ({ ...route })),
+  preferences: { ...defaultPreferences },
+  requests: [] as DriverRequest[],
+  trip: null as ActiveTrip | null,
+  offer: null as QuickOffer | null,
+  history: baseWeekHistory.map((entry) => ({ ...entry })),
+  ratings: {} as Record<string, number>,
+  documents: defaultDocuments.map((document) => ({ ...document })),
+});
+
+function activeRouteId(routes: readonly RecurringRoute[], now: number, offer: QuickOffer | null): string | null {
+  if (offer) return offer.routeId;
+  const recurring = routes.filter((route) => !route.oneOff);
+  return todaysRoutes(recurring, new Date(now)).next?.id ?? recurring.find((route) => route.active)?.id ?? null;
+}
+
+/** Demo: going online "receives" synthetic requests that match the preferences. */
+function seedRequests(state: Pick<DriverState, 'routes' | 'preferences' | 'requests' | 'offer'>, now: number): DriverRequest[] {
+  const routeId = activeRouteId(state.routes, now, state.offer);
+  if (!routeId) return state.requests;
+  const existing = new Set(state.requests.filter((request) => request.status !== 'expired' && request.status !== 'declined').map((request) => request.id));
+  const fresh = visibleRequests(requestTemplates, state.preferences)
+    .filter((template) => !existing.has(template.id))
+    .map((template, index) => ({ ...template, routeId, status: 'pending' as const, expiresAt: now + (REQUEST_TTL_SECONDS + index * 20) * 1000 }));
+  return [...state.requests.filter((request) => existing.has(request.id)), ...fresh];
+}
+
+export const useDriverStore = create<DriverState>((set, get) => ({
+  ...initial(),
+
+  setOnline: (online, now = Date.now()) =>
+    set((state) => ({
+      online,
+      // Going offline withdraws unanswered requests; accepted passengers stay.
+      requests: online ? seedRequests(state, now) : state.requests.filter((request) => request.status !== 'pending'),
+    })),
+
+  refreshRequests: (now = Date.now()) => set((state) => (state.online ? { requests: seedRequests(state, now) } : {})),
+
+  acceptRequest: (id) => {
+    const state = get();
+    const request = state.requests.find((item) => item.id === id);
+    const route = state.routes.find((item) => item.id === request?.routeId);
+    if (!request || !route || request.status !== 'pending' || request.expiresAt < Date.now()) return false;
+    const accepted = state.requests.filter((item) => item.routeId === route.id && item.status === 'accepted').length;
+    if (accepted >= route.seats) return false;
+    set({ requests: state.requests.map((item) => (item.id === id ? { ...item, status: 'accepted' } : item)) });
+    return true;
+  },
+
+  acceptMany: (ids) => ids.reduce((count, id) => (get().acceptRequest(id) ? count + 1 : count), 0),
+
+  publishOffer: (input, now = Date.now()) => {
+    const routeId = `offer-${now}`;
+    const route: RecurringRoute = {
+      id: routeId,
+      from: 'Одоогийн байршил',
+      to: input.destination.trim(),
+      departureTime: clockAfter(new Date(now), input.waitMinutes),
+      days: [weekdayOf(new Date(now))],
+      routeKm: 12,
+      seats: input.seats,
+      maxDetourKm: input.maxDetourKm ?? 1.5,
+      active: true,
+      oneOff: true,
+    };
+    const offer: QuickOffer = { routeId, destination: route.to, waitMinutes: input.waitMinutes, seats: input.seats, createdAt: now, expiresAt: now + input.waitMinutes * 60_000 };
+    set((state) => {
+      // A new offer replaces the previous one; unanswered requests are re-sent for the new route.
+      const kept = state.requests.filter((request) => request.status !== 'pending' && request.status !== 'accepted');
+      const routes = [...state.routes.filter((item) => !item.oneOff), route];
+      return { routes, offer, online: true, requests: seedRequests({ routes, preferences: state.preferences, offer, requests: kept }, now) };
+    });
+    return offer;
+  },
+
+  cancelOffer: () =>
+    set((state) => (state.trip ? {} : {
+      offer: null,
+      routes: state.routes.filter((route) => !route.oneOff),
+      requests: state.requests.map((request) => (request.status === 'accepted' ? { ...request, status: 'declined' } : request.status === 'pending' ? { ...request, status: 'expired' } : request)),
+    })),
+
+  declineRequest: (id) => set((state) => ({ requests: state.requests.map((item) => (item.id === id ? { ...item, status: 'declined' } : item)) })),
+
+  expireRequests: (now = Date.now()) =>
+    set((state) => ({ requests: state.requests.map((item) => (item.status === 'pending' && item.expiresAt <= now ? { ...item, status: 'expired' } : item)) })),
+
+  saveRoute: (route) =>
+    set((state) => ({
+      routes: state.routes.some((item) => item.id === route.id)
+        ? state.routes.map((item) => (item.id === route.id ? route : item))
+        : [...state.routes, route],
+    })),
+
+  toggleRoute: (id) => set((state) => ({ routes: state.routes.map((route) => (route.id === id ? { ...route, active: !route.active } : route)) })),
+
+  setPreferences: (preferences) =>
+    set((state) => {
+      const next = { ...state.preferences, ...preferences };
+      // Requests that no longer match the preferences disappear from the inbox.
+      const allowed = new Set(visibleRequests(state.requests, next).map((request) => request.id));
+      return { preferences: next, requests: state.requests.filter((request) => request.status !== 'pending' || allowed.has(request.id)) };
+    }),
+
+  startTrip: (now = Date.now()) => {
+    const state = get();
+    const accepted = state.requests.filter((request) => request.status === 'accepted');
+    if (state.trip || accepted.length === 0) return false;
+    set({
+      trip: { routeId: accepted[0].routeId, startedAt: now, stops: buildStops(accepted) },
+      requests: state.requests.map((request) => (request.status === 'accepted' ? { ...request, status: 'in_trip' } : request.status === 'pending' ? { ...request, status: 'expired' } : request)),
+    });
+    return true;
+  },
+
+  arriveAtStop: (stopId, now = Date.now()) =>
+    set((state) => (state.trip ? { trip: { ...state.trip, stops: state.trip.stops.map((stop) => (stop.id === stopId && stop.status === 'pending' ? { ...stop, status: 'arrived', arrivedAt: now } : stop)) } } : {})),
+
+  verifyPickupPin: (stopId, pin, now = Date.now()) => {
+    const state = get();
+    const stop = state.trip?.stops.find((item) => item.id === stopId);
+    const request = state.requests.find((item) => item.id === stop?.requestId);
+    if (!state.trip || !stop || !request || stop.kind !== 'pickup' || stop.status !== 'arrived' || stop.pinAttemptsLeft <= 0) {
+      return { ok: false, attemptsLeft: stop?.pinAttemptsLeft ?? 0 };
+    }
+    const ok = pin === request.pin;
+    const attemptsLeft = ok ? stop.pinAttemptsLeft : stop.pinAttemptsLeft - 1;
+    const waitedMinutes = stop.arrivedAt ? (now - stop.arrivedAt) / 60_000 : 0;
+    set({
+      trip: {
+        ...state.trip,
+        stops: state.trip.stops.map((item) => (item.id === stopId ? { ...item, status: ok ? 'boarded' : item.status, waitedMinutes: ok ? waitedMinutes : item.waitedMinutes, pinAttemptsLeft: attemptsLeft } : item)),
+      },
+    });
+    return { ok, attemptsLeft };
+  },
+
+  markNoShow: (stopId) =>
+    set((state) => {
+      if (!state.trip) return {};
+      const stop = state.trip.stops.find((item) => item.id === stopId);
+      if (!stop || stop.kind !== 'pickup' || stop.status !== 'arrived') return {};
+      return {
+        trip: {
+          ...state.trip,
+          stops: state.trip.stops.map((item) => {
+            if (item.id === stopId) return { ...item, status: 'no_show' as const };
+            if (item.requestId === stop.requestId && item.kind === 'dropoff') return { ...item, status: 'skipped' as const };
+            return item;
+          }),
+        },
+      };
+    }),
+
+  completeDropoff: (stopId) =>
+    set((state) => (state.trip ? { trip: { ...state.trip, stops: state.trip.stops.map((stop) => (stop.id === stopId && stop.kind === 'dropoff' ? { ...stop, status: 'dropped' } : stop)) } } : {})),
+
+  finishTrip: (now = Date.now()) => {
+    const state = get();
+    const trip = state.trip;
+    const route = state.routes.find((item) => item.id === trip?.routeId);
+    if (!trip || !route || trip.stops.some((stop) => stop.status === 'pending' || stop.status === 'arrived')) return null;
+    const tripRequestIds = new Set(trip.stops.map((stop) => stop.requestId));
+    const accepted = state.requests.filter((request) => tripRequestIds.has(request.id));
+    const entry = summarizeTrip({ id: `trip-${now}`, dayIndex: weekdayOf(new Date(now)) - 1, route, accepted, stops: trip.stops });
+    set({
+      trip: null,
+      offer: null,
+      routes: state.routes.filter((item) => !item.oneOff),
+      history: [...state.history, entry],
+      requests: state.requests.map((request) => (tripRequestIds.has(request.id) ? { ...request, status: 'done' } : request)),
+    });
+    return entry;
+  },
+
+  ratePassenger: (requestId, stars) => set((state) => ({ ratings: { ...state.ratings, [requestId]: Math.max(1, Math.min(5, Math.round(stars))) } })),
+
+  reset: () => set(initial()),
+}));
+
+export { MAX_PIN_ATTEMPTS };

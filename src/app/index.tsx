@@ -1,4 +1,3 @@
-import { calculatePassengerFare } from '@domain/engines/pricing';
 import { useQuery } from '@tanstack/react-query';
 import { router } from 'expo-router';
 import { Controller, useForm, useWatch } from 'react-hook-form';
@@ -13,9 +12,10 @@ import { AppText } from '@/components/ui/AppText';
 import { BottomNav } from '@/components/ui/BottomNav';
 import { ScreenContainer } from '@/components/ui/ScreenContainer';
 import { ScreenHeader } from '@/components/ui/ScreenHeader';
-import { demoFare, demoPassenger, demoRoute } from '@/features/demo/fixtures';
+import { demoPassenger, selectedDemoDriver } from '@/features/demo/fixtures';
+import { quoteTrip } from '@/features/demo/selectors';
 import { useDemoStore } from '@/features/demo/store';
-import { computeGoogleRoute, hasGoogleMapsApiKey } from '@/features/maps/google-maps-service';
+import { computeRoute, hasGoogleMapsApiKey } from '@/features/maps/google-maps-service';
 import type { PlaceSuggestion } from '@/features/maps/types';
 import { colors, radii, shadows, spacing } from '@/theme/tokens';
 
@@ -26,13 +26,22 @@ const searchSchema = z.object({
 });
 
 type SearchForm = z.infer<typeof searchSchema>;
-const timeOptions = ['Одоо', '09:40', '10:10'] as const;
+const timeOptions = ['Одоо', '+30 мин', '+60 мин'] as const;
+
+function departureValue(option: (typeof timeOptions)[number], now = new Date()): string {
+  const minutes = option === 'Одоо' ? 0 : option === '+30 мин' ? 30 : 60;
+  const time = new Date(now.getTime() + minutes * 60_000);
+  return `${String(time.getHours()).padStart(2, '0')}:${String(time.getMinutes()).padStart(2, '0')}`;
+}
 
 export default function HomeScreen() {
   const initialRoute = useDemoStore.getState();
   const setRoute = useDemoStore((state) => state.setRoute);
   const womenOnly = useDemoStore((state) => state.womenOnly);
   const setWomenOnly = useDemoStore((state) => state.setWomenOnly);
+  const resetTrip = useDemoStore((state) => state.resetTrip);
+  const demoMaps = !hasGoogleMapsApiKey();
+  const [timeChoices] = useState(() => timeOptions.map((option) => ({ option, value: departureValue(option) })));
   const [pickupPlace, setPickupPlace] = useState<PlaceSuggestion | null>(initialRoute.pickupPlace);
   const [destinationPlace, setDestinationPlace] = useState<PlaceSuggestion | null>(initialRoute.destinationPlace);
   const [locationError, setLocationError] = useState<string | null>(null);
@@ -40,22 +49,20 @@ export default function HomeScreen() {
     defaultValues: {
       pickup: initialRoute.pickupPlace ? initialRoute.pickup : '',
       destination: initialRoute.destinationPlace ? initialRoute.destination : '',
-      departureTime: initialRoute.departureTime,
+      departureTime: timeChoices[0].value,
     },
   });
   const departureTime = useWatch({ control, name: 'departureTime' });
   const routeQuery = useQuery({
-    queryKey: ['google-route', pickupPlace?.location, destinationPlace?.location],
+    queryKey: ['route', demoMaps, pickupPlace?.location, destinationPlace?.location],
     queryFn: () => {
       if (!pickupPlace || !destinationPlace) throw new Error('Байршлуудаа сонгоно уу.');
-      return computeGoogleRoute(pickupPlace.location, destinationPlace.location);
+      return computeRoute(pickupPlace.location, destinationPlace.location);
     },
-    enabled: Boolean(pickupPlace && destinationPlace && hasGoogleMapsApiKey()),
+    enabled: Boolean(pickupPlace && destinationPlace),
     retry: false,
   });
-  const estimatedFare = routeQuery.data
-    ? calculatePassengerFare({ passengerCount: 2, sharedDistanceKm: routeQuery.data.distanceKm, additionalDetourKm: 0.8 })
-    : demoFare;
+  const estimatedFare = quoteTrip(selectedDemoDriver, routeQuery.data?.distanceKm);
 
   function submit(values: SearchForm) {
     const parsed = searchSchema.safeParse(values);
@@ -76,6 +83,7 @@ export default function HomeScreen() {
       setLocationError(routeQuery.error instanceof Error ? routeQuery.error.message : 'Маршрутын зайг тооцоолж дуусаагүй байна.');
       return;
     }
+    resetTrip();
     setRoute(parsed.data.pickup, parsed.data.destination, parsed.data.departureTime, pickupPlace, destinationPlace, routeQuery.data);
     router.push('/passenger/matches');
   }
@@ -92,7 +100,7 @@ export default function HomeScreen() {
             routeCoordinates={routeQuery.data?.coordinates}
             encodedPolyline={routeQuery.data?.encodedPolyline}
           />
-          <View style={styles.mapPill}><AppText size={10} weight="800">Google Maps · Улаанбаатар</AppText></View>
+          <View style={styles.mapPill}><AppText size={10} weight="800">{demoMaps ? 'Демо газрын зураг · Улаанбаатар' : 'Google Maps · Улаанбаатар'}</AppText></View>
         </View>
 
         <View style={styles.section}>
@@ -132,25 +140,26 @@ export default function HomeScreen() {
             )}
           />
         </View>
-        {!hasGoogleMapsApiKey() ? (
+        {demoMaps ? (
           <View style={styles.mapsWarning}>
-            <AppText weight="900">Google Maps тохиргоо шаардлагатай</AppText>
-            <AppText size={11} tone="secondary">`.env` файлд EXPO_PUBLIC_GOOGLE_MAPS_API_KEY нэмээд Expo-г дахин асаана уу.</AppText>
+            <AppText weight="900">Демо байршлууд ашиглаж байна</AppText>
+            <AppText size={11} tone="secondary">Талбар дээр дараад жагсаалтаас сонгоно уу. Зай нь ойролцоо тооцоо. Бодит хайлтад `.env` файлд EXPO_PUBLIC_GOOGLE_MAPS_API_KEY нэмнэ.</AppText>
           </View>
         ) : null}
 
         <View style={styles.timeRow}>
-          {timeOptions.map((time) => {
-            const value = time === 'Одоо' ? demoRoute.departureTime : time;
+          {timeChoices.map(({ option: time, value }) => {
             const selected = departureTime === value;
             return (
               <Pressable
                 key={time}
+                accessibilityLabel={`${time} · ${value}`}
                 accessibilityRole="button"
                 accessibilityState={{ selected }}
                 onPress={() => setValue('departureTime', value, { shouldValidate: true })}
                 style={[styles.timeChip, selected && styles.timeChipSelected]}>
                 <AppText size={12} weight="800" tone={selected ? 'inverse' : 'primary'}>{time}</AppText>
+                <AppText size={10} tone={selected ? 'inverse' : 'secondary'}>{value}</AppText>
               </Pressable>
             );
           })}
@@ -172,7 +181,7 @@ export default function HomeScreen() {
 
         <View style={styles.fareCard}>
           <View>
-            <AppText size={11} tone="secondary">Бодит авто замын зай</AppText>
+            <AppText size={11} tone="secondary">{demoMaps ? 'Ойролцоо зай (демо)' : 'Бодит авто замын зай'}</AppText>
             <AppText size={26} weight="900">{routeQuery.data ? `${routeQuery.data.distanceKm.toFixed(1)} км` : '—'}</AppText>
             <AppText size={11} tone="secondary">{routeQuery.data ? `Ойролцоогоор ${routeQuery.data.durationMinutes} минут` : 'Байршлуудаа сонгоно уу'}</AppText>
           </View>
@@ -185,8 +194,8 @@ export default function HomeScreen() {
         {routeQuery.isError ? <AppText size={12} style={styles.error}>{routeQuery.error.message}</AppText> : null}
         {locationError ? <AppText size={12} style={styles.error}>{locationError}</AppText> : null}
         <AppButton
-          title={!hasGoogleMapsApiKey() ? 'Google Maps API түлхүүр шаардлагатай' : routeQuery.data ? 'Жолооч хайх' : 'Байршлуудаа сонгоно уу'}
-          disabled={!hasGoogleMapsApiKey() || !routeQuery.data}
+          title={routeQuery.data ? 'Жолооч хайх' : 'Байршлуудаа сонгоно уу'}
+          disabled={!routeQuery.data}
           loading={isSubmitting || routeQuery.isFetching}
           onPress={handleSubmit(submit)}
         />
@@ -206,7 +215,7 @@ const styles = StyleSheet.create({
   searchTop: { zIndex: 40 },
   mapsWarning: { padding: spacing.md, borderRadius: radii.lg, backgroundColor: colors.warningSoft, marginTop: spacing.sm },
   timeRow: { flexDirection: 'row', gap: spacing.sm, marginTop: spacing.md },
-  timeChip: { minHeight: 40, minWidth: 72, alignItems: 'center', justifyContent: 'center', borderRadius: radii.pill, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border },
+  timeChip: { minHeight: 44, minWidth: 84, paddingVertical: 4, alignItems: 'center', justifyContent: 'center', borderRadius: radii.pill, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border },
   timeChipSelected: { backgroundColor: colors.primaryDark, borderColor: colors.primaryDark },
   grow: { flex: 1 },
   preference: { flexDirection: 'row', alignItems: 'center', backgroundColor: colors.surfaceMuted, borderRadius: radii.lg, padding: spacing.md, marginTop: spacing.sm },

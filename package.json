@@ -14,7 +14,7 @@
     "web": "expo start --web",
     "lint": "expo lint",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run packages/domain/src/__tests__ src/features/maps/__tests__",
+    "test": "vitest run packages/domain/src/__tests__ src/features/maps/__tests__ src/features/demo/__tests__ src/features/driver/__tests__",
     "build": "expo export --platform web"
   },
   "dependencies": {
