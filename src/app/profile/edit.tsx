@@ -8,17 +8,33 @@ import { AppInput } from '@/components/ui/AppInput';
 import { AppText } from '@/components/ui/AppText';
 import { ScreenContainer } from '@/components/ui/ScreenContainer';
 import { ScreenHeader } from '@/components/ui/ScreenHeader';
+import { LoadingState } from '@/components/ui/StateView';
 import { type ProfileFieldErrors, validateProfileDetails } from '@/features/profile/schema';
 import { genderLabels } from '@/features/profile/selectors';
 import { useProfileStore } from '@/features/profile/store';
 import { useProfile } from '@/features/profile/use-profile';
-import type { ProfileGender } from '@/features/profile/types';
+import type { ProfileDetails, ProfileGender } from '@/features/profile/types';
 import { colors, radii, spacing } from '@/theme/tokens';
 
 const genderOptions: readonly ProfileGender[] = ['female', 'male', 'unspecified'];
 
 export default function EditProfileScreen() {
-  const { profile: details } = useProfile();
+  const { profile, isLoading } = useProfile();
+
+  if (isLoading) {
+    return (
+      <ScreenContainer bottomInset={false}>
+        <ScreenHeader back eyebrow="Профайл" title="Мэдээлэл засах" />
+        <LoadingState label="Профайл уншиж байна…" />
+      </ScreenContainer>
+    );
+  }
+
+  // Remount the form when the loaded profile changes so fields start from the latest data.
+  return <EditProfileForm key={`${profile.id}:${profile.fullName}:${profile.phone}:${profile.gender}`} details={profile} />;
+}
+
+function EditProfileForm({ details }: { details: ProfileDetails }) {
   const updateDetails = useProfileStore((state) => state.updateDetails);
   const [fullName, setFullName] = useState(details.fullName);
   const [phone, setPhone] = useState(details.phone);
