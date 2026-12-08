@@ -1,0 +1,116 @@
+import { router } from 'expo-router';
+import { StyleSheet, View } from 'react-native';
+
+import { ProfileHero } from '@/components/profile/ProfileHero';
+import { MenuRow, SectionCard, SegmentedControl, StatTile, ToggleRow } from '@/components/profile/ProfileParts';
+import { AppButton } from '@/components/ui/AppButton';
+import { AppText } from '@/components/ui/AppText';
+import { BottomNav } from '@/components/ui/BottomNav';
+import { ScreenContainer } from '@/components/ui/ScreenContainer';
+import { ScreenHeader } from '@/components/ui/ScreenHeader';
+import { StatusBadge } from '@/components/ui/StatusBadge';
+import { demoPassenger } from '@/features/demo/fixtures';
+import { useDemoStore } from '@/features/demo/store';
+import { demoDriverVehicle, demoTripHistory } from '@/features/profile/fixtures';
+import { calculateProfileStats, formatMnt, initialsOf, maskPhone } from '@/features/profile/selectors';
+import { useProfileStore } from '@/features/profile/store';
+import { colors, spacing } from '@/theme/tokens';
+
+type Role = 'passenger' | 'driver';
+const roleOptions = [
+  { value: 'passenger', label: 'Зорчигч' },
+  { value: 'driver', label: 'Жолооч' },
+] as const satisfies readonly { value: Role; label: string }[];
+
+export default function ProfileScreen() {
+  const role = useDemoStore((state) => state.role);
+  const driverApproved = useDemoStore((state) => state.driverApproved);
+  const womenOnly = useDemoStore((state) => state.womenOnly);
+  const setRole = useDemoStore((state) => state.setRole);
+  const setWomenOnly = useDemoStore((state) => state.setWomenOnly);
+  const resetDemo = useDemoStore((state) => state.resetDemo);
+  const details = useProfileStore((state) => state.details);
+  const notificationsEnabled = useProfileStore((state) => state.notificationsEnabled);
+  const setNotificationsEnabled = useProfileStore((state) => state.setNotificationsEnabled);
+  const resetProfile = useProfileStore((state) => state.resetProfile);
+
+  const isDriver = role === 'driver';
+  const stats = calculateProfileStats(demoTripHistory, role);
+
+  function openDriverFlow() {
+    router.push(driverApproved ? '/driver/publish' : '/driver/onboarding');
+  }
+
+  function resetAll() {
+    resetDemo();
+    resetProfile();
+    router.replace('/');
+  }
+
+  return (
+    <View style={styles.page}>
+      <ScreenContainer>
+        <ScreenHeader title="Миний профайл" />
+        <ProfileHero
+          eyebrow={isDriver ? 'ЗАМДАА · ЖОЛООЧ' : 'ЗАМДАА · ЗОРЧИГЧ'}
+          name={details.fullName}
+          initials={initialsOf(details.fullName)}
+          subtitle={maskPhone(details.phone)}
+          rating={demoPassenger.rating}
+          verified={isDriver ? driverApproved : true}
+          onEdit={() => router.push('/profile/edit')}
+        />
+
+        <SegmentedControl options={roleOptions} value={role} onChange={setRole} />
+
+        <View style={styles.stats}>
+          <StatTile value={String(stats.completedTrips)} label="Аялал" />
+          {isDriver
+            ? <StatTile value={formatMnt(stats.driverRevenueMnt)} label="Орлого" highlighted />
+            : <StatTile value={formatMnt(stats.totalSavedMnt)} label="Таксинаас хэмнэсэн" highlighted />}
+          <StatTile value={`${stats.totalCo2SavedKg} кг`} label="CO₂ бууруулсан" />
+        </View>
+
+        {isDriver ? (
+          <SectionCard title="Миний машин">
+            <View style={styles.vehicle}>
+              <View style={styles.flex}>
+                <AppText weight="900">{demoDriverVehicle.model}</AppText>
+                <AppText size={12} tone="secondary">{demoDriverVehicle.plateNumber} · {demoDriverVehicle.seats} суудал</AppText>
+              </View>
+              <StatusBadge label={driverApproved ? 'Зөвшөөрөгдсөн' : 'Хүлээгдэж байна'} tone={driverApproved ? 'positive' : 'warning'} />
+            </View>
+            <MenuRow icon="🪪" title="Баталгаажуулалт" detail={driverApproved ? '5/5 алхам дууссан' : 'Бичиг баримтаа илгээнэ үү'} onPress={() => router.push('/driver/onboarding')} />
+            <MenuRow icon="₮" title="Орлогын тайлан" detail="7 хоногийн орлого, зардал" onPress={() => router.push('/driver/earnings')} last />
+          </SectionCard>
+        ) : null}
+
+        <SectionCard title="Аялал">
+          <MenuRow icon="🕘" title="Аяллын түүх" detail={`${demoTripHistory.length} аялал`} onPress={() => router.push('/profile/trips')} />
+          <MenuRow icon="✎" title="Хувийн мэдээлэл" detail="Нэр, утас, хүйс" onPress={() => router.push('/profile/edit')} last={isDriver} />
+          {isDriver ? null : <MenuRow icon="🚗" title="Жолооч болох" detail="Замдаа зорчигч аваад зардлаа хуваа" onPress={() => { setRole('driver'); openDriverFlow(); }} last />}
+        </SectionCard>
+
+        <SectionCard title="Тохиргоо">
+          <ToggleRow icon="🔔" title="Мэдэгдэл" detail="Жолооч ирэх, аялал эхлэх үед" value={notificationsEnabled} onValueChange={setNotificationsEnabled} />
+          <ToggleRow icon="♀" title="Зөвхөн эмэгтэй жолооч" detail="Тохирох жолоочийг шүүнэ" value={womenOnly} onValueChange={setWomenOnly} last />
+        </SectionCard>
+
+        <View style={styles.demoNote}>
+          <AppText size={12} weight="900">Демо горим</AppText>
+          <AppText size={12} tone="secondary">Өгөгдөл зөвхөн энэ апп нээлттэй үед хадгалагдана. Бодит бүртгэл, төлбөр, SMS, SOS үйлчилгээтэй холбогдоогүй.</AppText>
+        </View>
+        <AppButton title="Демо төлөвийг шинэчлэх" variant="secondary" onPress={resetAll} />
+      </ScreenContainer>
+      <BottomNav />
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  page: { flex: 1, backgroundColor: colors.background },
+  stats: { flexDirection: 'row', gap: spacing.sm, marginBottom: spacing.md },
+  vehicle: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingVertical: spacing.sm, borderBottomWidth: 1, borderBottomColor: colors.border },
+  flex: { flex: 1 },
+  demoNote: { gap: spacing.xs, padding: spacing.lg, borderRadius: 18, backgroundColor: colors.highlightSoft, marginBottom: spacing.md },
+});

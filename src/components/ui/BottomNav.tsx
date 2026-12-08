@@ -14,7 +14,7 @@ export function BottomNav() {
   const items = [
     { label: 'Нүүр', icon: '⌂', active: pathname === '/', onPress: () => { setRole('passenger'); router.replace('/'); } },
     { label: passenger ? 'Жолооч' : 'Зорчигч', icon: '◈', active: pathname.startsWith('/driver'), onPress: () => { setRole(passenger ? 'driver' : 'passenger'); router.replace(passenger ? (driverApproved ? '/driver/publish' : '/driver/onboarding') : '/'); } },
-    { label: 'Профайл', icon: '●', active: pathname === '/profile', onPress: () => router.push('/profile') },
+    { label: 'Профайл', icon: '●', active: pathname.startsWith('/profile'), onPress: () => router.push('/profile') },
   ] as const;
   return (
     <View style={[styles.nav, { paddingBottom: Math.max(insets.bottom, spacing.sm), height: 64 + Math.max(insets.bottom, spacing.sm) }]}>
