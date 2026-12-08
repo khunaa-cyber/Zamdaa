@@ -2,6 +2,7 @@ import { create } from 'zustand';
 
 import type { BookingStatus } from '@domain/state-machines/booking';
 import type { DemoPaymentMethod, ImpactAnswer } from './fixtures';
+import type { DriverSummary } from '@/features/drivers/types';
 import type { PlaceSuggestion, RouteDetails } from '@/features/maps/types';
 
 type DemoStore = {
@@ -14,7 +15,7 @@ type DemoStore = {
   routeDetails: RouteDetails | null;
   demoMode: boolean;
   womenOnly: boolean;
-  selectedDriverId: string | null;
+  selectedDriver: DriverSummary | null;
   bookingStatus: BookingStatus;
   paymentMethod: DemoPaymentMethod;
   paymentCompleted: boolean;
@@ -30,7 +31,7 @@ type DemoStore = {
     routeDetails?: RouteDetails | null,
   ) => void;
   setWomenOnly: (enabled: boolean) => void;
-  selectDriver: (driverId: string) => void;
+  selectDriver: (driver: DriverSummary) => void;
   setBookingStatus: (status: BookingStatus) => void;
   setPaymentMethod: (method: DemoPaymentMethod) => void;
   completePayment: () => void;
@@ -51,7 +52,7 @@ export const useDemoStore = create<DemoStore>((set) => ({
   routeDetails: null,
   demoMode: true,
   womenOnly: false,
-  selectedDriverId: null,
+  selectedDriver: null,
   bookingStatus: 'REQUESTED',
   paymentMethod: 'qpay',
   paymentCompleted: false,
@@ -61,8 +62,8 @@ export const useDemoStore = create<DemoStore>((set) => ({
   setRoute: (pickup, destination, departureTime, pickupPlace = null, destinationPlace = null, routeDetails = null) =>
     set({ pickup, destination, departureTime, pickupPlace, destinationPlace, routeDetails }),
   setWomenOnly: (womenOnly) => set({ womenOnly }),
-  selectDriver: (selectedDriverId) =>
-    set({ selectedDriverId, bookingStatus: 'ACCEPTED' }),
+  selectDriver: (selectedDriver) =>
+    set({ selectedDriver, bookingStatus: 'ACCEPTED' }),
   setBookingStatus: (bookingStatus) => set({ bookingStatus }),
   setPaymentMethod: (paymentMethod) => set({ paymentMethod }),
   completePayment: () => set({ paymentCompleted: true, bookingStatus: 'COMPLETED' }),
@@ -70,7 +71,7 @@ export const useDemoStore = create<DemoStore>((set) => ({
   approveDriver: () => set({ driverApproved: true }),
   resetTrip: () =>
     set({
-      selectedDriverId: null,
+      selectedDriver: null,
       bookingStatus: 'REQUESTED',
       paymentCompleted: false,
       impactAnswer: null,
@@ -78,13 +79,13 @@ export const useDemoStore = create<DemoStore>((set) => ({
   resetDemo: () =>
     set({
       role: 'passenger',
-      selectedDriverId: null,
+      selectedDriver: null,
       bookingStatus: 'REQUESTED',
       paymentMethod: 'qpay',
       paymentCompleted: false,
       impactAnswer: null,
       driverApproved: false,
-          womenOnly: false,
+      womenOnly: false,
       pickupPlace: null,
       destinationPlace: null,
       routeDetails: null,

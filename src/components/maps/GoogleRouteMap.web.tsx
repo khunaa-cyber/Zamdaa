@@ -47,7 +47,10 @@ const mapElementStyle: CSSProperties = {
   height: '100%',
 };
 
-function InteractiveGoogleMap({ origin, destination, routeCoordinates = [], compact = false }: GoogleRouteMapProps) {
+// Stable default: a new array per render would re-run the map effects.
+const EMPTY_ROUTE: readonly GeoPoint[] = [];
+
+function InteractiveGoogleMap({ origin, destination, routeCoordinates = EMPTY_ROUTE, compact = false }: GoogleRouteMapProps) {
   const mapElementRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<google.maps.Map | null>(null);
   const constructorsRef = useRef<MapConstructors | null>(null);

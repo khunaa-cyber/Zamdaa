@@ -1,7 +1,27 @@
-# Database Design — Planned
+# Database Connection — Supabase
 
-The planned Supabase/PostgreSQL schema includes profiles, routes, bookings, payments, ride verification, safety, impact, notification, and audit tables. PostGIS LineString route geometry and spatial indexes are required for route matching.
+The app includes a Supabase JavaScript client in `src/features/database/supabase.ts`. Configure `EXPO_PUBLIC_SUPABASE_URL` and `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY`. Only `EXPO_PUBLIC_*` variables are used by the Expo bundle.
 
-Authoritative price and payment fields are server-writable only. RLS must enforce ownership and role authorization. Atomic seat reservation is required. GPS records have a 30-day retention policy; pg_cron or a documented scheduled cleanup job is required when pg_cron is unavailable.
+The initial migration is at `supabase/migrations/202612020001_initial_zamdaa_schema.sql`. It creates the profiles, KYC, routes, bookings, payments, impact, safety, GPS, notifications, and audit tables. It enables PostGIS and row-level security, adds spatial indexes, creates the atomic `reserve_seat` function, and creates `cleanup_expired_gps` for 30-day retention.
 
-No production migration is claimed as deployed in this MVP. The demo app uses in-memory/synthetic state only.
+## Deploy the migration
+
+The migration must be applied in the Supabase SQL Editor or through the Supabase CLI:
+
+```bash
+npx supabase login
+npx supabase link --project-ref avdtgluxwequlynpclna
+npx supabase db push
+```
+
+Use the publishable/anon key only in the app. Never place a Supabase database password, service-role key, or personal access token in source code or `EXPO_PUBLIC_*` variables.
+
+A scheduled job should call `public.cleanup_expired_gps()` at least once daily. If pg_cron is unavailable, run the function from an authenticated scheduled worker with the service role.
+
+## Mobile data flow
+
+`src/features/database/driver-route-repository.ts` reads published routes directly from Supabase using the publishable key and the database RLS policies. The passenger matches screen displays this live route data. PostGIS EWKB points are decoded locally to calculate the route's straight-line distance without calling Google APIs.
+
+The mobile app does not write payments, final fares, or booking transitions directly. Those operations remain demo-only until authenticated server endpoints enforce the authoritative production rules. If Supabase is not configured, the route list uses the existing demo fixture as an Expo Go-compatible fallback.
+
+The current public route query intentionally selects only the driver's display name, rating, and verification flag. Phone numbers, bank accounts, KYC documents, payments, and audit logs are not selected by the app.

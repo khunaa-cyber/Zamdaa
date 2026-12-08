@@ -1,19 +1,9 @@
 import { calculatePassengerFare } from '@domain/engines/pricing';
 
-export type DemoDriver = {
-  id: string;
-  name: string;
-  rating: number;
-  vehicle: string;
-  plateNumber: string;
-  availableSeats: number;
-  arrivalMinutes: number;
-  sharedDistanceKm: number;
-  additionalDetourKm: number;
-  completedTrips: number;
-  verified: boolean;
-  gender: 'female' | 'male';
-};
+import type { DriverSummary } from '@/features/drivers/types';
+
+/** Demo drivers carry gender for the women-only filter; Supabase routes use `female_only`. */
+export type DemoDriver = DriverSummary & { gender?: 'female' | 'male' };
 
 export type DemoPaymentMethod = 'qpay' | 'cash';
 export type ImpactAnswer = 'taxi' | 'private_car' | 'bus' | 'walking' | 'no_trip';

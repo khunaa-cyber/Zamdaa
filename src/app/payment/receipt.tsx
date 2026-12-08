@@ -18,12 +18,12 @@ const mnt = (value: number) => `${value.toLocaleString('mn-MN')}₮`;
 export default function ReceiptScreen() {
   const answer = useDemoStore((state) => state.impactAnswer);
   const routeDistanceKm = useDemoStore((state) => state.routeDetails?.distanceKm);
-  const selectedDriverId = useDemoStore((state) => state.selectedDriverId);
+  const selectedDriver = useDemoStore((state) => state.selectedDriver);
   const paymentMethod = useDemoStore((state) => state.paymentMethod);
   const setImpactAnswer = useDemoStore((state) => state.setImpactAnswer);
   const resetTrip = useDemoStore((state) => state.resetTrip);
   const [rating, setRating] = useState(0);
-  const driver = findDemoDriver(selectedDriverId);
+  const driver = selectedDriver ?? findDemoDriver(null);
   const quote = quoteTrip(driver, routeDistanceKm);
   const impact = answer ? calculateTripImpactKg(answer, quote.distanceKm, quote.detourKm) : 0;
 

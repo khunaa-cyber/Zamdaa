@@ -1,6 +1,14 @@
-import { demoDrivers, type DemoDriver } from './fixtures';
+import { listPublishedDrivers, type DriverListResult } from '@/features/database/driver-route-repository';
+import { isSupabaseConfigured } from '@/features/database/supabase';
+import { demoDrivers } from './fixtures';
 
-export async function getDemoDrivers(): Promise<readonly DemoDriver[]> {
-  await Promise.resolve();
-  return demoDrivers;
+export async function getAvailableDrivers(womenOnly: boolean): Promise<DriverListResult> {
+  if (!isSupabaseConfigured) {
+    return { drivers: demoDrivers, source: 'demo' };
+  }
+
+  return {
+    drivers: await listPublishedDrivers(womenOnly),
+    source: 'supabase',
+  };
 }

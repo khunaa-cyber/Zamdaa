@@ -24,11 +24,11 @@ const mnt = (value: number) => `${value.toLocaleString('mn-MN')}₮`;
 export default function PaymentScreen() {
   const method = useDemoStore((state) => state.paymentMethod);
   const routeDistanceKm = useDemoStore((state) => state.routeDetails?.distanceKm);
-  const selectedDriverId = useDemoStore((state) => state.selectedDriverId);
+  const selectedDriver = useDemoStore((state) => state.selectedDriver);
   const setPaymentMethod = useDemoStore((state) => state.setPaymentMethod);
   const completePayment = useDemoStore((state) => state.completePayment);
   const [paying, setPaying] = useState(false);
-  const driver = findDemoDriver(selectedDriverId);
+  const driver = selectedDriver ?? findDemoDriver(null);
   const quote = quoteTrip(driver, routeDistanceKm);
 
   async function confirm() {
