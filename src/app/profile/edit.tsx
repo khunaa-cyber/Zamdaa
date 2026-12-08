@@ -11,13 +11,14 @@ import { ScreenHeader } from '@/components/ui/ScreenHeader';
 import { type ProfileFieldErrors, validateProfileDetails } from '@/features/profile/schema';
 import { genderLabels } from '@/features/profile/selectors';
 import { useProfileStore } from '@/features/profile/store';
+import { useProfile } from '@/features/profile/use-profile';
 import type { ProfileGender } from '@/features/profile/types';
 import { colors, radii, spacing } from '@/theme/tokens';
 
 const genderOptions: readonly ProfileGender[] = ['female', 'male', 'unspecified'];
 
 export default function EditProfileScreen() {
-  const details = useProfileStore((state) => state.details);
+  const { profile: details } = useProfile();
   const updateDetails = useProfileStore((state) => state.updateDetails);
   const [fullName, setFullName] = useState(details.fullName);
   const [phone, setPhone] = useState(details.phone);
@@ -57,7 +58,7 @@ export default function EditProfileScreen() {
             maxLength={13}
             error={errors.phone}
           />
-          <AppText size={11} tone="secondary">Демо горимд SMS баталгаажуулалт илгээгдэхгүй.</AppText>
+          <AppText size={11} tone="secondary">Засвар энэ төхөөрөмж дээр хадгалагдана. Нэвтрэх систем холбогдоогүй тул Supabase руу илгээгдэхгүй, SMS баталгаажуулалт байхгүй.</AppText>
           <View style={styles.genderBlock}>
             <AppText size={12} tone="secondary" weight="700">Хүйс</AppText>
             <View style={styles.chips}>

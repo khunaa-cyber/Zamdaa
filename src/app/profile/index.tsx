@@ -8,12 +8,13 @@ import { AppText } from '@/components/ui/AppText';
 import { BottomNav } from '@/components/ui/BottomNav';
 import { ScreenContainer } from '@/components/ui/ScreenContainer';
 import { ScreenHeader } from '@/components/ui/ScreenHeader';
+import { LoadingState } from '@/components/ui/StateView';
 import { StatusBadge } from '@/components/ui/StatusBadge';
-import { demoPassenger } from '@/features/demo/fixtures';
 import { useDemoStore } from '@/features/demo/store';
 import { demoDriverVehicle, demoTripHistory } from '@/features/profile/fixtures';
 import { calculateProfileStats, formatMnt, initialsOf, maskPhone } from '@/features/profile/selectors';
 import { useProfileStore } from '@/features/profile/store';
+import { useProfile } from '@/features/profile/use-profile';
 import { colors, spacing } from '@/theme/tokens';
 
 type Role = 'passenger' | 'driver';
@@ -29,7 +30,7 @@ export default function ProfileScreen() {
   const setRole = useDemoStore((state) => state.setRole);
   const setWomenOnly = useDemoStore((state) => state.setWomenOnly);
   const resetDemo = useDemoStore((state) => state.resetDemo);
-  const details = useProfileStore((state) => state.details);
+  const { profile, source, isLoading, errorMessage, hasLocalEdits, retry } = useProfile();
   const notificationsEnabled = useProfileStore((state) => state.notificationsEnabled);
   const setNotificationsEnabled = useProfileStore((state) => state.setNotificationsEnabled);
   const resetProfile = useProfileStore((state) => state.resetProfile);
@@ -51,15 +52,26 @@ export default function ProfileScreen() {
     <View style={styles.page}>
       <ScreenContainer>
         <ScreenHeader title="Миний профайл" />
-        <ProfileHero
-          eyebrow={isDriver ? 'ЗАМДАА · ЖОЛООЧ' : 'ЗАМДАА · ЗОРЧИГЧ'}
-          name={details.fullName}
-          initials={initialsOf(details.fullName)}
-          subtitle={maskPhone(details.phone)}
-          rating={demoPassenger.rating}
-          verified={isDriver ? driverApproved : true}
-          onEdit={() => router.push('/profile/edit')}
-        />
+        {isLoading ? (
+          <View style={styles.loading}><LoadingState label="Профайл уншиж байна…" /></View>
+        ) : (
+          <ProfileHero
+            eyebrow={isDriver ? 'ЗАМДАА · ЖОЛООЧ' : 'ЗАМДАА · ЗОРЧИГЧ'}
+            name={profile.fullName}
+            initials={initialsOf(profile.fullName)}
+            subtitle={maskPhone(profile.phone)}
+            rating={profile.rating}
+            verified={isDriver ? driverApproved : profile.isVerified}
+            onEdit={() => router.push('/profile/edit')}
+          />
+        )}
+        {errorMessage ? (
+          <View style={styles.errorCard}>
+            <AppText size={12} weight="900" style={styles.errorText}>Supabase-аас профайл уншиж чадсангүй</AppText>
+            <AppText size={12} tone="secondary">{errorMessage} Одоогоор демо мэдээлэл харуулж байна.</AppText>
+            <AppButton title="Дахин оролдох" variant="secondary" onPress={retry} />
+          </View>
+        ) : null}
 
         <SegmentedControl options={roleOptions} value={role} onChange={setRole} />
 
@@ -97,8 +109,11 @@ export default function ProfileScreen() {
         </SectionCard>
 
         <View style={styles.demoNote}>
-          <AppText size={12} weight="900">Демо горим</AppText>
-          <AppText size={12} tone="secondary">Өгөгдөл зөвхөн энэ апп нээлттэй үед хадгалагдана. Бодит бүртгэл, төлбөр, SMS, SOS үйлчилгээтэй холбогдоогүй.</AppText>
+          <AppText size={12} weight="900">{source === 'supabase' ? 'Профайл: Supabase' : 'Профайл: демо өгөгдөл'}</AppText>
+          <AppText size={12} tone="secondary">
+            {hasLocalEdits ? 'Таны засвар зөвхөн энэ төхөөрөмж дээр хадгалагдсан, Supabase руу илгээгдээгүй. ' : ''}
+            Нэвтрэх систем холбогдоогүй тул засвар DB-д хадгалагдахгүй. Аяллын түүх, төлбөр, SMS, SOS демо хэвээр.
+          </AppText>
         </View>
         <AppButton title="Демо төлөвийг шинэчлэх" variant="secondary" onPress={resetAll} />
       </ScreenContainer>
@@ -109,6 +124,9 @@ export default function ProfileScreen() {
 
 const styles = StyleSheet.create({
   page: { flex: 1, backgroundColor: colors.background },
+  loading: { marginBottom: spacing.md },
+  errorCard: { gap: spacing.sm, padding: spacing.lg, borderRadius: 18, backgroundColor: colors.dangerSoft, marginBottom: spacing.md },
+  errorText: { color: colors.danger },
   stats: { flexDirection: 'row', gap: spacing.sm, marginBottom: spacing.md },
   vehicle: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingVertical: spacing.sm, borderBottomWidth: 1, borderBottomColor: colors.border },
   flex: { flex: 1 },

@@ -31,3 +31,11 @@ export type ProfileStats = {
   totalCo2SavedKg: number;
   driverRevenueMnt: number;
 };
+
+export type ProfileView = ProfileDetails & {
+  id: string;
+  rating: number;
+  isVerified: boolean;
+};
+
+export type ProfileSource = 'supabase' | 'demo';

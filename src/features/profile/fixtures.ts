@@ -2,12 +2,22 @@ import { calculateRouteImpact } from '@domain/engines/co2';
 import { calculatePassengerFare, PRICING_PARAMETERS } from '@domain/engines/pricing';
 
 import { demoPassenger } from '@/features/demo/fixtures';
-import type { ProfileDetails, TripRecord, TripRole, TripStatus } from './types';
+import type { ProfileDetails, ProfileView, TripRecord, TripRole, TripStatus } from './types';
+
+/** Seeded passenger account in scripts/seed-supabase-demo.sql (no auth in demo mode). */
+export const demoProfileId = '10000000-0000-4000-8000-000000000002';
 
 export const demoProfileDetails: ProfileDetails = {
   fullName: demoPassenger.name,
   phone: '99112289',
   gender: 'female',
+};
+
+export const demoProfile: ProfileView = {
+  ...demoProfileDetails,
+  id: demoProfileId,
+  rating: demoPassenger.rating,
+  isVerified: false,
 };
 
 export const demoDriverVehicle = {
