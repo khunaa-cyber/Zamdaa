@@ -3,6 +3,9 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { DriverMap, MapPill, type MapStop } from '@/components/driver/DriverMap';
 import { Card, Chip, DriverScreen, LimeButton, Meter, Sheet, Tag, driverText, formatClock, mnt, useNow } from '@/components/driver/DriverUi';
+import { useSessionStore } from '@/features/auth/session-store';
+import { isSupabaseConfigured } from '@/features/database/supabase';
+import { toggleRoute as toggleRouteAction } from '@/features/driver/actions';
 import { demoDriverProfile, driverStartXY, weekdayLabels, type RecurringRoute, type Weekday } from '@/features/driver/fixtures';
 import { documentReminders, groupByStop, previewRequest, summarizeWeek, todaysRoutes } from '@/features/driver/logic';
 import { useDriverStore } from '@/features/driver/store';
@@ -23,12 +26,16 @@ export default function DriverHomeScreen() {
   const online = useDriverStore((state) => state.online);
   const setOnline = useDriverStore((state) => state.setOnline);
   const routes = useDriverStore((state) => state.routes);
-  const toggleRoute = useDriverStore((state) => state.toggleRoute);
   const requests = useDriverStore((state) => state.requests);
   const trip = useDriverStore((state) => state.trip);
   const offer = useDriverStore((state) => state.offer);
   const history = useDriverStore((state) => state.history);
   const documents = useDriverStore((state) => state.documents);
+  const source = useDriverStore((state) => state.source);
+  const resetDriver = useDriverStore((state) => state.reset);
+  const user = useSessionStore((state) => state.user);
+  const signOut = useSessionStore((state) => state.signOut);
+  const driverName = source === 'supabase' && user ? user.fullName : demoDriverProfile.name;
 
   const recurring = routes.filter((route) => !route.oneOff);
   const today = todaysRoutes(recurring, new Date(now));
@@ -70,7 +77,7 @@ export default function DriverHomeScreen() {
             <Text style={styles.earnText}>{mnt(week.earningsMnt)} ılı</Text>
           </Pressable>
           <Pressable accessibilityRole="button" accessibilityLabel="Профайл ба горим солих" onPress={() => router.push('/profile')} style={[styles.round, styles.avatar]}>
-            <Text style={styles.avatarText}>{demoDriverProfile.name.slice(0, 1)}</Text>
+            <Text style={styles.avatarText}>{driverName.slice(0, 1)}</Text>
           </Pressable>
         </View>
         {online && waiting > 0 ? <MapPill label={`${waiting} хүн хүлээж байна`} style={styles.waitingPill} /> : null}
@@ -78,6 +85,24 @@ export default function DriverHomeScreen() {
       </DriverMap>
 
       <Sheet>
+        {source === 'supabase' && user ? (
+          <Card tone="success">
+            <View style={styles.rowBetween}>
+              <View style={styles.grow}>
+                <Text style={driverText.h3}>{user.fullName} · өгөгдлийн сан</Text>
+                <Text style={driverText.small}>{user.email} · маршрут, захиалга Supabase-ээс уншигдаж байна</Text>
+              </View>
+              <Pressable accessibilityRole="button" accessibilityLabel="Гарах" onPress={() => { void signOut(); resetDriver(); }} style={styles.link}><Text style={styles.linkText}>Гарах</Text></Pressable>
+            </View>
+          </Card>
+        ) : isSupabaseConfigured ? (
+          <Card tone="muted">
+            <Text style={driverText.h3}>Демо өгөгдөл харагдаж байна</Text>
+            <Text style={driverText.small}>Жолоочийн бүртгэлээрээ нэвтэрвэл бодит маршрут, захиалгууд өгөгдлийн сангаас ирнэ.</Text>
+            <LimeButton title="Өгөгдлийн сантай холбогдох" tone="ink" onPress={() => router.push('/driver/sign-in')} />
+          </Card>
+        ) : null}
+
         {trip ? (
           <Pressable accessibilityRole="button" accessibilityLabel="Идэвхтэй аялал руу очих" onPress={() => router.replace('/driver/trip')}>
             <Card tone="ink">
@@ -160,6 +185,7 @@ export default function DriverHomeScreen() {
           <Text style={styles.sheetTitle}>Давтагдах маршрут</Text>
           <Pressable accessibilityRole="button" accessibilityLabel="Шинэ давтагдах маршрут" onPress={() => editRoute()} style={styles.link}><Text style={styles.linkText}>+ Нэмэх</Text></Pressable>
         </View>
+        {source === 'supabase' && recurring.length === 0 ? <Text style={driverText.small}>Өгөгдлийн санд давтагдах маршрут алга. “+ Нэмэх”-ээр үүсгэнэ үү.</Text> : null}
         {recurring.map((route) => (
           <Card key={route.id} style={!route.active ? styles.inactive : undefined}>
             <View style={styles.rowBetween}>
@@ -170,7 +196,7 @@ export default function DriverHomeScreen() {
               </View>
             </View>
             <View style={styles.tags}>
-              <Chip role="checkbox" label={route.active ? 'Идэвхтэй' : 'Зогсоосон'} selected={route.active} accessibilityLabel={`${route.departureTime} маршрут ${route.active ? 'идэвхтэй' : 'зогсоосон'}`} onPress={() => toggleRoute(route.id)} />
+              <Chip role="checkbox" label={route.active ? 'Идэвхтэй' : 'Зогсоосон'} selected={route.active} accessibilityLabel={`${route.departureTime} маршрут ${route.active ? 'идэвхтэй' : 'зогсоосон'}`} onPress={() => void toggleRouteAction(route.id)} />
               <Chip role="button" label="Засах" selected={false} accessibilityLabel={`${route.departureTime} маршрут засах`} onPress={() => editRoute(route)} />
             </View>
           </Card>

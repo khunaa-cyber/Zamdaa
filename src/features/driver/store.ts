@@ -1,9 +1,12 @@
 import { create } from 'zustand';
 
+import type { DriverSnapshot } from '@/features/database/driver-repository';
+
 import {
   baseWeekHistory, defaultDocuments, defaultPreferences, defaultRoutes, requestTemplates,
   type DriverDocument, type DriverPreferences, type HistoryEntry, type RecurringRoute, type RequestTemplate,
 } from './fixtures';
+import { toHistory, toLocalRoute, toLocalStatus, toRequestTemplate } from './remote-mapping';
 import { buildStops, clockAfter, MAX_PIN_ATTEMPTS, REQUEST_TTL_SECONDS, summarizeTrip, todaysRoutes, visibleRequests, weekdayOf, type TripStop } from './logic';
 
 export type RequestStatus = 'pending' | 'accepted' | 'declined' | 'expired' | 'in_trip' | 'done';
@@ -11,9 +14,15 @@ export type DriverRequest = RequestTemplate & { status: RequestStatus; expiresAt
 export type ActiveTrip = { routeId: string; startedAt: number; stops: TripStop[] };
 export type PinResult = { ok: boolean; attemptsLeft: number };
 export type QuickOffer = { routeId: string; destination: string; waitMinutes: number; seats: number; createdAt: number; expiresAt: number };
-export type OfferInput = { destination: string; waitMinutes: number; seats: number; maxDetourKm?: number };
+export type OfferInput = { destination: string; waitMinutes: number; seats: number; maxDetourKm?: number; routeId?: string; routeKm?: number };
+export type DataSource = 'demo' | 'supabase';
 
 type DriverState = {
+  source: DataSource;
+  driverId: string | null;
+  syncing: boolean;
+  syncError: string | null;
+  lastSyncedAt: number | null;
   online: boolean;
   routes: RecurringRoute[];
   preferences: DriverPreferences;
@@ -41,10 +50,19 @@ type DriverState = {
   completeDropoff: (stopId: string) => void;
   finishTrip: (now?: number) => HistoryEntry | null;
   ratePassenger: (requestId: string, stars: number) => void;
+  /** Switches to the signed-in driver's Supabase data (clears demo data). */
+  connectRemote: (driverId: string) => void;
+  hydrate: (snapshot: DriverSnapshot, now?: number) => void;
+  setSync: (patch: { syncing?: boolean; syncError?: string | null }) => void;
   reset: () => void;
 };
 
 const initial = () => ({
+  source: 'demo' as DataSource,
+  driverId: null as string | null,
+  syncing: false,
+  syncError: null as string | null,
+  lastSyncedAt: null as number | null,
   online: false,
   routes: defaultRoutes.map((route) => ({ ...route })),
   preferences: { ...defaultPreferences },
@@ -63,7 +81,9 @@ function activeRouteId(routes: readonly RecurringRoute[], now: number, offer: Qu
 }
 
 /** Demo: going online "receives" synthetic requests that match the preferences. */
-function seedRequests(state: Pick<DriverState, 'routes' | 'preferences' | 'requests' | 'offer'>, now: number): DriverRequest[] {
+function seedRequests(state: Pick<DriverState, 'routes' | 'preferences' | 'requests' | 'offer'> & { source?: DataSource }, now: number): DriverRequest[] {
+  // Real passengers create requests in Supabase; only demo mode invents them.
+  if (state.source === 'supabase') return state.requests;
   const routeId = activeRouteId(state.routes, now, state.offer);
   if (!routeId) return state.requests;
   const existing = new Set(state.requests.filter((request) => request.status !== 'expired' && request.status !== 'declined').map((request) => request.id));
@@ -99,15 +119,16 @@ export const useDriverStore = create<DriverState>((set, get) => ({
   acceptMany: (ids) => ids.reduce((count, id) => (get().acceptRequest(id) ? count + 1 : count), 0),
 
   publishOffer: (input, now = Date.now()) => {
-    const routeId = `offer-${now}`;
+    const routeId = input.routeId ?? `offer-${now}`;
     const route: RecurringRoute = {
       id: routeId,
       from: 'Одоогийн байршил',
       to: input.destination.trim(),
       departureTime: clockAfter(new Date(now), input.waitMinutes),
       days: [weekdayOf(new Date(now))],
-      routeKm: 12,
+      routeKm: input.routeKm ?? 12,
       seats: input.seats,
+      availableSeats: input.seats,
       maxDetourKm: input.maxDetourKm ?? 1.5,
       active: true,
       oneOff: true,
@@ -117,7 +138,7 @@ export const useDriverStore = create<DriverState>((set, get) => ({
       // A new offer replaces the previous one; unanswered requests are re-sent for the new route.
       const kept = state.requests.filter((request) => request.status !== 'pending' && request.status !== 'accepted');
       const routes = [...state.routes.filter((item) => !item.oneOff), route];
-      return { routes, offer, online: true, requests: seedRequests({ routes, preferences: state.preferences, offer, requests: kept }, now) };
+      return { routes, offer, online: true, requests: seedRequests({ routes, preferences: state.preferences, offer, requests: kept, source: state.source }, now) };
     });
     return offer;
   },
@@ -172,7 +193,8 @@ export const useDriverStore = create<DriverState>((set, get) => ({
     if (!state.trip || !stop || !request || stop.kind !== 'pickup' || stop.status !== 'arrived' || stop.pinAttemptsLeft <= 0) {
       return { ok: false, attemptsLeft: stop?.pinAttemptsLeft ?? 0 };
     }
-    const ok = pin === request.pin;
+    // A booking without a pin_code (older rows) accepts any 4-digit code.
+    const ok = request.pin ? pin === request.pin : /^\d{4}$/.test(pin);
     const attemptsLeft = ok ? stop.pinAttemptsLeft : stop.pinAttemptsLeft - 1;
     const waitedMinutes = stop.arrivedAt ? (now - stop.arrivedAt) / 60_000 : 0;
     set({
@@ -223,6 +245,37 @@ export const useDriverStore = create<DriverState>((set, get) => ({
   },
 
   ratePassenger: (requestId, stars) => set((state) => ({ ratings: { ...state.ratings, [requestId]: Math.max(1, Math.min(5, Math.round(stars))) } })),
+
+  connectRemote: (driverId) =>
+    set({ ...initial(), source: 'supabase', driverId, routes: [], history: [], requests: [], syncing: true }),
+
+  hydrate: (snapshot, now = Date.now()) =>
+    set((state) => {
+      const live = snapshot.routes.filter((route) => route.status === 'draft' || route.status === 'published');
+      const byId = new Map(snapshot.routes.map((route) => [route.id, route]));
+      const tripIds = new Set(state.trip?.stops.map((stop) => stop.requestId) ?? []);
+      const requests: DriverRequest[] = snapshot.bookings.flatMap((booking) => {
+        const route = byId.get(booking.routeId);
+        if (!route || (route.status !== 'draft' && route.status !== 'published')) return [];
+        const local = toLocalStatus(booking.status);
+        const status: RequestStatus = tripIds.has(booking.id) && (local === 'accepted' || local === 'in_trip') ? 'in_trip' : local;
+        return [{ ...toRequestTemplate(booking, route), status, routeId: route.id, expiresAt: Date.parse(route.departureTime) }];
+      });
+      const offerRoute = live.filter((route) => !route.isRecurring && route.status === 'published' && Date.parse(route.departureTime) > now).at(-1);
+      const offer: QuickOffer | null = offerRoute
+        ? {
+            routeId: offerRoute.id,
+            destination: toLocalRoute(offerRoute).to,
+            waitMinutes: Math.max(1, Math.round((Date.parse(offerRoute.departureTime) - now) / 60_000)),
+            seats: offerRoute.totalSeats,
+            createdAt: state.offer?.routeId === offerRoute.id ? state.offer.createdAt : now,
+            expiresAt: Date.parse(offerRoute.departureTime),
+          }
+        : null;
+      return { routes: live.map(toLocalRoute), requests, offer, history: toHistory(snapshot.routes, snapshot.bookings), lastSyncedAt: now, syncing: false, syncError: null };
+    }),
+
+  setSync: (patch) => set(patch),
 
   reset: () => set(initial()),
 }));

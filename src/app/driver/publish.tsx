@@ -8,6 +8,7 @@ import { DriverMap, MapPill } from '@/components/driver/DriverMap';
 import { Card, Chip, DriverScreen, LimeButton, Row, SectionTitle, ToggleRow, TopBar, driverText, mnt } from '@/components/driver/DriverUi';
 import { estimateDriverRoute } from '@/features/demo/selectors';
 import { driverStartXY, weekdayLabels, type MapXY, type RecurringRoute, type Weekday } from '@/features/driver/fixtures';
+import { publishOffer as publishOfferAction, saveRecurringRoute } from '@/features/driver/actions';
 import { useDriverStore } from '@/features/driver/store';
 import { goBack } from '@/features/ui/navigation';
 import { driverColors as c } from '@/theme/tokens';
@@ -83,13 +84,13 @@ function Field({ label, value, onChange, placeholder, error, icon, helper, max }
 }
 
 function QuickOfferEditor() {
-  const publishOffer = useDriverStore((state) => state.publishOffer);
   const offer = useDriverStore((state) => state.offer);
   const [destination, setDestination] = useState(offer?.destination ?? '');
   const [waitMinutes, setWaitMinutes] = useState<number>(offer?.waitMinutes ?? 5);
   const [showMoreWait, setShowMoreWait] = useState(false);
   const [seats, setSeats] = useState(offer?.seats ?? 3);
   const [error, setError] = useState<string | undefined>();
+  const [saving, setSaving] = useState(false);
   const [mapWidth, setMapWidth] = useState(0);
   const MAP_HEIGHT = 300;
 
@@ -107,20 +108,26 @@ function QuickOfferEditor() {
     setError(undefined);
   }
 
-  function submit() {
+  async function submit() {
     const parsed = offerSchema.safeParse({ destination, waitMinutes, seats });
     if (!parsed.success) {
       setError(parsed.error.issues[0]?.message);
       return;
     }
-    publishOffer(parsed.data);
+    setSaving(true);
+    const result = await publishOfferAction(parsed.data);
+    setSaving(false);
+    if (!result.ok) {
+      setError(result.message ?? 'Санал илгээж чадсангүй.');
+      return;
+    }
     router.replace('/driver/requests');
   }
 
   return (
     <DriverScreen
       top={<TopBar title="Хурдан санал" onBack={() => goBack('/driver')} />}
-      footer={<LimeButton title={offer ? 'Санал шинэчлэх' : 'Санал илгээх'} disabled={destination.trim().length < 2} onPress={submit} />}>
+      footer={<LimeButton title={offer ? 'Санал шинэчлэх' : 'Санал илгээх'} loading={saving} disabled={destination.trim().length < 2} onPress={() => void submit()} />}>
       <View onLayout={(event: LayoutChangeEvent) => setMapWidth(event.nativeEvent.layout.width)}>
         <DriverMap
           height={MAP_HEIGHT}
@@ -166,7 +173,6 @@ function QuickOfferEditor() {
 
 function RecurringRouteEditor({ id }: { id?: string }) {
   const existing = useDriverStore((state) => state.routes.find((route) => route.id === id));
-  const saveRoute = useDriverStore((state) => state.saveRoute);
   const [from, setFrom] = useState(existing?.from ?? 'Гэр — 32-р хороо');
   const [to, setTo] = useState(existing?.to ?? 'Ажил — Сүхбаатарын талбай');
   const [departureTime, setDepartureTime] = useState(existing?.departureTime ?? '07:30');
@@ -174,10 +180,12 @@ function RecurringRouteEditor({ id }: { id?: string }) {
   const [seats, setSeats] = useState(existing?.seats ?? 3);
   const [maxDetourKm, setMaxDetourKm] = useState(existing?.maxDetourKm ?? 1.5);
   const [errors, setErrors] = useState<Partial<Record<'from' | 'to' | 'days', string>>>({});
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
   const routeKm = existing?.routeKm ?? DEFAULT_ROUTE_KM;
   const estimate = estimateDriverRoute({ routeKm, seats, maxDetourKm });
 
-  function save() {
+  async function save() {
     const parsed = routeSchema.safeParse({ from, to, days });
     if (!parsed.success) {
       const next: typeof errors = {};
@@ -188,15 +196,21 @@ function RecurringRouteEditor({ id }: { id?: string }) {
       setErrors(next);
       return;
     }
-    const route: RecurringRoute = { id: existing?.id ?? `route-${Date.now()}`, from: parsed.data.from, to: parsed.data.to, departureTime, days, routeKm, seats, maxDetourKm, active: true };
-    saveRoute(route);
+    const route: RecurringRoute = { ...existing, id: existing?.id ?? `route-${Date.now()}`, from: parsed.data.from, to: parsed.data.to, departureTime, days, routeKm, seats, maxDetourKm, active: true };
+    setSaving(true);
+    const result = await saveRecurringRoute(route, !existing);
+    setSaving(false);
+    if (!result.ok) {
+      setSaveError(result.message ?? 'Маршрут хадгалж чадсангүй.');
+      return;
+    }
     goBack('/driver');
   }
 
   return (
     <DriverScreen
       top={<TopBar title={existing ? 'Маршрут засах' : 'Давтагдах маршрут'} onBack={() => goBack('/driver')} />}
-      footer={<LimeButton title={existing ? 'Хадгалах' : 'Маршрут нэмэх'} onPress={save} />}>
+      footer={<LimeButton title={existing ? 'Хадгалах' : 'Маршрут нэмэх'} loading={saving} onPress={() => void save()} />}>
       <View style={styles.body}>
         <Field label="Хаанаас" icon="◉" value={from} onChange={(value) => { setFrom(value); setErrors((e) => ({ ...e, from: undefined })); }} placeholder="Гэр" error={errors.from} />
         <Field label="Хаашаа" icon="⌾" value={to} onChange={(value) => { setTo(value); setErrors((e) => ({ ...e, to: undefined })); }} placeholder="Ажил" error={errors.to} />
@@ -211,6 +225,7 @@ function RecurringRouteEditor({ id }: { id?: string }) {
         <View style={styles.wrap}>{[1, 2, 3, 4].map((value) => <Chip key={value} grow label={`${value}`} accessibilityLabel={`${value} суудал`} selected={seats === value} onPress={() => setSeats(value)} />)}</View>
         <Text style={styles.label}>Зөвшөөрөх тойруу зам</Text>
         <View style={styles.wrap}>{[0.5, 1.5, 3].map((value) => <Chip key={value} grow label={`${value} км`} selected={maxDetourKm === value} onPress={() => setMaxDetourKm(value)} />)}</View>
+        {saveError ? <Text style={[styles.helper, styles.errorText]}>{saveError}</Text> : null}
         <Card tone="lime" style={styles.estimate}>
           <Row label={`Нэг аялал · ~${routeKm} км`} value={`${range(estimate.minPassengers, estimate.maxPassengers, String)} зорчигч`} />
           <Row label="Танд орох (10% хассан)" value={range(estimate.minRevenueMnt, estimate.maxRevenueMnt, mnt)} valueTone="indigo" />

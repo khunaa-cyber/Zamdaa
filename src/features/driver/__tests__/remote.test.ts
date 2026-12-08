@@ -1,0 +1,144 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { bookingFromRow, toEwkt, type DriverRemote, type DriverSnapshot, type RemoteBooking, type RemoteRoute } from '@/features/database/driver-repository';
+
+import * as actions from '../actions';
+import { placeLabel, projectToMap, toHistory, toLocalRoute, toLocalStatus, toRequestTemplate } from '../remote-mapping';
+import { useDriverStore } from '../store';
+
+// Hoisted by Vitest above the imports.
+vi.mock('@/features/database/supabase', () => ({ supabase: null, isSupabaseConfigured: false }));
+vi.mock('@/features/maps/google-maps-service', () => ({ searchPlaces: vi.fn(async () => []) }));
+
+/** EWKB hex with SRID, as PostgREST returns geography columns. */
+function ewkb(longitude: number, latitude: number): string {
+  const buffer = new ArrayBuffer(25);
+  const view = new DataView(buffer);
+  view.setUint8(0, 1);
+  view.setUint32(1, 0x20000001, true);
+  view.setUint32(5, 4326, true);
+  view.setFloat64(9, longitude, true);
+  view.setFloat64(17, latitude, true);
+  return [...new Uint8Array(buffer)].map((byte) => byte.toString(16).padStart(2, '0')).join('');
+}
+
+const origin = { latitude: 47.9178, longitude: 106.8735 };
+const square = { latitude: 47.9189, longitude: 106.9177 };
+
+const route = (patch: Partial<RemoteRoute> = {}): RemoteRoute => ({
+  id: 'route-1', origin, destination: square, departureTime: new Date(Date.now() + 30 * 60_000).toISOString(),
+  isRecurring: false, totalSeats: 3, availableSeats: 1, maxDetourKm: 1.5, femaleOnly: false, status: 'published', ...patch,
+});
+const booking = (patch: Partial<RemoteBooking> = {}): RemoteBooking => ({
+  id: 'b-1', routeId: 'route-1', passengerId: 'p-1', passengerName: 'Сараа Зорчигч', passengerGender: 'female', passengerRating: 4.7,
+  pickup: { latitude: 47.918, longitude: 106.912 }, dropoff: { latitude: 47.915, longitude: 106.93 }, sharedKm: 2.3, detourKm: 0.4,
+  pin: '1234', status: 'REQUESTED', createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(), ...patch,
+});
+
+describe('database ↔ driver mapping', () => {
+  it('decodes PostGIS points and writes EWKT', () => {
+    const row = bookingFromRow({
+      id: 'b', route_id: 'r', passenger_id: 'p', pickup: ewkb(106.912, 47.918), dropoff: ewkb(106.93, 47.915),
+      shared_km: '2.30', detour_km: 0.4, pin_code: '1234', status: 'ACCEPTED', created_at: 'x', updated_at: 'x',
+      profiles: [{ full_name: ' Сараа ', gender: 'female', rating_avg: '4.70' }],
+    });
+    expect(row.pickup?.latitude).toBeCloseTo(47.918, 5);
+    expect([row.passengerName, row.passengerGender, row.passengerRating, row.sharedKm]).toEqual(['Сараа', 'female', 4.7, 2.3]);
+    expect(toEwkt(square)).toBe('SRID=4326;POINT(106.917700 47.918900)');
+  });
+
+  it('projects Ulaanbaatar onto the stylised map and names places', () => {
+    const xy = projectToMap(square);
+    expect(xy.x).toBeGreaterThan(0.5);
+    expect(xy.y).toBeGreaterThan(0.08);
+    expect(projectToMap({ latitude: 40, longitude: 100 })).toEqual({ x: 0.08, y: 0.92 });
+    expect(placeLabel(square)).toBe('Сүхбаатарын талбай');
+    expect(placeLabel({ latitude: 47.925, longitude: 106.93 })).toMatch(/орчим$/);
+  });
+
+  it('maps statuses, routes, requests and history', () => {
+    expect(['REQUESTED', 'ACCEPTED', 'IN_PROGRESS', 'COMPLETED', 'CANCELLED'].map((status) => toLocalStatus(status as RemoteBooking['status'])))
+      .toEqual(['pending', 'accepted', 'in_trip', 'done', 'declined']);
+    const local = toLocalRoute(route({ isRecurring: true }));
+    expect(local.days).toEqual([1, 2, 3, 4, 5]);
+    expect(local.oneOff).toBe(false);
+    const request = toRequestTemplate(booking({ pin: null }), route());
+    expect(request.pin).toBe('');
+    expect(request.dropoffAt).toBeGreaterThan(request.pickupAt);
+    const history = toHistory([route({ status: 'completed' })], [booking({ status: 'COMPLETED' }), booking({ id: 'b-2', status: 'CANCELLED' })]);
+    expect(history[0]).toMatchObject({ passengers: 1, noShows: 1 });
+    expect(history[0].earningsMnt).toBeGreaterThan(0);
+  });
+});
+
+describe('driver actions against a fake database', () => {
+  let snapshot: DriverSnapshot;
+  const calls: string[] = [];
+  const fake: DriverRemote = {
+    fetchSnapshot: vi.fn(async () => structuredClone(snapshot)),
+    createRoute: vi.fn(async (_driverId, input) => {
+      calls.push(`create:${input.isRecurring ? 'recurring' : 'offer'}:${input.seats}`);
+      const created = route({ id: 'route-new', destination: input.destination, totalSeats: input.seats, availableSeats: input.seats, departureTime: input.departureTime.toISOString() });
+      snapshot.routes.push(created);
+      return created;
+    }),
+    updateRoute: vi.fn(async (routeId, patch) => {
+      calls.push(`route:${routeId}:${JSON.stringify(patch)}`);
+      snapshot.routes = snapshot.routes.map((item) => (item.id === routeId ? { ...item, status: patch.status ?? item.status, availableSeats: patch.availableSeats ?? item.availableSeats } : item));
+    }),
+    setBookingStatus: vi.fn(async (bookingId, status) => {
+      calls.push(`booking:${bookingId}:${status}`);
+      snapshot.bookings = snapshot.bookings.map((item) => (item.id === bookingId ? { ...item, status } : item));
+    }),
+  };
+
+  beforeEach(() => {
+    calls.length = 0;
+    snapshot = { routes: [route()], bookings: [booking(), booking({ id: 'b-2', passengerId: 'p-2', passengerName: 'Бат', pin: '5555' })] };
+    actions.setDriverRemote(fake);
+    useDriverStore.getState().reset();
+    useDriverStore.getState().connectRemote('driver-1');
+  });
+
+  it('loads the driver snapshot instead of demo data', async () => {
+    expect(await actions.refreshDriverData()).toBe(true);
+    const state = useDriverStore.getState();
+    expect(state.source).toBe('supabase');
+    expect(state.requests.map((request) => request.status)).toEqual(['pending', 'pending']);
+    expect(state.offer?.routeId).toBe('route-1');
+    state.setOnline(true);
+    expect(useDriverStore.getState().requests).toHaveLength(2); // no synthetic passengers
+  });
+
+  it('accepts, declines and runs the trip with database writes', async () => {
+    await actions.refreshDriverData();
+    expect(await actions.acceptRequests(['b-1'])).toBe(1);
+    await actions.declineRequests(['b-2']);
+    expect(calls).toContain('booking:b-1:ACCEPTED');
+    expect(calls).toContain('booking:b-2:CANCELLED');
+    expect(calls).toContain('route:route-1:{"availableSeats":2}');
+    expect(actions.startTrip()).toBe(true);
+    useDriverStore.getState().arriveAtStop('b-1:pickup');
+    expect((await actions.verifyPickupPin('b-1:pickup', '1234')).ok).toBe(true);
+    expect(calls).toContain('booking:b-1:IN_PROGRESS');
+    await actions.completeDropoff('b-1:dropoff');
+    expect(calls).toContain('booking:b-1:COMPLETED');
+    const entry = await actions.finishTrip();
+    expect(entry?.passengers).toBe(1);
+    expect(calls).toContain('route:route-1:{"status":"completed"}');
+    expect(calls.filter((call) => call === 'booking:b-2:CANCELLED')).toHaveLength(1);
+  });
+
+  it('publishes a quick offer as a new database route', async () => {
+    const result = await actions.publishOffer({ destination: 'Зайсан', waitMinutes: 10, seats: 2 });
+    expect(result.ok).toBe(true);
+    expect(calls[0]).toBe('create:offer:2');
+    expect(useDriverStore.getState().offer?.routeId).toBe('route-new');
+  });
+
+  it('shows the database error instead of failing silently', async () => {
+    vi.mocked(fake.fetchSnapshot).mockRejectedValueOnce(new Error('Захиалга уншиж чадсангүй: permission denied'));
+    expect(await actions.refreshDriverData()).toBe(false);
+    expect(useDriverStore.getState().syncError).toMatch(/permission denied/);
+  });
+});

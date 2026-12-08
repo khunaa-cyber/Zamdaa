@@ -17,6 +17,10 @@ export type RecurringRoute = {
   active: boolean;
   /** A quick one-time offer ("Хурдан санал"), not a recurring commute. */
   oneOff?: boolean;
+  /** Seats still free in the database (reserve_seat decrements it). */
+  availableSeats?: number;
+  /** Present when the route lives in Supabase. */
+  remote?: { origin: { latitude: number; longitude: number } | null; destination: { latitude: number; longitude: number } | null; departureIso: string; femaleOnly: boolean };
 };
 
 export type MapXY = { x: number; y: number };

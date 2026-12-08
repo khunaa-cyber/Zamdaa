@@ -1,0 +1,229 @@
+import { z } from 'zod';
+
+import type { GeoPoint } from '@/features/maps/types';
+import { decodePostgisPoint } from './postgis';
+import { supabase } from './supabase';
+
+/**
+ * Driver-side reads and writes against the team's schema
+ * (supabase/migrations/202612020001_initial_zamdaa_schema.sql). Every call runs
+ * as the signed-in driver, so RLS limits it to the driver's own routes and the
+ * bookings on them. Prices, payments and payouts are not written here (D07).
+ */
+
+export type RouteStatus = 'draft' | 'published' | 'cancelled' | 'completed';
+export type BookingStatus = 'REQUESTED' | 'ACCEPTED' | 'IN_PROGRESS' | 'COMPLETED' | 'CANCELLED';
+
+const numeric = z.union([z.number(), z.string()]).transform((value) => Number(value));
+const nullableNumeric = z.union([z.number(), z.string(), z.null()]).transform((value) => (value === null ? null : Number(value)));
+
+const routeRowSchema = z.object({
+  id: z.string(),
+  origin: z.string(),
+  destination: z.string(),
+  departure_time: z.string(),
+  is_recurring: z.boolean(),
+  total_seats: z.number().int(),
+  available_seats: z.number().int(),
+  max_detour_km: numeric,
+  female_only: z.boolean(),
+  status: z.enum(['draft', 'published', 'cancelled', 'completed']),
+});
+
+const passengerSchema = z.object({
+  full_name: z.string().nullable(),
+  gender: z.string().nullable(),
+  rating_avg: numeric,
+});
+
+const bookingRowSchema = z.object({
+  id: z.string(),
+  route_id: z.string(),
+  passenger_id: z.string(),
+  pickup: z.string(),
+  dropoff: z.string(),
+  shared_km: nullableNumeric,
+  detour_km: nullableNumeric,
+  pin_code: z.string().nullable(),
+  status: z.enum(['REQUESTED', 'ACCEPTED', 'IN_PROGRESS', 'COMPLETED', 'CANCELLED']),
+  created_at: z.string(),
+  updated_at: z.string(),
+  profiles: z.union([passengerSchema, z.array(passengerSchema)]).nullable(),
+});
+
+export type RemoteRoute = {
+  id: string;
+  origin: GeoPoint | null;
+  destination: GeoPoint | null;
+  departureTime: string;
+  isRecurring: boolean;
+  totalSeats: number;
+  availableSeats: number;
+  maxDetourKm: number;
+  femaleOnly: boolean;
+  status: RouteStatus;
+};
+
+export type RemoteBooking = {
+  id: string;
+  routeId: string;
+  passengerId: string;
+  passengerName: string;
+  passengerGender: 'female' | 'male' | null;
+  passengerRating: number;
+  pickup: GeoPoint | null;
+  dropoff: GeoPoint | null;
+  sharedKm: number | null;
+  detourKm: number | null;
+  pin: string | null;
+  status: BookingStatus;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type DriverSnapshot = { routes: RemoteRoute[]; bookings: RemoteBooking[] };
+
+export type NewRouteInput = {
+  origin: GeoPoint;
+  destination: GeoPoint;
+  departureTime: Date;
+  isRecurring: boolean;
+  seats: number;
+  maxDetourKm: number;
+  femaleOnly: boolean;
+};
+
+export type RoutePatch = Partial<{ status: RouteStatus; availableSeats: number; totalSeats: number; maxDetourKm: number; femaleOnly: boolean; departureTime: Date; origin: GeoPoint; destination: GeoPoint }>;
+
+/** What the driver store needs from the database; tests pass a fake. */
+export type DriverRemote = {
+  fetchSnapshot: (driverId: string) => Promise<DriverSnapshot>;
+  createRoute: (driverId: string, input: NewRouteInput) => Promise<RemoteRoute>;
+  updateRoute: (routeId: string, patch: RoutePatch) => Promise<void>;
+  setBookingStatus: (bookingId: string, status: BookingStatus) => Promise<void>;
+};
+
+/** EWKT for geography columns: PostGIS parses it on insert. */
+export function toEwkt(point: GeoPoint): string {
+  return `SRID=4326;POINT(${point.longitude.toFixed(6)} ${point.latitude.toFixed(6)})`;
+}
+
+export function mapRouteRow(row: z.infer<typeof routeRowSchema>): RemoteRoute {
+  return {
+    id: row.id,
+    origin: decodePostgisPoint(row.origin),
+    destination: decodePostgisPoint(row.destination),
+    departureTime: row.departure_time,
+    isRecurring: row.is_recurring,
+    totalSeats: row.total_seats,
+    availableSeats: row.available_seats,
+    maxDetourKm: row.max_detour_km,
+    femaleOnly: row.female_only,
+    status: row.status,
+  };
+}
+
+export function mapBookingRow(row: z.infer<typeof bookingRowSchema>): RemoteBooking {
+  const profile = Array.isArray(row.profiles) ? row.profiles[0] ?? null : row.profiles;
+  const gender = profile?.gender?.toLowerCase();
+  return {
+    id: row.id,
+    routeId: row.route_id,
+    passengerId: row.passenger_id,
+    passengerName: profile?.full_name?.trim() || 'Зорчигч',
+    passengerGender: gender === 'female' || gender === 'эм' ? 'female' : gender === 'male' || gender === 'эр' ? 'male' : null,
+    passengerRating: profile?.rating_avg ?? 0,
+    pickup: decodePostgisPoint(row.pickup),
+    dropoff: decodePostgisPoint(row.dropoff),
+    sharedKm: row.shared_km,
+    detourKm: row.detour_km,
+    pin: row.pin_code,
+    status: row.status,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+}
+
+const ROUTE_COLUMNS = 'id, origin, destination, departure_time, is_recurring, total_seats, available_seats, max_detour_km, female_only, status';
+const BOOKING_COLUMNS = 'id, route_id, passenger_id, pickup, dropoff, shared_km, detour_km, pin_code, status, created_at, updated_at, profiles!bookings_passenger_id_fkey(full_name, gender, rating_avg)';
+const HISTORY_DAYS = 7;
+
+function client() {
+  if (!supabase) throw new Error('Supabase тохируулаагүй байна.');
+  return supabase;
+}
+
+function fail(action: string, message: string): never {
+  throw new Error(`${action}: ${message}`);
+}
+
+export const supabaseDriverRemote: DriverRemote = {
+  async fetchSnapshot(driverId) {
+    const db = client();
+    const since = new Date(Date.now() - HISTORY_DAYS * 24 * 3600_000).toISOString();
+    const { data: routeRows, error: routeError } = await db
+      .from('driver_routes')
+      .select(ROUTE_COLUMNS)
+      .eq('driver_id', driverId)
+      .or(`status.in.(draft,published),and(status.eq.completed,departure_time.gte."${since}")`)
+      .order('departure_time', { ascending: true })
+      .limit(50);
+    if (routeError) fail('Маршрут уншиж чадсангүй', routeError.message);
+    const routes = z.array(routeRowSchema).parse(routeRows).map(mapRouteRow);
+    if (routes.length === 0) return { routes, bookings: [] };
+
+    const { data: bookingRows, error: bookingError } = await db
+      .from('bookings')
+      .select(BOOKING_COLUMNS)
+      .in('route_id', routes.map((route) => route.id))
+      .order('created_at', { ascending: true })
+      .limit(200);
+    if (bookingError) fail('Захиалга уншиж чадсангүй', bookingError.message);
+    return { routes, bookings: z.array(bookingRowSchema).parse(bookingRows).map(mapBookingRow) };
+  },
+
+  async createRoute(driverId, input) {
+    const { data, error } = await client()
+      .from('driver_routes')
+      .insert({
+        driver_id: driverId,
+        origin: toEwkt(input.origin),
+        destination: toEwkt(input.destination),
+        departure_time: input.departureTime.toISOString(),
+        is_recurring: input.isRecurring,
+        total_seats: input.seats,
+        available_seats: input.seats,
+        max_detour_km: input.maxDetourKm,
+        female_only: input.femaleOnly,
+        status: 'published',
+      })
+      .select(ROUTE_COLUMNS)
+      .single();
+    if (error) fail('Маршрут нийтэлж чадсангүй', error.message);
+    return mapRouteRow(routeRowSchema.parse(data));
+  },
+
+  async updateRoute(routeId, patch) {
+    const update: Record<string, unknown> = { updated_at: new Date().toISOString() };
+    if (patch.status) update.status = patch.status;
+    if (patch.availableSeats !== undefined) update.available_seats = patch.availableSeats;
+    if (patch.totalSeats !== undefined) update.total_seats = patch.totalSeats;
+    if (patch.maxDetourKm !== undefined) update.max_detour_km = patch.maxDetourKm;
+    if (patch.femaleOnly !== undefined) update.female_only = patch.femaleOnly;
+    if (patch.departureTime) update.departure_time = patch.departureTime.toISOString();
+    if (patch.origin) update.origin = toEwkt(patch.origin);
+    if (patch.destination) update.destination = toEwkt(patch.destination);
+    const { error } = await client().from('driver_routes').update(update).eq('id', routeId);
+    if (error) fail('Маршрут шинэчилж чадсангүй', error.message);
+  },
+
+  async setBookingStatus(bookingId, status) {
+    const { error } = await client().from('bookings').update({ status, updated_at: new Date().toISOString() }).eq('id', bookingId);
+    if (error) fail('Захиалгын төлөв өөрчилж чадсангүй', error.message);
+  },
+};
+
+/** Validates and maps one `bookings` row as PostgREST returns it. */
+export function bookingFromRow(raw: unknown): RemoteBooking {
+  return mapBookingRow(bookingRowSchema.parse(raw));
+}

@@ -1,0 +1,231 @@
+import { supabaseDriverRemote, type DriverRemote, type RoutePatch } from '@/features/database/driver-repository';
+import { searchPlaces } from '@/features/maps/google-maps-service';
+import type { GeoPoint } from '@/features/maps/types';
+
+import type { RecurringRoute, Weekday } from './fixtures';
+import { roadKm } from './remote-mapping';
+import { useDriverStore, type OfferInput } from './store';
+
+/**
+ * Driver commands. In demo mode they only change the local store; after a
+ * Supabase sign-in they also write to `driver_routes` / `bookings` and then
+ * re-read the database so the screen shows what the server accepted.
+ *
+ * NOTE: booking transitions are written by the client under RLS for now. The
+ * project rule (AGENTS.md, D07) moves them to server functions in production.
+ */
+
+let remote: DriverRemote = supabaseDriverRemote;
+/** Tests swap in a fake database. */
+export function setDriverRemote(next: DriverRemote): void {
+  remote = next;
+}
+
+/** Where the demo driver starts when GPS is unavailable (3-р хороолол). */
+export const DEFAULT_ORIGIN: GeoPoint = { latitude: 47.9178, longitude: 106.8735 };
+
+/** Places the driver can tap on the quick-offer map. */
+export const knownPlaces: Record<string, GeoPoint> = {
+  'Зайсан': { latitude: 47.887, longitude: 106.916 },
+  'Сүхбаатарын талбай': { latitude: 47.9189, longitude: 106.9177 },
+  'Шангри-Ла төв': { latitude: 47.9132, longitude: 106.9223 },
+  'МУИС, 2-р байр': { latitude: 47.9228, longitude: 106.9214 },
+  'Улсын их дэлгүүр': { latitude: 47.9157, longitude: 106.9055 },
+  'Гэр — 32-р хороо': { latitude: 47.9405, longitude: 106.8505 },
+  'Ажил — Сүхбаатарын талбай': { latitude: 47.9189, longitude: 106.9177 },
+};
+
+const store = () => useDriverStore.getState();
+const isRemote = () => store().source === 'supabase' && store().driverId !== null;
+
+export async function resolvePlace(name: string): Promise<GeoPoint | null> {
+  const trimmed = name.trim();
+  if (knownPlaces[trimmed]) return knownPlaces[trimmed];
+  try {
+    const [first] = await searchPlaces(trimmed);
+    return first?.location ?? null;
+  } catch {
+    return null;
+  }
+}
+
+async function guarded<T>(work: () => Promise<T>): Promise<T | null> {
+  try {
+    return await work();
+  } catch (error) {
+    store().setSync({ syncing: false, syncError: error instanceof Error ? error.message : 'Өгөгдлийн сантай холбогдож чадсангүй.' });
+    return null;
+  }
+}
+
+export async function refreshDriverData(): Promise<boolean> {
+  const { driverId } = store();
+  if (!isRemote() || !driverId) return false;
+  store().setSync({ syncing: true });
+  const snapshot = await guarded(() => remote.fetchSnapshot(driverId));
+  if (!snapshot) return false;
+  store().hydrate(snapshot);
+  return true;
+}
+
+/** Runs a database write, then re-reads so local state matches the server. */
+async function write(work: () => Promise<unknown>): Promise<boolean> {
+  if (!isRemote()) return true;
+  const ok = (await guarded(work)) !== null;
+  await refreshDriverData();
+  return ok;
+}
+
+function nextDeparture(time: string, days: readonly Weekday[], now = new Date()): Date {
+  const [hours, minutes] = time.split(':').map(Number);
+  for (let offset = 0; offset < 8; offset += 1) {
+    const candidate = new Date(now);
+    candidate.setDate(now.getDate() + offset);
+    candidate.setHours(hours, minutes, 0, 0);
+    const weekday = (candidate.getDay() === 0 ? 7 : candidate.getDay()) as Weekday;
+    if (days.includes(weekday) && candidate.getTime() > now.getTime()) return candidate;
+  }
+  const fallback = new Date(now);
+  fallback.setHours(hours, minutes, 0, 0);
+  return fallback;
+}
+
+export async function publishOffer(input: OfferInput): Promise<{ ok: boolean; message?: string }> {
+  if (!isRemote()) {
+    store().publishOffer(input);
+    return { ok: true };
+  }
+  const destination = await resolvePlace(input.destination);
+  if (!destination) return { ok: false, message: 'Очих газрыг газрын зураг дээрээс олж чадсангүй. Жагсаалтаас сонгоно уу.' };
+  const { driverId, preferences, offer } = store();
+  const created = await guarded(() => remote.createRoute(driverId as string, {
+    origin: DEFAULT_ORIGIN,
+    destination,
+    departureTime: new Date(Date.now() + input.waitMinutes * 60_000),
+    isRecurring: false,
+    seats: input.seats,
+    maxDetourKm: input.maxDetourKm ?? 1.5,
+    femaleOnly: preferences.womenOnlyPassengers,
+  }));
+  if (!created) return { ok: false, message: store().syncError ?? undefined };
+  if (offer && offer.routeId !== created.id) {
+    const previous = offer.routeId;
+    const leftover = pendingOn(previous);
+    await guarded(async () => {
+      await Promise.all(leftover.map((id) => remote.setBookingStatus(id, 'CANCELLED')));
+      await remote.updateRoute(previous, { status: 'cancelled' });
+    });
+  }
+  store().publishOffer({ ...input, routeId: created.id, routeKm: roadKm(DEFAULT_ORIGIN, destination, 12) });
+  await refreshDriverData();
+  return { ok: true };
+}
+
+export async function saveRecurringRoute(route: RecurringRoute, isNew: boolean): Promise<{ ok: boolean; message?: string }> {
+  if (!isRemote()) {
+    store().saveRoute(route);
+    return { ok: true };
+  }
+  const [origin, destination] = await Promise.all([resolvePlace(route.from), resolvePlace(route.to)]);
+  if (!origin || !destination) return { ok: false, message: 'Хаанаас, хаашаа гэсэн газрыг олж чадсангүй. Жагсаалтад байгаа газар бичнэ үү.' };
+  const departureTime = nextDeparture(route.departureTime, route.days);
+  const { driverId, preferences } = store();
+  if (isNew) {
+    const created = await guarded(() => remote.createRoute(driverId as string, { origin, destination, departureTime, isRecurring: true, seats: route.seats, maxDetourKm: route.maxDetourKm, femaleOnly: preferences.womenOnlyPassengers }));
+    await refreshDriverData();
+    return created ? { ok: true } : { ok: false, message: store().syncError ?? undefined };
+  }
+  const booked = route.availableSeats !== undefined ? Math.max(0, (store().routes.find((item) => item.id === route.id)?.seats ?? route.seats) - route.availableSeats) : 0;
+  const patch: RoutePatch = { origin, destination, departureTime, totalSeats: Math.max(route.seats, booked), availableSeats: Math.max(0, route.seats - booked), maxDetourKm: route.maxDetourKm };
+  const ok = await write(() => remote.updateRoute(route.id, patch));
+  return ok ? { ok } : { ok, message: store().syncError ?? undefined };
+}
+
+export async function toggleRoute(routeId: string): Promise<void> {
+  const route = store().routes.find((item) => item.id === routeId);
+  store().toggleRoute(routeId);
+  if (route) await write(() => remote.updateRoute(routeId, { status: route.active ? 'draft' : 'published' }));
+}
+
+export async function acceptRequests(ids: readonly string[]): Promise<number> {
+  const before = new Set(store().requests.filter((request) => request.status === 'accepted').map((request) => request.id));
+  const count = store().acceptMany(ids);
+  const accepted = store().requests.filter((request) => request.status === 'accepted' && !before.has(request.id));
+  await write(() => Promise.all(accepted.map((request) => remote.setBookingStatus(request.id, 'ACCEPTED'))));
+  return count;
+}
+
+/** Cancels bookings and gives their seats back to the route. */
+async function releaseSeats(bookingIds: readonly string[]): Promise<void> {
+  const requests = store().requests.filter((request) => bookingIds.includes(request.id));
+  await Promise.all(requests.map((request) => remote.setBookingStatus(request.id, 'CANCELLED')));
+  const perRoute = new Map<string, number>();
+  for (const request of requests) perRoute.set(request.routeId, (perRoute.get(request.routeId) ?? 0) + 1);
+  await Promise.all([...perRoute].map(([routeId, freed]) => {
+    const route = store().routes.find((item) => item.id === routeId);
+    return remote.updateRoute(routeId, { availableSeats: Math.min(route?.seats ?? freed, (route?.availableSeats ?? 0) + freed) });
+  }));
+}
+
+export async function declineRequests(ids: readonly string[]): Promise<void> {
+  ids.forEach((id) => store().declineRequest(id));
+  await write(() => releaseSeats(ids));
+}
+
+export function startTrip(): boolean {
+  return store().startTrip();
+}
+
+export async function verifyPickupPin(stopId: string, pin: string) {
+  const result = store().verifyPickupPin(stopId, pin);
+  const bookingId = store().trip?.stops.find((stop) => stop.id === stopId)?.requestId;
+  if (result.ok && bookingId) await write(() => remote.setBookingStatus(bookingId, 'IN_PROGRESS'));
+  return result;
+}
+
+export async function markNoShow(stopId: string): Promise<void> {
+  const bookingId = store().trip?.stops.find((stop) => stop.id === stopId)?.requestId;
+  store().markNoShow(stopId);
+  if (bookingId) await write(() => releaseSeats([bookingId]));
+}
+
+export async function completeDropoff(stopId: string): Promise<void> {
+  const bookingId = store().trip?.stops.find((stop) => stop.id === stopId)?.requestId;
+  store().completeDropoff(stopId);
+  if (bookingId) await write(() => remote.setBookingStatus(bookingId, 'COMPLETED'));
+}
+
+/** Passengers still waiting on a route that is closing get a clear "cancelled". */
+function pendingOn(routeId: string): string[] {
+  return store().requests.filter((request) => request.routeId === routeId && request.status === 'pending').map((request) => request.id);
+}
+
+export async function finishTrip() {
+  const routeId = store().trip?.routeId;
+  const leftover = routeId ? pendingOn(routeId) : [];
+  const entry = store().finishTrip();
+  if (entry && routeId) {
+    const route = store().routes.find((item) => item.id === routeId);
+    // A recurring route stays published for its next run; a quick offer is done.
+    if (!route || route.oneOff !== false) {
+      await write(async () => {
+        await Promise.all(leftover.map((id) => remote.setBookingStatus(id, 'CANCELLED')));
+        await remote.updateRoute(routeId, { status: 'completed' });
+      });
+    }
+  }
+  return entry;
+}
+
+export async function cancelOffer(): Promise<void> {
+  const { offer, requests } = store();
+  const routeId = offer?.routeId ?? requests.find((request) => request.status === 'accepted')?.routeId;
+  const affected = requests.filter((request) => request.routeId === routeId && (request.status === 'accepted' || request.status === 'pending')).map((request) => request.id);
+  store().cancelOffer();
+  if (!routeId) return;
+  const isOffer = offer?.routeId === routeId;
+  await write(async () => {
+    await Promise.all(affected.map((id) => remote.setBookingStatus(id, 'CANCELLED')));
+    if (isOffer) await remote.updateRoute(routeId, { status: 'cancelled' });
+  });
+}

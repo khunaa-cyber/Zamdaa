@@ -6,6 +6,7 @@ import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { DriverMap, MapPill, type MapPoint, type MapStop } from '@/components/driver/DriverMap';
 import { Card, DriverScreen, LimeButton, Row, SectionTitle, Stepper, Tag, TopBar, driverText, formatClock, mnt, useNow } from '@/components/driver/DriverUi';
 import { driverStartXY, type HistoryEntry } from '@/features/driver/fixtures';
+import { cancelOffer as cancelOfferAction, completeDropoff as completeDropoffAction, finishTrip as finishTripAction, markNoShow as markNoShowAction, verifyPickupPin as verifyPickupPinAction } from '@/features/driver/actions';
 import { currentStop, tripEconomics, tripMinutes, waitingFeeMnt } from '@/features/driver/logic';
 import { useDriverStore, type DriverRequest } from '@/features/driver/store';
 import { confirmAction, showNotice } from '@/features/ui/dialogs';
@@ -38,12 +39,7 @@ export default function DriverTripScreen() {
   const requests = useDriverStore((state) => state.requests);
   const ratings = useDriverStore((state) => state.ratings);
   const startTrip = useDriverStore((state) => state.startTrip);
-  const cancelOffer = useDriverStore((state) => state.cancelOffer);
   const arriveAtStop = useDriverStore((state) => state.arriveAtStop);
-  const verifyPickupPin = useDriverStore((state) => state.verifyPickupPin);
-  const markNoShow = useDriverStore((state) => state.markNoShow);
-  const completeDropoff = useDriverStore((state) => state.completeDropoff);
-  const finishTrip = useDriverStore((state) => state.finishTrip);
   const ratePassenger = useDriverStore((state) => state.ratePassenger);
   const [pin, setPin] = useState('');
   const [pinError, setPinError] = useState<string | null>(null);
@@ -107,7 +103,7 @@ export default function DriverTripScreen() {
     async function cancel() {
       const ok = await confirmAction('Саналыг цуцлах уу?', accepted.length ? `${accepted.length} зорчигчид цуцалсан тухай мэдэгдэл очно (демо).` : 'Санал хаагдаж, шинэ хүсэлт ирэхгүй.', 'Цуцлах');
       if (ok) {
-        cancelOffer();
+        await cancelOfferAction();
         router.replace('/driver');
       }
     }
@@ -191,9 +187,9 @@ export default function DriverTripScreen() {
   const carAt = stop?.status === 'arrived' ? xyOf(stop.requestId, stop.kind) : lastDone ? xyOf(lastDone.requestId, lastDone.kind) : driverStartXY;
   const routePoints = [driverStartXY, ...trip.stops.filter((item) => item.status !== 'skipped' && item.status !== 'no_show').map((item) => xyOf(item.requestId, item.kind))];
 
-  function verify() {
+  async function verify() {
     if (!stop) return;
-    const result = verifyPickupPin(stop.id, pin);
+    const result = await verifyPickupPinAction(stop.id, pin);
     if (result.ok) {
       setPin('');
       setPinError(null);
@@ -207,15 +203,15 @@ export default function DriverTripScreen() {
     const early = waitedSeconds < FREE_WAIT_SECONDS;
     const ok = await confirmAction('Зорчигч ирсэнгүй', `${request.passengerName}-г ирээгүй гэж тэмдэглэх үү? ${early ? 'Үнэгүй хүлээх 3 минут дуусаагүй байна. ' : ''}Зорчигчоос төлбөр авахгүй, бусдын үнэ өөрчлөгдөхгүй.`, 'Ирсэнгүй');
     if (ok) {
-      markNoShow(stop.id);
+      await markNoShowAction(stop.id);
       setPin('');
       setPinError(null);
     }
   }
 
-  function finish() {
+  async function finish() {
     const currentTrip = trip;
-    const entry = finishTrip();
+    const entry = await finishTripAction();
     if (entry && currentTrip) setFinished({ entry, riders: riders.filter((rider) => currentTrip.stops.some((item) => item.requestId === rider.id && item.kind === 'pickup' && item.status === 'boarded')) });
   }
 
@@ -226,7 +222,7 @@ export default function DriverTripScreen() {
   );
 
   return (
-    <DriverScreen top={<TopBar title="Аяллын маршрут" right={sos} />} footer={stop ? null : <LimeButton icon="⚑" title="Аяллыг дуусгах" onPress={finish} />}>
+    <DriverScreen top={<TopBar title="Аяллын маршрут" right={sos} />} footer={stop ? null : <LimeButton icon="⚑" title="Аяллыг дуусгах" onPress={() => void finish()} />}>
       <DriverMap height={240} stops={mapStops} route={routePoints} car={carAt} accessibilityLabel="Аяллын маршрут">
         <MapPill label={`${mnt(income)} · ${minutes} мин`} style={styles.tripPill} />
       </DriverMap>
@@ -272,12 +268,12 @@ export default function DriverTripScreen() {
                   style={styles.pinInput}
                 />
                 {pinError ? <Text style={styles.pinError}>{pinError}</Text> : <Text style={styles.inkHint}>Демо: зорчигчийн код {request.pin}</Text>}
-                <LimeButton title="Код шалгаад суулгах" style={styles.big} disabled={pin.length !== 4 || stop.pinAttemptsLeft <= 0} onPress={verify} />
+                <LimeButton title="Код шалгаад суулгах" style={styles.big} disabled={pin.length !== 4 || stop.pinAttemptsLeft <= 0} onPress={() => void verify()} />
                 <LimeButton title="Зорчигч ирсэнгүй" tone="outline" onPress={() => void noShow()} />
               </>
             ) : null}
 
-            {stop.kind === 'dropoff' ? <LimeButton icon="↦" title="Буулгалаа" style={styles.big} onPress={() => completeDropoff(stop.id)} /> : null}
+            {stop.kind === 'dropoff' ? <LimeButton icon="↦" title="Буулгалаа" style={styles.big} onPress={() => void completeDropoffAction(stop.id)} /> : null}
           </Card>
         ) : (
           <Card tone="success">

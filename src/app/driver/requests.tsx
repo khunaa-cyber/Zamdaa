@@ -3,8 +3,9 @@ import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { DriverMap, MapPill, type MapStop } from '@/components/driver/DriverMap';
-import { Card, DriverScreen, LimeButton, Sheet, Tag, driverText, mnt, useNow } from '@/components/driver/DriverUi';
+import { Card, DriverScreen, LimeButton, Sheet, Tag, driverText, formatClock, mnt, useNow } from '@/components/driver/DriverUi';
 import { driverStartXY } from '@/features/driver/fixtures';
+import { acceptRequests, declineRequests } from '@/features/driver/actions';
 import { tripEconomics } from '@/features/driver/logic';
 import { useDriverStore, type DriverRequest } from '@/features/driver/store';
 import { showNotice } from '@/features/ui/dialogs';
@@ -20,8 +21,6 @@ export default function DriverRequestsScreen() {
   const routes = useDriverStore((state) => state.routes);
   const offer = useDriverStore((state) => state.offer);
   const trip = useDriverStore((state) => state.trip);
-  const acceptMany = useDriverStore((state) => state.acceptMany);
-  const declineRequest = useDriverStore((state) => state.declineRequest);
   const expireRequests = useDriverStore((state) => state.expireRequests);
   const refreshRequests = useDriverStore((state) => state.refreshRequests);
   const [selected, setSelected] = useState<string[]>([]);
@@ -62,22 +61,22 @@ export default function DriverRequestsScreen() {
     });
   }
 
-  function takeSelected() {
-    const count = acceptMany(chosen.map((request) => request.id));
+  async function takeSelected() {
+    const count = await acceptRequests(chosen.map((request) => request.id));
     setSelected([]);
     if (count < chosen.length) void showNotice('Зарим хүсэлт хүчингүй боллоо', 'Хугацаа нь дууссан хүсэлтийг авах боломжгүй.');
     if (count > 0) router.replace('/driver/trip');
   }
 
   function declineSelected() {
-    chosen.forEach((request) => declineRequest(request.id));
+    void declineRequests(chosen.map((request) => request.id));
     setSelected([]);
   }
 
   const footer = trip ? null : chosen.length > 0 ? (
     <View style={styles.footerRow}>
       <LimeButton title="Татгалзах" tone="outline" style={styles.declineButton} accessibilityLabel="Сонгосон хүсэлтээс татгалзах" onPress={declineSelected} />
-      <LimeButton icon="👥" title={`${chosen.length} зорчигч авч явах`} style={styles.grow} onPress={takeSelected} />
+      <LimeButton icon="👥" title={`${chosen.length} зорчигч авч явах`} style={styles.grow} onPress={() => void takeSelected()} />
     </View>
   ) : accepted.length > 0 ? (
     <LimeButton icon="➤" title={`Идэвхтэй санал руу · ${accepted.length}/${seats}`} tone="ink" onPress={() => router.replace('/driver/trip')} />
@@ -152,7 +151,7 @@ export default function DriverRequestsScreen() {
                     </View>
                     <View style={styles.inner}>
                       <View style={[styles.check, isSelected && styles.checkOn]}>{isSelected ? <Text style={styles.checkMark}>✓</Text> : null}</View>
-                      <View style={[styles.timer, secondsLeft < 20 && styles.timerUrgent]}><Text style={styles.timerText}>⏱ {secondsLeft}с</Text></View>
+                      <View style={[styles.timer, secondsLeft < 20 && styles.timerUrgent]}><Text style={styles.timerText}>⏱ {secondsLeft < 100 ? `${secondsLeft}с` : formatClock(secondsLeft)}</Text></View>
                       <View style={styles.grow}>
                         <Text style={[driverText.body, driverText.bold]}>{request.passengerName} · ★ {request.rating}{request.gender === 'female' ? ' · ♀' : ''}</Text>
                         <Text style={driverText.small}>{request.pickup} · +{request.detourKm} км · +{request.extraMinutes} мин{request.luggage ? ' · ачаатай' : ''}</Text>

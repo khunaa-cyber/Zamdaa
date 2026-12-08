@@ -8,6 +8,7 @@ import { ScreenContainer } from '@/components/ui/ScreenContainer';
 import { ScreenHeader } from '@/components/ui/ScreenHeader';
 import { demoPassenger } from '@/features/demo/fixtures';
 import { useDemoStore } from '@/features/demo/store';
+import { useSessionStore } from '@/features/auth/session-store';
 import { useDriverStore } from '@/features/driver/store';
 import { colors, radii, spacing } from '@/theme/tokens';
 
@@ -42,7 +43,7 @@ export default function ProfileScreen() {
           <AppText weight="900">Демо горимын тухай</AppText>
           <AppText size={12} tone="secondary">Өгөгдөл зөвхөн энэ апп нээлттэй байх хугацаанд хадгалагдана. Supabase, QPay, SMS, SOS болон төрийн KYC үйлчилгээтэй холбогдоогүй.</AppText>
         </View>
-        <AppButton title="Демо төлөвийг шинэчлэх" variant="secondary" onPress={() => { resetDemo(); useDriverStore.getState().reset(); router.replace('/'); }} />
+        <AppButton title="Демо төлөвийг шинэчлэх" variant="secondary" onPress={() => { resetDemo(); useDriverStore.getState().reset(); void useSessionStore.getState().signOut(); router.replace('/'); }} />
       </ScreenContainer>
       <BottomNav />
     </View>

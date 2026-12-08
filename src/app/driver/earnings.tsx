@@ -12,6 +12,7 @@ const WEEKS_PER_MONTH = 52 / 12;
 
 export default function EarningsScreen() {
   const history = useDriverStore((state) => state.history);
+  const source = useDriverStore((state) => state.source);
   const week = summarizeWeek(history);
   const maximum = Math.max(1, ...week.byDay);
   const monthlyMnt = Math.round(week.earningsMnt * WEEKS_PER_MONTH);
@@ -88,7 +89,7 @@ export default function EarningsScreen() {
         ))}
 
         <LimeButton title="Нүүр рүү буцах" tone="outline" onPress={() => router.replace('/driver')} />
-        <Text style={styles.footnote}>Бүх дүн синтетик демо өгөгдөл.</Text>
+        <Text style={styles.footnote}>{source === 'supabase' ? 'Сүүлийн 7 хоногийн дууссан маршрут, захиалгаас тооцов. Төлбөрийн бодит дүн серверээс ирнэ.' : 'Бүх дүн синтетик демо өгөгдөл.'}</Text>
       </View>
     </DriverScreen>
   );

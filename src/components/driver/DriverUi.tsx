@@ -3,6 +3,8 @@ import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View, type 
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { BottomNav } from '@/components/ui/BottomNav';
+import { refreshDriverData } from '@/features/driver/actions';
+import { useDriverStore } from '@/features/driver/store';
 import { driverColors as c } from '@/theme/tokens';
 
 export const mnt = (value: number) => `₮${Math.round(value).toLocaleString('mn-MN')}`;
@@ -22,12 +24,47 @@ export function formatClock(totalSeconds: number): string {
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
 }
 
-/** Page shell for driver screens: safe area, scroll, bottom tabs. */
+const SYNC_INTERVAL_MS = 15_000;
+
+/** While signed in to Supabase, re-reads the driver's routes and bookings. */
+export function useDriverSync(): void {
+  const source = useDriverStore((state) => state.source);
+  useEffect(() => {
+    if (source !== 'supabase') return undefined;
+    void refreshDriverData();
+    const id = setInterval(() => void refreshDriverData(), SYNC_INTERVAL_MS);
+    return () => clearInterval(id);
+  }, [source]);
+}
+
+function SyncBanner() {
+  const source = useDriverStore((state) => state.source);
+  const syncing = useDriverStore((state) => state.syncing);
+  const syncError = useDriverStore((state) => state.syncError);
+  if (source !== 'supabase') return null;
+  if (syncError) {
+    return (
+      <Pressable accessibilityRole="button" accessibilityLabel="Дахин синк хийх" onPress={() => void refreshDriverData()} style={[styles.sync, styles.syncError]}>
+        <Text style={styles.syncErrorText} numberOfLines={2}>⚠ {syncError} · дахин оролдох</Text>
+      </Pressable>
+    );
+  }
+  return (
+    <View style={styles.sync}>
+      <View style={[styles.syncDot, syncing && styles.syncDotBusy]} />
+      <Text style={styles.syncText}>{syncing ? 'Өгөгдлийн сантай синк хийж байна…' : 'Supabase-тэй холбогдсон'}</Text>
+    </View>
+  );
+}
+
+/** Page shell for driver screens: safe area, scroll, bottom tabs, Supabase sync. */
 export function DriverScreen({ children, top, footer }: { children: ReactNode; top?: ReactNode; footer?: ReactNode }) {
+  useDriverSync();
   return (
     <View style={styles.page}>
       <SafeAreaView edges={['top', 'left', 'right']} style={styles.safe}>
         {top}
+        <SyncBanner />
         <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} contentContainerStyle={styles.scroll}>
           <View style={styles.column}>{children}</View>
         </ScrollView>
@@ -175,6 +212,12 @@ export const driverText = StyleSheet.create({
 });
 
 const styles = StyleSheet.create({
+  sync: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 16, paddingVertical: 5, backgroundColor: c.successSoft, width: '100%', maxWidth: 560, alignSelf: 'center' },
+  syncError: { backgroundColor: c.amberSoft, minHeight: 36 },
+  syncDot: { width: 7, height: 7, borderRadius: 4, backgroundColor: c.success },
+  syncDotBusy: { backgroundColor: c.amber },
+  syncText: { fontSize: 11, fontWeight: '700', color: c.success },
+  syncErrorText: { fontSize: 11, fontWeight: '700', color: c.amber },
   page: { flex: 1, backgroundColor: c.page },
   safe: { flex: 1 },
   scroll: { paddingBottom: 28 },
