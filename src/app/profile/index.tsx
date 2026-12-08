@@ -1,4 +1,6 @@
+import { useQueryClient } from '@tanstack/react-query';
 import { router } from 'expo-router';
+import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { ProfileHero } from '@/components/profile/ProfileHero';
@@ -10,6 +12,9 @@ import { ScreenContainer } from '@/components/ui/ScreenContainer';
 import { ScreenHeader } from '@/components/ui/ScreenHeader';
 import { LoadingState } from '@/components/ui/StateView';
 import { StatusBadge } from '@/components/ui/StatusBadge';
+import { signOut } from '@/features/auth/service';
+import { useAuthStore } from '@/features/auth/store';
+import { isSupabaseConfigured } from '@/features/database/supabase';
 import { useDemoStore } from '@/features/demo/store';
 import { demoDriverVehicle, demoTripHistory } from '@/features/profile/fixtures';
 import { calculateProfileStats, formatMnt, initialsOf, maskPhone } from '@/features/profile/selectors';
@@ -30,7 +35,11 @@ export default function ProfileScreen() {
   const setRole = useDemoStore((state) => state.setRole);
   const setWomenOnly = useDemoStore((state) => state.setWomenOnly);
   const resetDemo = useDemoStore((state) => state.resetDemo);
-  const { profile, source, isLoading, errorMessage, hasLocalEdits, retry } = useProfile();
+  const { profile, email, mode, source, isLoading, errorMessage, hasLocalEdits, retry } = useProfile();
+  const leaveDemo = useAuthStore((state) => state.leaveDemo);
+  const queryClient = useQueryClient();
+  const [signingOut, setSigningOut] = useState(false);
+  const [signOutError, setSignOutError] = useState<string | null>(null);
   const notificationsEnabled = useProfileStore((state) => state.notificationsEnabled);
   const setNotificationsEnabled = useProfileStore((state) => state.setNotificationsEnabled);
   const resetProfile = useProfileStore((state) => state.resetProfile);
@@ -48,10 +57,30 @@ export default function ProfileScreen() {
     router.replace('/');
   }
 
+  async function handleSignOut() {
+    setSignOutError(null);
+    setSigningOut(true);
+    const result = await signOut();
+    setSigningOut(false);
+    if (!result.ok) {
+      setSignOutError(result.message);
+      return;
+    }
+    // The auth listener moves to the sign-in screen; clear per-user state left behind.
+    resetDemo();
+    resetProfile();
+    queryClient.clear();
+  }
+
+  function openSignIn() {
+    resetProfile();
+    leaveDemo();
+  }
+
   return (
     <View style={styles.page}>
       <ScreenContainer>
-        <ScreenHeader title="Миний профайл" />
+        <ScreenHeader title="Миний профайл" demo={mode === 'demo'} />
         {isLoading ? (
           <View style={styles.loading}><LoadingState label="Профайл уншиж байна…" /></View>
         ) : (
@@ -59,7 +88,7 @@ export default function ProfileScreen() {
             eyebrow={isDriver ? 'ЗАМДАА · ЖОЛООЧ' : 'ЗАМДАА · ЗОРЧИГЧ'}
             name={profile.fullName}
             initials={initialsOf(profile.fullName)}
-            subtitle={maskPhone(profile.phone)}
+            subtitle={profile.phone ? maskPhone(profile.phone) : email ?? maskPhone(profile.phone)}
             rating={profile.rating}
             verified={isDriver ? driverApproved : profile.isVerified}
             onEdit={() => router.push('/profile/edit')}
@@ -68,7 +97,7 @@ export default function ProfileScreen() {
         {errorMessage ? (
           <View style={styles.errorCard}>
             <AppText size={12} weight="900" style={styles.errorText}>Supabase-аас профайл уншиж чадсангүй</AppText>
-            <AppText size={12} tone="secondary">{errorMessage} Одоогоор демо мэдээлэл харуулж байна.</AppText>
+            <AppText size={12} tone="secondary">{errorMessage} {mode === 'account' ? 'Бүртгэлийн үндсэн мэдээллийг харуулж байна.' : 'Одоогоор демо мэдээлэл харуулж байна.'}</AppText>
             <AppButton title="Дахин оролдох" variant="secondary" onPress={retry} />
           </View>
         ) : null}
@@ -108,13 +137,28 @@ export default function ProfileScreen() {
           <ToggleRow icon="♀" title="Зөвхөн эмэгтэй жолооч" detail="Тохирох жолоочийг шүүнэ" value={womenOnly} onValueChange={setWomenOnly} last />
         </SectionCard>
 
+        {mode === 'account' ? (
+          <SectionCard title="Бүртгэл">
+            <View style={styles.account}>
+              <AppText size={12} tone="secondary">Нэвтэрсэн и-мэйл</AppText>
+              <AppText weight="800">{email}</AppText>
+            </View>
+            {signOutError ? <AppText size={12} style={styles.errorText}>{signOutError}</AppText> : null}
+            <AppButton title="Гарах" variant="secondary" onPress={handleSignOut} loading={signingOut} style={styles.accountButton} />
+          </SectionCard>
+        ) : null}
+
         <View style={styles.demoNote}>
           <AppText size={12} weight="900">{source === 'supabase' ? 'Профайл: Supabase' : 'Профайл: демо өгөгдөл'}</AppText>
           <AppText size={12} tone="secondary">
-            {hasLocalEdits ? 'Таны засвар зөвхөн энэ төхөөрөмж дээр хадгалагдсан, Supabase руу илгээгдээгүй. ' : ''}
-            Нэвтрэх систем холбогдоогүй тул засвар DB-д хадгалагдахгүй. Аяллын түүх, төлбөр, SMS, SOS демо хэвээр.
+            {mode === 'account'
+              ? 'Нэр, утас, хүйс таны бүртгэлд хадгалагдана. Аяллын түүх, машин, төлбөр, SMS, SOS демо хэвээр.'
+              : `${hasLocalEdits ? 'Таны засвар зөвхөн энэ төхөөрөмж дээр хадгалагдсан. ' : ''}Демо горимд засвар DB-д хадгалагдахгүй. Аяллын түүх, төлбөр, SMS, SOS демо хэвээр.`}
           </AppText>
         </View>
+        {mode === 'demo' && isSupabaseConfigured ? (
+          <AppButton title="Нэвтрэх / Бүртгүүлэх" onPress={openSignIn} style={styles.signInButton} />
+        ) : null}
         <AppButton title="Демо төлөвийг шинэчлэх" variant="secondary" onPress={resetAll} />
       </ScreenContainer>
       <BottomNav />
@@ -130,5 +174,8 @@ const styles = StyleSheet.create({
   stats: { flexDirection: 'row', gap: spacing.sm, marginBottom: spacing.md },
   vehicle: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingVertical: spacing.sm, borderBottomWidth: 1, borderBottomColor: colors.border },
   flex: { flex: 1 },
+  account: { gap: 2, paddingVertical: spacing.sm },
+  accountButton: { marginBottom: spacing.sm },
+  signInButton: { marginBottom: spacing.sm },
   demoNote: { gap: spacing.xs, padding: spacing.lg, borderRadius: 18, backgroundColor: colors.highlightSoft, marginBottom: spacing.md },
 });

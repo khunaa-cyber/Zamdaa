@@ -2,6 +2,7 @@ import { router } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
+import { FormMessage } from '@/components/auth/AuthShell';
 import { SectionCard } from '@/components/profile/ProfileParts';
 import { AppButton } from '@/components/ui/AppButton';
 import { AppInput } from '@/components/ui/AppInput';
@@ -11,15 +12,14 @@ import { ScreenHeader } from '@/components/ui/ScreenHeader';
 import { LoadingState } from '@/components/ui/StateView';
 import { type ProfileFieldErrors, validateProfileDetails } from '@/features/profile/schema';
 import { genderLabels } from '@/features/profile/selectors';
-import { useProfileStore } from '@/features/profile/store';
-import { useProfile } from '@/features/profile/use-profile';
+import { useProfile, useSaveProfile } from '@/features/profile/use-profile';
 import type { ProfileDetails, ProfileGender } from '@/features/profile/types';
 import { colors, radii, spacing } from '@/theme/tokens';
 
 const genderOptions: readonly ProfileGender[] = ['female', 'male', 'unspecified'];
 
 export default function EditProfileScreen() {
-  const { profile, isLoading } = useProfile();
+  const { profile, isLoading, mode } = useProfile();
 
   if (isLoading) {
     return (
@@ -31,24 +31,27 @@ export default function EditProfileScreen() {
   }
 
   // Remount the form when the loaded profile changes so fields start from the latest data.
-  return <EditProfileForm key={`${profile.id}:${profile.fullName}:${profile.phone}:${profile.gender}`} details={profile} />;
+  return <EditProfileForm key={`${profile.id}:${profile.fullName}:${profile.phone}:${profile.gender}`} details={profile} savesToAccount={mode === 'account'} />;
 }
 
-function EditProfileForm({ details }: { details: ProfileDetails }) {
-  const updateDetails = useProfileStore((state) => state.updateDetails);
+function EditProfileForm({ details, savesToAccount }: { details: ProfileDetails; savesToAccount: boolean }) {
+  const { save: saveProfile, saving } = useSaveProfile();
+  const [saveError, setSaveError] = useState<string | null>(null);
   const [fullName, setFullName] = useState(details.fullName);
   const [phone, setPhone] = useState(details.phone);
   const [gender, setGender] = useState<ProfileGender>(details.gender);
   const [errors, setErrors] = useState<ProfileFieldErrors>({});
 
-  function save() {
+  async function save() {
+    setSaveError(null);
     const result = validateProfileDetails({ fullName, phone, gender });
     if (!result.ok) {
       setErrors(result.errors);
       return;
     }
-    updateDetails(result.value);
-    router.back();
+    const response = await saveProfile(result.value);
+    if (response.ok) router.back();
+    else setSaveError(response.message);
   }
 
   return (
@@ -56,6 +59,7 @@ function EditProfileForm({ details }: { details: ProfileDetails }) {
       <ScreenHeader back eyebrow="Профайл" title="Мэдээлэл засах" />
       <SectionCard>
         <View style={styles.form}>
+          {saveError ? <FormMessage tone="error" message={saveError} /> : null}
           <AppInput
             label="Овог нэр"
             value={fullName}
@@ -69,12 +73,16 @@ function EditProfileForm({ details }: { details: ProfileDetails }) {
             label="Утасны дугаар"
             value={phone}
             onChangeText={(value) => { setPhone(value); setErrors((prev) => ({ ...prev, phone: undefined })); }}
-            placeholder="9911 2233"
+            placeholder="9911 2233 (заавал биш)"
             keyboardType="phone-pad"
             maxLength={13}
             error={errors.phone}
           />
-          <AppText size={11} tone="secondary">Засвар энэ төхөөрөмж дээр хадгалагдана. Нэвтрэх систем холбогдоогүй тул Supabase руу илгээгдэхгүй, SMS баталгаажуулалт байхгүй.</AppText>
+          <AppText size={11} tone="secondary">
+            {savesToAccount
+              ? 'Таны бүртгэлд (Supabase) хадгалагдана. Утасны дугаарыг SMS-ээр баталгаажуулахгүй.'
+              : 'Демо горим: засвар зөвхөн энэ төхөөрөмж дээр түр хадгалагдана.'}
+          </AppText>
           <View style={styles.genderBlock}>
             <AppText size={12} tone="secondary" weight="700">Хүйс</AppText>
             <View style={styles.chips}>
@@ -97,7 +105,7 @@ function EditProfileForm({ details }: { details: ProfileDetails }) {
           </View>
         </View>
       </SectionCard>
-      <AppButton title="Хадгалах" onPress={save} />
+      <AppButton title="Хадгалах" onPress={save} loading={saving} />
     </ScreenContainer>
   );
 }

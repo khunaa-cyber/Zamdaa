@@ -11,7 +11,7 @@ export const profileDetailsSchema = z.object({
   phone: z
     .string()
     .transform((value) => value.replace(/\D/g, '').replace(/^976/, ''))
-    .pipe(z.string().regex(/^[6-9]\d{7}$/, 'Утасны дугаар 8 оронтой, 6–9-өөр эхэлнэ.')),
+    .pipe(z.string().regex(/^(?:[6-9]\d{7})?$/, 'Утасны дугаар 8 оронтой, 6–9-өөр эхэлнэ.')),
   gender: z.enum(['female', 'male', 'unspecified']),
 });
 

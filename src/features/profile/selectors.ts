@@ -21,6 +21,7 @@ export function calculateProfileStats(trips: readonly TripRecord[], role?: TripR
 /** Masks a Mongolian phone number as `+976 9••• ••89`. */
 export function maskPhone(phone: string): string {
   const digits = phone.replace(/\D/g, '').replace(/^976/, '');
+  if (digits.length === 0) return 'Утасны дугаар нэмээгүй';
   if (digits.length !== 8) return '+976 •••• ••••';
   return `+976 ${digits[0]}••• ••${digits.slice(6)}`;
 }

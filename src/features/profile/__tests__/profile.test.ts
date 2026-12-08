@@ -35,6 +35,10 @@ describe('maskPhone', () => {
     expect(maskPhone('+976 9911-2289')).toBe('+976 9••• ••89');
   });
 
+  it('labels a missing number', () => {
+    expect(maskPhone('')).toBe('Утасны дугаар нэмээгүй');
+  });
+
   it('hides malformed numbers completely', () => {
     expect(maskPhone('123')).toBe('+976 •••• ••••');
   });
@@ -44,6 +48,11 @@ describe('validateProfileDetails', () => {
   it('normalises a valid phone number', () => {
     expect(validateProfileDetails({ fullName: '  Сараа ', phone: '+976 9911 2289', gender: 'female' }))
       .toEqual({ ok: true, value: { fullName: 'Сараа', phone: '99112289', gender: 'female' } });
+  });
+
+  it('allows an empty phone number', () => {
+    expect(validateProfileDetails({ fullName: 'Сараа', phone: '', gender: 'unspecified' }))
+      .toEqual({ ok: true, value: { fullName: 'Сараа', phone: '', gender: 'unspecified' } });
   });
 
   it('returns Mongolian field errors', () => {
