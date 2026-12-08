@@ -2,11 +2,11 @@ import { canTransitionBooking, type BookingStatus } from '@domain/state-machines
 import { router } from 'expo-router';
 import { Alert, StyleSheet, View } from 'react-native';
 
+import { TripMap } from '@/components/maps/TripMap';
 import { AppButton } from '@/components/ui/AppButton';
 import { AppText } from '@/components/ui/AppText';
 import { BottomNav } from '@/components/ui/BottomNav';
 import { PinInput } from '@/components/ui/PinInput';
-import { RouteMap } from '@/components/ui/RouteMap';
 import { ScreenContainer } from '@/components/ui/ScreenContainer';
 import { ScreenHeader } from '@/components/ui/ScreenHeader';
 import { SOSButton } from '@/components/ui/SOSButton';
@@ -48,7 +48,7 @@ export default function DriverActiveRideScreen() {
       <ScreenContainer>
         <ScreenHeader eyebrow={`${demoPassenger.name} · Зорчигч`} title="Идэвхтэй аялал" />
         <View style={styles.status}><View style={styles.statusDot} /><AppText tone="inverse" size={12} weight="800">{status.replaceAll('_', ' ')}</AppText></View>
-        <View style={styles.map}><RouteMap /></View>
+        <View style={styles.map}><TripMap /></View>
         <View style={styles.passengerCard}>
           <View style={styles.avatar}><AppText size={20} weight="900">С</AppText></View>
           <View style={styles.grow}><AppText weight="900">{demoPassenger.name} · ★ {demoPassenger.rating}</AppText><AppText size={12} tone="secondary">Авах цэг: 3-р хорооллын автобусны буудал</AppText></View>

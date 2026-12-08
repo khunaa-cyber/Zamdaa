@@ -1,13 +1,13 @@
 import { router } from 'expo-router';
 import { Alert, StyleSheet, View } from 'react-native';
 
+import { TripMap } from '@/components/maps/TripMap';
 import { AppButton } from '@/components/ui/AppButton';
 import { AppText } from '@/components/ui/AppText';
 import { BottomNav } from '@/components/ui/BottomNav';
 import { CountdownTimer } from '@/components/ui/CountdownTimer';
 import { DriverCard } from '@/components/ui/DriverCard';
 import { PinInput } from '@/components/ui/PinInput';
-import { RouteMap } from '@/components/ui/RouteMap';
 import { ScreenContainer } from '@/components/ui/ScreenContainer';
 import { ScreenHeader } from '@/components/ui/ScreenHeader';
 import { SOSButton } from '@/components/ui/SOSButton';
@@ -36,7 +36,7 @@ export default function ActiveRideScreen() {
         <ScreenHeader eyebrow="Идэвхтэй аялал" title="Жолооч ирж байна" back />
         <CountdownTimer seconds={seconds} label="Ирэх хугацаа" />
         <View style={styles.map}>
-          <RouteMap />
+          <TripMap />
         </View>
         <DriverCard driver={driver} fareMnt={fare.farePerPassenger} distanceKm={routeDetails?.distanceKm} />
 

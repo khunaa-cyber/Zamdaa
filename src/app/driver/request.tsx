@@ -1,11 +1,11 @@
 import { router } from 'expo-router';
 import { Alert, StyleSheet, View } from 'react-native';
 
+import { TripMap } from '@/components/maps/TripMap';
 import { AppButton } from '@/components/ui/AppButton';
 import { AppText } from '@/components/ui/AppText';
 import { BottomNav } from '@/components/ui/BottomNav';
 import { CountdownTimer } from '@/components/ui/CountdownTimer';
-import { RouteMap } from '@/components/ui/RouteMap';
 import { ScreenContainer } from '@/components/ui/ScreenContainer';
 import { ScreenHeader } from '@/components/ui/ScreenHeader';
 import { demoFare, demoPassenger } from '@/features/demo/fixtures';
@@ -33,7 +33,7 @@ export default function IncomingRequestScreen() {
       <ScreenContainer>
         <ScreenHeader eyebrow="Шинэ хүсэлт" title="Зорчигч авах уу?" />
         <CountdownTimer seconds={seconds} label={seconds > 0 ? 'Хариулах хугацаа' : 'Хугацаа дууссан'} />
-        <View style={styles.map}><RouteMap compact showCar={false} /></View>
+        <View style={styles.map}><TripMap compact /></View>
         <View style={styles.card}>
           <View style={styles.avatar}><AppText size={24} weight="900">{demoPassenger.name.slice(0, 1)}</AppText></View>
           <AppText size={20} weight="900">{demoPassenger.name} · ★ {demoPassenger.rating}</AppText>

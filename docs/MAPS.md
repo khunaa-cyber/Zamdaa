@@ -50,7 +50,8 @@ GOOGLE_MAPS_NATIVE_API_KEY=your_native_sdk_key
 ## Behavior
 
 - Text search is biased to a 45 km circle around Ulaanbaatar and returns at most five results.
-- Users must choose both locations from Google results (or use current location for the origin).
+- Choose both locations from Google results (or use current location for the origin) to draw a route. Without a key or a selection, the demo flow continues with typed text and fixture distances.
+- All passenger and driver trip screens show the selected route; the illustrated map is only the fallback for unsupported platforms.
 - Routes API computes traffic-aware driving distance, duration, and encoded route geometry.
 - Distance and duration are displayed before driver matching and carried through the passenger screens.
 - Demo fare is recalculated from the returned road distance. Production fare remains server-authoritative.

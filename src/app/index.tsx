@@ -1,18 +1,23 @@
 import { router } from 'expo-router';
+import { useState } from 'react';
 import { Controller, useForm, useWatch } from 'react-hook-form';
 import { Pressable, StyleSheet, Switch, View } from 'react-native';
 import { z } from 'zod';
 
+import { GoogleRouteMap } from '@/components/maps/GoogleRouteMap';
+import { RouteSearchCard } from '@/components/maps/RouteSearchCard';
 import { AppButton } from '@/components/ui/AppButton';
 import { AppText } from '@/components/ui/AppText';
 import { BottomNav } from '@/components/ui/BottomNav';
-import { LocationInput } from '@/components/ui/LocationInput';
-import { RouteMap } from '@/components/ui/RouteMap';
 import { ScreenContainer } from '@/components/ui/ScreenContainer';
 import { ScreenHeader } from '@/components/ui/ScreenHeader';
 import { demoPassenger, demoRoute } from '@/features/demo/fixtures';
+import { calculateDemoFare } from '@/features/demo/selectors';
 import { useDemoStore } from '@/features/demo/store';
-import { colors, radii, shadows, spacing } from '@/theme/tokens';
+import { hasGoogleMapsApiKey } from '@/features/maps/google-maps-service';
+import type { PlaceSuggestion } from '@/features/maps/types';
+import { useGoogleRoute } from '@/features/maps/use-google-route';
+import { colors, radii, spacing } from '@/theme/tokens';
 
 const searchSchema = z.object({
   pickup: z.string().trim().min(3, 'Авах газраа оруулна уу.'),
@@ -28,10 +33,15 @@ export default function HomeScreen() {
   const setRoute = useDemoStore((state) => state.setRoute);
   const womenOnly = useDemoStore((state) => state.womenOnly);
   const setWomenOnly = useDemoStore((state) => state.setWomenOnly);
+  const [pickupPlace, setPickupPlace] = useState<PlaceSuggestion | null>(initialRoute.pickupPlace);
+  const [destinationPlace, setDestinationPlace] = useState<PlaceSuggestion | null>(initialRoute.destinationPlace);
+  const routeQuery = useGoogleRoute(pickupPlace, destinationPlace);
+  // With live search available, start empty so the user picks real places.
+  const keepInitialText = !hasGoogleMapsApiKey();
   const { control, handleSubmit, setError, setValue, formState: { errors, isSubmitting } } = useForm<SearchForm>({
     defaultValues: {
-      pickup: initialRoute.pickup,
-      destination: initialRoute.destination,
+      pickup: initialRoute.pickupPlace || keepInitialText ? initialRoute.pickup : '',
+      destination: initialRoute.destinationPlace || keepInitialText ? initialRoute.destination : '',
       departureTime: initialRoute.departureTime,
     },
   });
@@ -48,7 +58,7 @@ export default function HomeScreen() {
       }
       return;
     }
-    setRoute(parsed.data.pickup, parsed.data.destination, parsed.data.departureTime);
+    setRoute(parsed.data.pickup, parsed.data.destination, parsed.data.departureTime, pickupPlace, destinationPlace, routeQuery.data ?? null);
     router.push('/passenger/matches');
   }
 
@@ -56,10 +66,12 @@ export default function HomeScreen() {
     <View style={styles.page}>
       <ScreenContainer>
         <ScreenHeader eyebrow={`Сайн байна уу, ${demoPassenger.name}`} title="Хаашаа явах вэ?" />
-        <View style={styles.mapWrap}>
-          <RouteMap compact />
-          <View style={styles.mapPill}><AppText size={10} weight="800">Демо зураг · Google API ашиглахгүй</AppText></View>
-        </View>
+        <GoogleRouteMap
+          compact
+          origin={pickupPlace?.location}
+          destination={destinationPlace?.location}
+          routeCoordinates={routeQuery.data?.coordinates}
+        />
 
         <View style={styles.section}>
           <Controller
@@ -70,13 +82,15 @@ export default function HomeScreen() {
                 control={control}
                 name="destination"
                 render={({ field: destinationField }) => (
-                  <LocationInput
+                  <RouteSearchCard
                     pickup={pickupField.value}
                     destination={destinationField.value}
                     pickupError={errors.pickup?.message}
                     destinationError={errors.destination?.message}
                     onPickupChange={pickupField.onChange}
                     onDestinationChange={destinationField.onChange}
+                    onPickupPlaceChange={setPickupPlace}
+                    onDestinationPlaceChange={setDestinationPlace}
                   />
                 )}
               />
@@ -116,19 +130,20 @@ export default function HomeScreen() {
 
         <View style={styles.fareCard}>
           <View>
-            <AppText size={11} tone="secondary">Өгөгдлийн эх үүсвэр</AppText>
-            <AppText size={22} weight="900">Supabase</AppText>
-            <AppText size={11} tone="secondary">Published маршрутуудыг шууд уншина</AppText>
+            <AppText size={11} tone="secondary">Авто замын зай</AppText>
+            <AppText size={22} weight="900">{routeQuery.data ? `${routeQuery.data.distanceKm.toFixed(1)} км` : '—'}</AppText>
+            <AppText size={11} tone="secondary">{routeQuery.data ? `Ойролцоогоор ${routeQuery.data.durationMinutes} минут` : 'Хайлтаас байршлуудаа сонгоно уу'}</AppText>
           </View>
           <View style={styles.savings}>
-            <AppText size={11} tone="secondary">Хөлс ба зай</AppText>
-            <AppText weight="900" style={styles.green}>Жолооч сонгоход</AppText>
+            <AppText size={11} tone="secondary">Тооцоолсон хөлс</AppText>
+            <AppText weight="900" style={styles.green}>{routeQuery.data ? `${calculateDemoFare(routeQuery.data.distanceKm).farePerPassenger.toLocaleString('mn-MN')}₮` : 'Жолооч сонгоход'}</AppText>
           </View>
         </View>
 
+        {routeQuery.isError ? <AppText size={12} style={styles.error}>{routeQuery.error.message}</AppText> : null}
         <AppButton
-          title="Supabase-аас жолооч хайх"
-          loading={isSubmitting}
+          title="Жолооч хайх"
+          loading={isSubmitting || routeQuery.isFetching}
           onPress={handleSubmit(submit)}
         />
         <AppText style={styles.disclaimer} size={11} tone="secondary">Демо горим · Бодит захиалга, төлбөр үүсэхгүй</AppText>
@@ -140,9 +155,7 @@ export default function HomeScreen() {
 
 const styles = StyleSheet.create({
   page: { flex: 1, backgroundColor: colors.background },
-  mapWrap: { position: 'relative' },
-  mapPill: { position: 'absolute', top: spacing.md, left: spacing.md, backgroundColor: colors.surface, borderRadius: radii.pill, paddingHorizontal: spacing.md, paddingVertical: 7 },
-  section: { marginTop: spacing.md, zIndex: 20, ...shadows.card },
+  section: { marginTop: spacing.md, zIndex: 20 },
   timeRow: { flexDirection: 'row', gap: spacing.sm, marginTop: spacing.md },
   timeChip: { minHeight: 40, minWidth: 72, alignItems: 'center', justifyContent: 'center', borderRadius: radii.pill, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border },
   timeChipSelected: { backgroundColor: colors.primaryDark, borderColor: colors.primaryDark },
@@ -151,5 +164,6 @@ const styles = StyleSheet.create({
   fareCard: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: colors.mint, borderRadius: radii.lg, padding: spacing.lg, marginVertical: spacing.md },
   savings: { alignItems: 'flex-end' },
   green: { color: colors.primary },
+  error: { color: colors.danger, textAlign: 'center', marginBottom: spacing.sm },
   disclaimer: { textAlign: 'center', marginTop: spacing.md },
 });

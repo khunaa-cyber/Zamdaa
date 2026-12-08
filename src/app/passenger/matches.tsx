@@ -2,11 +2,11 @@ import { useQuery } from '@tanstack/react-query';
 import { router } from 'expo-router';
 import { StyleSheet, View } from 'react-native';
 
+import { TripMap } from '@/components/maps/TripMap';
 import { AppButton } from '@/components/ui/AppButton';
 import { AppText } from '@/components/ui/AppText';
 import { BottomNav } from '@/components/ui/BottomNav';
 import { DriverCard } from '@/components/ui/DriverCard';
-import { RouteMap } from '@/components/ui/RouteMap';
 import { ScreenContainer } from '@/components/ui/ScreenContainer';
 import { ScreenHeader } from '@/components/ui/ScreenHeader';
 import { EmptyState, ErrorState, LoadingState } from '@/components/ui/StateView';
@@ -37,7 +37,7 @@ export default function MatchesScreen() {
           <AppText weight="800">→ {route.destination}</AppText>
           {route.routeDetails ? <AppText size={12} weight="800" style={styles.routeMetric}>{route.routeDetails.distanceKm.toFixed(1)} км · ойролцоогоор {route.routeDetails.durationMinutes} мин</AppText> : null}
         </View>
-        <RouteMap compact />
+        <TripMap compact />
 
         <View style={styles.summaryRow}>
           <AppText weight="900">Ойрхон жолооч</AppText>
