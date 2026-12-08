@@ -1,26 +1,31 @@
 import { useQuery } from '@tanstack/react-query';
 import { router } from 'expo-router';
-import { StyleSheet, View } from 'react-native';
+import { ScrollView, StyleSheet, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { TripMap } from '@/components/maps/TripMap';
-import { AppButton } from '@/components/ui/AppButton';
+import { GoogleRouteMap } from '@/components/maps/GoogleRouteMap';
+import { LimeButton, OfferCard, TopBar } from '@/components/passenger/PassengerUI';
 import { AppText } from '@/components/ui/AppText';
-import { BottomNav } from '@/components/ui/BottomNav';
-import { DriverCard } from '@/components/ui/DriverCard';
-import { ScreenContainer } from '@/components/ui/ScreenContainer';
-import { ScreenHeader } from '@/components/ui/ScreenHeader';
 import { EmptyState, ErrorState, LoadingState } from '@/components/ui/StateView';
-import { getAvailableDrivers } from '@/features/demo/service';
 import { calculateDemoFare } from '@/features/demo/selectors';
+import { getAvailableDrivers } from '@/features/demo/service';
 import { useDemoStore } from '@/features/demo/store';
+import { formatMnt } from '@/features/passenger/selectors';
 import { colors, radii, spacing } from '@/theme/tokens';
 
 export default function MatchesScreen() {
+  const insets = useSafeAreaInsets();
   const route = useDemoStore();
   const query = useQuery({
     queryKey: ['available-drivers', route.pickup, route.destination, route.womenOnly],
     queryFn: () => getAvailableDrivers(route.womenOnly),
   });
+
+  const offers = (query.data?.drivers ?? []).map((driver) => {
+    const distanceKm = route.routeDetails?.distanceKm ?? driver.sharedDistanceKm;
+    return { driver, distanceKm, fareMnt: calculateDemoFare(distanceKm, driver.additionalDetourKm).farePerPassenger };
+  });
+  const selected = offers.find((offer) => offer.driver.id === route.selectedDriver?.id) ?? null;
 
   function continueWithDriver() {
     if (!route.selectedDriver) return;
@@ -30,49 +35,79 @@ export default function MatchesScreen() {
 
   return (
     <View style={styles.page}>
-      <ScreenContainer>
-        <ScreenHeader title="Тохирох жолоочид" back />
+      <TopBar title="Тохирох жолоочид" />
+
+      <ScrollView contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + (offers.length ? 120 : spacing.xxl) }]}>
         <View style={styles.routeCard}>
           <AppText size={12} tone="secondary">{route.departureTime} · {route.pickup}</AppText>
-          <AppText weight="800">→ {route.destination}</AppText>
-          {route.routeDetails ? <AppText size={12} weight="800" style={styles.routeMetric}>{route.routeDetails.distanceKm.toFixed(1)} км · ойролцоогоор {route.routeDetails.durationMinutes} мин</AppText> : null}
+          <AppText size={17} weight="800">→ {route.destination}</AppText>
+          {route.routeDetails ? (
+            <AppText size={12} weight="800" style={styles.indigo}>
+              {route.routeDetails.distanceKm.toFixed(1)} км · ойролцоогоор {route.routeDetails.durationMinutes} мин
+            </AppText>
+          ) : null}
         </View>
-        <TripMap compact />
+
+        <GoogleRouteMap
+          compact
+          origin={route.pickupPlace?.location}
+          destination={route.destinationPlace?.location}
+          routeCoordinates={route.routeDetails?.coordinates}
+          routeColor={colors.indigo}
+        />
 
         <View style={styles.summaryRow}>
-          <AppText weight="900">Ойрхон жолооч</AppText>
-          <AppText size={12} tone="secondary">Supabase-д нийтлэгдсэн маршрут</AppText>
+          <AppText size={17} weight="800">{offers.length ? `${offers.length} санал` : 'Ойрхон жолооч'}</AppText>
+          <AppText size={12} tone="secondary">{query.data?.source === 'supabase' ? 'Supabase live data' : 'Демо fallback'}</AppText>
         </View>
 
         {query.isPending ? <LoadingState label="Жолооч хайж байна…" /> : null}
         {query.isError ? <ErrorState title="Жолооч хайж чадсангүй" description={query.error.message} actionLabel="Дахин оролдох" onAction={() => query.refetch()} /> : null}
         {query.data?.drivers.length === 0 ? <EmptyState title="Одоогоор жолооч алга" description="Supabase-д published төлөвтэй, сул суудалтай маршрут нэмнэ үү." /> : null}
-        <View style={styles.list}>
-          {query.data?.drivers.map((driver) => {
-            const distanceKm = route.routeDetails?.distanceKm ?? driver.sharedDistanceKm;
-            const fare = calculateDemoFare(distanceKm, driver.additionalDetourKm);
-            return <DriverCard key={driver.id} driver={driver} fareMnt={fare.farePerPassenger} distanceKm={distanceKm} selected={route.selectedDriver?.id === driver.id} onPress={() => route.selectDriver(driver)} />;
-          })}
-        </View>
 
-        {query.data?.drivers.length ? (
-          <View style={styles.actions}>
-            <AppButton title={route.selectedDriver ? 'Хүсэлт илгээх' : 'Жолоочоо сонгоно уу'} disabled={!route.selectedDriver} onPress={continueWithDriver} />
-            <AppText size={11} tone="secondary" style={styles.center}>{query.data.source === 'supabase' ? 'Supabase live data' : 'Демо fallback'} · Захиалга бодитоор үүсэхгүй</AppText>
-          </View>
-        ) : null}
-      </ScreenContainer>
-      <BottomNav />
+        <View style={styles.list}>
+          {offers.map(({ driver, fareMnt }) => (
+            <OfferCard
+              key={driver.id}
+              selected={route.selectedDriver?.id === driver.id}
+              onPress={() => route.selectDriver(driver)}
+              offer={{
+                destination: route.destination,
+                priceMnt: fareMnt,
+                departsInMin: driver.arrivalMinutes,
+                seatsLeft: driver.availableSeats,
+                seatsTotal: driver.availableSeats,
+                driverName: driver.name,
+                rating: driver.rating,
+                vehicle: driver.vehicle,
+                verified: driver.verified,
+              }}
+            />
+          ))}
+        </View>
+      </ScrollView>
+
+      {offers.length ? (
+        <View style={[styles.footer, { paddingBottom: insets.bottom + spacing.sm }]}>
+          <LimeButton
+            title={selected ? `Хүсэлт илгээх · ${formatMnt(selected.fareMnt)}` : 'Жолоочоо сонгоно уу'}
+            disabled={!selected}
+            onPress={continueWithDriver}
+          />
+          <AppText size={11} tone="secondary" style={styles.center}>Захиалга бодитоор үүсэхгүй · Демо горим</AppText>
+        </View>
+      ) : null}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  page: { flex: 1, backgroundColor: colors.background },
-  routeCard: { backgroundColor: colors.surface, borderRadius: radii.lg, padding: spacing.md, marginBottom: spacing.md, gap: spacing.xs },
-  routeMetric: { color: colors.primary },
-  summaryRow: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: spacing.md, marginTop: spacing.lg, marginBottom: spacing.sm },
-  list: { gap: spacing.md },
-  actions: { marginTop: spacing.lg, gap: spacing.sm },
+  page: { flex: 1, backgroundColor: colors.surface },
+  content: { width: '100%', maxWidth: 560, alignSelf: 'center', paddingHorizontal: spacing.lg, gap: spacing.md },
   center: { textAlign: 'center' },
+  indigo: { color: colors.indigo },
+  routeCard: { gap: spacing.xs, padding: 14, borderRadius: radii.lg, backgroundColor: colors.surfaceMuted },
+  summaryRow: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', marginTop: spacing.xs },
+  list: { gap: spacing.md },
+  footer: { position: 'absolute', left: 0, right: 0, bottom: 0, gap: 6, paddingHorizontal: spacing.lg, paddingTop: spacing.md, borderTopWidth: 1, borderTopColor: colors.border, backgroundColor: colors.surface },
 });

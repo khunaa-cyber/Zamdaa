@@ -1,0 +1,157 @@
+import { router } from 'expo-router';
+import { useCallback, useMemo, useState } from 'react';
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+
+import { GoogleRouteMap, type MapMarkerSpec } from '@/components/maps/GoogleRouteMap';
+import { InkBadge, LimeButton, Sheet, TopBar } from '@/components/passenger/PassengerUI';
+import { AppText } from '@/components/ui/AppText';
+import { demoRoute } from '@/features/demo/fixtures';
+import { calculateDemoFare } from '@/features/demo/selectors';
+import { useDemoStore } from '@/features/demo/store';
+import { sharedLine } from '@/features/passenger/fixtures';
+import { formatMnt, lineDistanceKm } from '@/features/passenger/selectors';
+import { colors, radii, spacing } from '@/theme/tokens';
+
+type Slot = 'from' | 'to';
+
+export default function SharedRideScreen() {
+  const setRoute = useDemoStore((state) => state.setRoute);
+  const stops = sharedLine.stops;
+  const [fromIndex, setFromIndex] = useState(0);
+  const [toIndex, setToIndex] = useState(stops.length - 1);
+  const [slot, setSlot] = useState<Slot>('from');
+
+  const from = stops[fromIndex];
+  const to = stops[toIndex];
+  const forward = fromIndex < toIndex;
+  const segment = useMemo(
+    () => stops.slice(Math.min(fromIndex, toIndex), Math.max(fromIndex, toIndex) + 1),
+    [fromIndex, stops, toIndex],
+  );
+  const distanceKm = lineDistanceKm(segment);
+  const fare = calculateDemoFare(distanceKm, 0).farePerPassenger;
+
+  const choose = useCallback((index: number) => {
+    if (slot === 'from') {
+      if (index === toIndex) return;
+      setFromIndex(index);
+      setSlot('to');
+    } else if (index !== fromIndex) {
+      setToIndex(index);
+    }
+  }, [fromIndex, slot, toIndex]);
+
+  const lineCoordinates = useMemo(() => stops.map((stop) => stop.location), [stops]);
+  const markers = useMemo<MapMarkerSpec[]>(
+    () => stops.map((stop, index) => ({
+      id: stop.id,
+      coordinate: stop.location,
+      title: stop.name,
+      color: index === fromIndex ? colors.primary : index === toIndex ? colors.indigo : colors.danger,
+      glyph: index === fromIndex ? 'A' : index === toIndex ? 'B' : `${index + 1}`,
+      onPress: () => choose(index),
+    })),
+    [choose, fromIndex, stops, toIndex],
+  );
+
+  function search() {
+    setRoute(from.name, to.name, demoRoute.departureTime, from, to, null);
+    router.push('/passenger/matches');
+  }
+
+  return (
+    <View style={styles.page}>
+      <TopBar title="Хамтдаа явах" />
+
+      <View style={styles.mapArea}>
+        <GoogleRouteMap fill routeCoordinates={lineCoordinates} routeColor={colors.danger} markers={markers} />
+        <InkBadge label={`${from.name} → ${to.name} · ${formatMnt(fare)}`} style={styles.badge} />
+      </View>
+
+      <Sheet>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.stopChips}>
+          {stops.map((stop, index) => {
+            const isFrom = index === fromIndex;
+            const isTo = index === toIndex;
+            return (
+              <Pressable
+                key={stop.id}
+                accessibilityRole="button"
+                accessibilityState={{ selected: isFrom || isTo }}
+                onPress={() => choose(index)}
+                style={[styles.stopChip, isFrom && styles.stopFrom, isTo && styles.stopTo]}>
+                <View style={[styles.dot, { backgroundColor: isFrom ? colors.highlight : isTo ? colors.surface : colors.danger }]} />
+                <AppText size={13} weight={isFrom || isTo ? '800' : '600'} tone={isTo ? 'inverse' : 'primary'}>{stop.name}</AppText>
+              </Pressable>
+            );
+          })}
+        </ScrollView>
+
+        <StopRow
+          dotColor={colors.highlight}
+          label={`Авах буудал · танаас ${sharedLine.walkToFirstStopMeters} м`}
+          value={from.name}
+          active={slot === 'from'}
+          onPress={() => setSlot('from')}
+          onClear={() => { setFromIndex(0); setSlot('from'); }}
+        />
+        <View style={styles.divider} />
+        <StopRow dotColor={colors.indigo} label="Очих буудал" value={to.name} active={slot === 'to'} onPress={() => setSlot('to')} />
+        <View style={styles.divider} />
+
+        <View style={styles.lineRow}>
+          <View style={[styles.dot, { backgroundColor: colors.danger }]} />
+          <AppText size={16}>🚌</AppText>
+          <AppText size={15} weight="600" style={styles.grow}>{sharedLine.name}{forward ? '' : ' (буцах)'}</AppText>
+          <AppText size={22} weight="900">{formatMnt(fare)}</AppText>
+        </View>
+        <AppText size={12} tone="secondary">
+          {slot === 'from' ? 'Газрын зураг эсвэл дээрх буудлаас авах цэгээ сонгоно уу.' : 'Одоо очих буудлаа сонгоно уу.'} · {distanceKm.toFixed(1)} км
+        </AppText>
+
+        <LimeButton glyph="⌕" title="Хайх" disabled={fromIndex === toIndex} onPress={search} />
+      </Sheet>
+    </View>
+  );
+}
+
+type StopRowProps = { dotColor: string; label: string; value: string; active: boolean; onPress: () => void; onClear?: () => void };
+
+function StopRow({ dotColor, label, value, active, onPress, onClear }: StopRowProps) {
+  return (
+    <View style={[styles.stopRow, active && styles.stopRowActive]}>
+      <Pressable accessibilityRole="button" accessibilityLabel={`${label}: ${value}`} onPress={onPress} style={styles.stopMain}>
+        <View style={[styles.dot, { backgroundColor: dotColor }]} />
+        <View style={styles.grow}>
+          <AppText size={12} tone="secondary">{label}</AppText>
+          <AppText size={17} weight="800">{value}</AppText>
+        </View>
+      </Pressable>
+      {onClear ? (
+        <Pressable accessibilityRole="button" accessibilityLabel="Цэвэрлэх" hitSlop={10} onPress={onClear} style={styles.clear}>
+          <AppText size={20} weight="700">✕</AppText>
+        </Pressable>
+      ) : null}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  page: { flex: 1, backgroundColor: colors.surface },
+  grow: { flex: 1 },
+  mapArea: { flex: 1 },
+  badge: { position: 'absolute', top: spacing.md, right: spacing.lg },
+
+  stopChips: { gap: spacing.sm },
+  stopChip: { minHeight: 36, flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: spacing.md, borderRadius: radii.pill, borderWidth: 1, borderColor: colors.border },
+  stopFrom: { backgroundColor: colors.highlight, borderColor: colors.highlight },
+  stopTo: { backgroundColor: colors.indigo, borderColor: colors.indigo },
+
+  stopRow: { minHeight: 52, flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingHorizontal: 6, paddingVertical: 6, borderRadius: radii.sm },
+  stopRowActive: { backgroundColor: colors.indigoTint },
+  stopMain: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: spacing.md },
+  clear: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
+  dot: { width: 9, height: 9, borderRadius: 5 },
+  divider: { height: 1, marginLeft: 27, backgroundColor: colors.border },
+  lineRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 6 },
+});

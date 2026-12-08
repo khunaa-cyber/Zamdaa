@@ -8,7 +8,8 @@ import { ActivityIndicator, StyleSheet, View } from 'react-native';
 import type { GeoPoint } from '@/features/maps/types';
 import { colors, radii, spacing } from '@/theme/tokens';
 import { AppText } from '../ui/AppText';
-import type { GoogleRouteMapProps } from './GoogleRouteMap';
+import { mapFitKey, pointsFromFitKey } from '@/features/maps/map-fit';
+import type { GoogleRouteMapProps, MapMarkerSpec } from './GoogleRouteMap';
 
 const GOOGLE_MAPS_API_KEY = process.env.EXPO_PUBLIC_GOOGLE_MAPS_API_KEY;
 const GOOGLE_MAPS_MAP_ID = process.env.EXPO_PUBLIC_GOOGLE_MAPS_MAP_ID;
@@ -48,8 +49,9 @@ const mapElementStyle: CSSProperties = {
 
 // Stable default: a new array per render would re-run the map effects.
 const EMPTY_ROUTE: readonly GeoPoint[] = [];
+const EMPTY_MARKERS: readonly MapMarkerSpec[] = [];
 
-export function GoogleRouteMap({ origin, destination, routeCoordinates = EMPTY_ROUTE, compact = false }: GoogleRouteMapProps) {
+export function GoogleRouteMap({ origin, destination, routeCoordinates = EMPTY_ROUTE, compact = false, fill = false, routeColor = colors.primary, markers = EMPTY_MARKERS, onPressMap }: GoogleRouteMapProps) {
   const mapElementRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<google.maps.Map | null>(null);
   const constructorsRef = useRef<MapConstructors | null>(null);
@@ -57,6 +59,11 @@ export function GoogleRouteMap({ origin, destination, routeCoordinates = EMPTY_R
   const polylineRef = useRef<google.maps.Polyline | null>(null);
   const [status, setStatus] = useState<MapStatus>(GOOGLE_MAPS_API_KEY ? 'loading' : 'missing-key');
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const onPressMapRef = useRef(onPressMap);
+
+  useEffect(() => {
+    onPressMapRef.current = onPressMap;
+  }, [onPressMap]);
 
   useEffect(() => {
     const apiKey = GOOGLE_MAPS_API_KEY ?? '';
@@ -86,6 +93,10 @@ export function GoogleRouteMap({ origin, destination, routeCoordinates = EMPTY_R
           zoomControl: true,
         });
 
+        map.addListener('click', (event: google.maps.MapMouseEvent) => {
+          if (!event.latLng) return;
+          onPressMapRef.current?.({ latitude: event.latLng.lat(), longitude: event.latLng.lng() });
+        });
         mapRef.current = map;
         constructorsRef.current = {
           AdvancedMarkerElement: markerLibrary.AdvancedMarkerElement,
@@ -120,7 +131,7 @@ export function GoogleRouteMap({ origin, destination, routeCoordinates = EMPTY_R
     polylineRef.current?.setMap(null);
     polylineRef.current = null;
 
-    const addMarker = (point: GeoPoint, title: string, glyphText: string, background: string): void => {
+    const addMarker = (point: GeoPoint, title: string, glyphText: string, background: string, onPress?: () => void): void => {
       const pin = new constructors.PinElement({
         background,
         borderColor: colors.surface,
@@ -135,35 +146,22 @@ export function GoogleRouteMap({ origin, destination, routeCoordinates = EMPTY_R
         content: pin,
         gmpClickable: true,
       });
+      if (onPress) marker.addListener('click', onPress);
       markersRef.current.push(marker);
     };
 
     if (origin) addMarker(origin, 'Эхлэх газар', 'A', colors.primary);
     if (destination) addMarker(destination, 'Очих газар', 'B', colors.accent);
+    for (const marker of markers) addMarker(marker.coordinate, marker.title, marker.glyph ?? '', marker.color, marker.onPress);
 
     if (routeCoordinates.length > 1) {
       polylineRef.current = new constructors.Polyline({
         map,
         path: routeCoordinates.map(toLatLng),
-        strokeColor: colors.primary,
+        strokeColor: routeColor,
         strokeOpacity: 1,
         strokeWeight: 5,
       });
-    }
-
-    const visiblePoints = [
-      ...routeCoordinates,
-      ...(origin ? [origin] : []),
-      ...(destination ? [destination] : []),
-    ];
-
-    if (visiblePoints.length === 1) {
-      map.setCenter(toLatLng(visiblePoints[0]));
-      map.setZoom(15);
-    } else if (visiblePoints.length > 1) {
-      const bounds = new constructors.LatLngBounds();
-      for (const point of visiblePoints) bounds.extend(toLatLng(point));
-      map.fitBounds(bounds, { top: 48, right: 44, bottom: 48, left: 44 });
     }
 
     return () => {
@@ -172,10 +170,27 @@ export function GoogleRouteMap({ origin, destination, routeCoordinates = EMPTY_R
       polylineRef.current?.setMap(null);
       polylineRef.current = null;
     };
-  }, [destination, origin, routeCoordinates, status]);
+  }, [destination, markers, origin, routeColor, routeCoordinates, status]);
+
+  const fitKey = mapFitKey(routeCoordinates, origin, destination, markers);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    const constructors = constructorsRef.current;
+    if (status !== 'ready' || !map || !constructors) return;
+    const visiblePoints = pointsFromFitKey(fitKey);
+    if (visiblePoints.length === 1) {
+      map.setCenter(toLatLng(visiblePoints[0]));
+      map.setZoom(15);
+    } else if (visiblePoints.length > 1) {
+      const bounds = new constructors.LatLngBounds();
+      for (const point of visiblePoints) bounds.extend(toLatLng(point));
+      map.fitBounds(bounds, { top: 48, right: 44, bottom: 48, left: 44 });
+    }
+  }, [fitKey, status]);
 
   return (
-    <View style={[styles.wrapper, compact && styles.compact]}>
+    <View style={[styles.wrapper, compact && styles.compact, fill && styles.fill]}>
       <div
         ref={mapElementRef}
         aria-label="Интерактив Google газрын зураг"
@@ -226,6 +241,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.mapBackground,
   },
   compact: { height: 190 },
+  fill: { flex: 1, height: undefined, borderRadius: 0 },
   stateOverlay: {
     position: 'absolute',
     top: 0,
