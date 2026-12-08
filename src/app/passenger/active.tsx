@@ -1,17 +1,17 @@
 import { router } from 'expo-router';
 import { Alert, StyleSheet, View } from 'react-native';
 
-import { GoogleRouteMap } from '@/components/maps/GoogleRouteMap';
 import { AppButton } from '@/components/ui/AppButton';
 import { AppText } from '@/components/ui/AppText';
 import { BottomNav } from '@/components/ui/BottomNav';
 import { CountdownTimer } from '@/components/ui/CountdownTimer';
 import { DriverCard } from '@/components/ui/DriverCard';
 import { PinInput } from '@/components/ui/PinInput';
+import { RouteMap } from '@/components/ui/RouteMap';
 import { ScreenContainer } from '@/components/ui/ScreenContainer';
 import { ScreenHeader } from '@/components/ui/ScreenHeader';
 import { SOSButton } from '@/components/ui/SOSButton';
-import { demoDrivers, demoRoute, selectedDemoDriver } from '@/features/demo/fixtures';
+import { demoRoute, selectedDemoDriver } from '@/features/demo/fixtures';
 import { calculateDemoFare } from '@/features/demo/selectors';
 import { useDemoStore } from '@/features/demo/store';
 import { useCountdown } from '@/hooks/use-countdown';
@@ -19,12 +19,10 @@ import { colors, radii, spacing } from '@/theme/tokens';
 
 export default function ActiveRideScreen() {
   const seconds = useCountdown(240);
-  const selectedDriverId = useDemoStore((state) => state.selectedDriverId);
+  const selectedDriver = useDemoStore((state) => state.selectedDriver);
   const setBookingStatus = useDemoStore((state) => state.setBookingStatus);
-  const pickupPlace = useDemoStore((state) => state.pickupPlace);
-  const destinationPlace = useDemoStore((state) => state.destinationPlace);
   const routeDetails = useDemoStore((state) => state.routeDetails);
-  const driver = demoDrivers.find((item) => item.id === selectedDriverId) ?? selectedDemoDriver;
+  const driver = selectedDriver ?? selectedDemoDriver;
   const fare = calculateDemoFare(routeDetails?.distanceKm, driver.additionalDetourKm);
 
   function completeRide() {
@@ -38,7 +36,7 @@ export default function ActiveRideScreen() {
         <ScreenHeader eyebrow="Идэвхтэй аялал" title="Жолооч ирж байна" back />
         <CountdownTimer seconds={seconds} label="Ирэх хугацаа" />
         <View style={styles.map}>
-          <GoogleRouteMap origin={pickupPlace?.location} destination={destinationPlace?.location} routeCoordinates={routeDetails?.coordinates} encodedPolyline={routeDetails?.encodedPolyline} />
+          <RouteMap />
         </View>
         <DriverCard driver={driver} fareMnt={fare.farePerPassenger} distanceKm={routeDetails?.distanceKm} />
 

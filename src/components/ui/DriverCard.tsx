@@ -1,11 +1,11 @@
 import { Pressable, StyleSheet, View } from 'react-native';
 
-import type { DemoDriver } from '@/features/demo/fixtures';
+import type { DriverSummary } from '@/features/drivers/types';
 import { colors, radii, shadows, spacing } from '@/theme/tokens';
 import { AppText } from './AppText';
 import { StatusBadge } from './StatusBadge';
 
-type Props = { driver: DemoDriver; fareMnt: number; distanceKm?: number; selected?: boolean; onPress?: () => void };
+type Props = { driver: DriverSummary; fareMnt: number; distanceKm?: number; selected?: boolean; onPress?: () => void };
 
 export function DriverCard({ driver, fareMnt, distanceKm, selected, onPress }: Props) {
   return (

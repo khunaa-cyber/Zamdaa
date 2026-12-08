@@ -26,15 +26,34 @@ const routesResponseSchema = z.object({
 
 export class MapsConfigurationError extends Error {}
 
+function getConfiguredApiKey(): string | undefined {
+  const key = GOOGLE_MAPS_API_KEY?.trim();
+  return key ? key : undefined;
+}
+
 export function hasGoogleMapsApiKey(): boolean {
-  return Boolean(GOOGLE_MAPS_API_KEY);
+  return Boolean(getConfiguredApiKey());
 }
 
 function getApiKey(): string {
-  if (!GOOGLE_MAPS_API_KEY) {
-    throw new MapsConfigurationError('Google Maps API түлхүүр тохируулаагүй байна.');
+  const key = getConfiguredApiKey();
+  if (!key) {
+    throw new MapsConfigurationError('Google Maps API түлхүүр тохируулаагүй байна. .env файлд EXPO_PUBLIC_GOOGLE_MAPS_API_KEY утгыг нэмнэ үү.');
   }
-  return GOOGLE_MAPS_API_KEY;
+  return key;
+}
+
+async function readGoogleError(response: Response): Promise<string> {
+  try {
+    const body = (await response.json()) as {
+      error?: { message?: string; status?: string };
+    };
+    return body.error?.message
+      ? `${body.error.status ? `${body.error.status}: ` : ''}${body.error.message}`
+      : '';
+  } catch {
+    return '';
+  }
 }
 
 export async function searchGooglePlaces(query: string, signal?: AbortSignal): Promise<PlaceSuggestion[]> {
@@ -58,7 +77,10 @@ export async function searchGooglePlaces(query: string, signal?: AbortSignal): P
       },
     }),
   });
-  if (!response.ok) throw new Error(`Google Places хүсэлт амжилтгүй боллоо (${response.status}).`);
+  if (!response.ok) {
+    const errorDetail = await readGoogleError(response);
+    throw new Error(`Google Places хүсэлт амжилтгүй боллоо (${response.status}). ${errorDetail}`);
+  }
   const parsed = placesResponseSchema.safeParse(await response.json());
   if (!parsed.success) throw new Error('Google Places хариу танигдсангүй.');
   return (parsed.data.places ?? []).map((place) => ({
@@ -87,7 +109,10 @@ export async function computeGoogleRoute(origin: GeoPoint, destination: GeoPoint
       units: 'METRIC',
     }),
   });
-  if (!response.ok) throw new Error(`Google Routes хүсэлт амжилтгүй боллоо (${response.status}).`);
+  if (!response.ok) {
+    const errorDetail = await readGoogleError(response);
+    throw new Error(`Google Routes хүсэлт амжилтгүй боллоо (${response.status}). ${errorDetail}`);
+  }
   const parsed = routesResponseSchema.safeParse(await response.json());
   if (!parsed.success) throw new Error('Google Routes хариу танигдсангүй.');
   const route = parsed.data.routes[0];
