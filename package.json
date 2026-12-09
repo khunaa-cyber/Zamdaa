@@ -7,6 +7,7 @@
     "packages/*"
   ],
   "scripts": {
+    "dev": "expo start --web --max-workers 2",
     "start": "expo start",
     "dev:mobile": "expo start",
     "android": "expo start --android",
