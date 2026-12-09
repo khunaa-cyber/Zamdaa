@@ -13,7 +13,8 @@ import { mapFitKey, pointsFromFitKey } from '@/features/maps/map-fit';
 import type { GoogleRouteMapProps, MapMarkerSpec } from './GoogleRouteMap';
 
 const GOOGLE_MAPS_API_KEY = process.env.EXPO_PUBLIC_GOOGLE_MAPS_API_KEY;
-const GOOGLE_MAPS_MAP_ID = process.env.EXPO_PUBLIC_GOOGLE_MAPS_MAP_ID;
+// Literal on purpose: Map.DEMO_MAP_ID is typed but undefined at runtime, and advanced markers need a map ID.
+const GOOGLE_MAPS_MAP_ID = process.env.EXPO_PUBLIC_GOOGLE_MAPS_MAP_ID || 'DEMO_MAP_ID';
 const ULAANBAATAR_CENTER = { lat: 47.9184, lng: 106.9177 };
 
 type MapStatus = 'loading' | 'ready' | 'error' | 'missing-key';
@@ -85,7 +86,7 @@ function InteractiveGoogleMap({ origin, destination, routeCoordinates = EMPTY_RO
         const map = new mapsLibrary.Map(mapElementRef.current, {
           center: ULAANBAATAR_CENTER,
           zoom: 12,
-          mapId: GOOGLE_MAPS_MAP_ID || mapsLibrary.Map.DEMO_MAP_ID,
+          mapId: GOOGLE_MAPS_MAP_ID,
           gestureHandling: 'cooperative',
           clickableIcons: true,
           fullscreenControl: false,
