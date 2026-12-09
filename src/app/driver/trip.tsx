@@ -5,7 +5,7 @@ import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { DriverMap, MapPill, type MapPoint, type MapStop } from '@/components/driver/DriverMap';
 import { Card, DriverScreen, LimeButton, Row, SectionTitle, Stepper, Tag, TopBar, driverText, formatClock, mnt, useNow } from '@/components/driver/DriverUi';
-import { driverStartXY, type HistoryEntry } from '@/features/driver/fixtures';
+import { driverStartGeo, driverStartXY, type GeoPoint, type HistoryEntry } from '@/features/driver/fixtures';
 import { cancelOffer as cancelOfferAction, completeDropoff as completeDropoffAction, finishTrip as finishTripAction, markNoShow as markNoShowAction, verifyPickupPin as verifyPickupPinAction } from '@/features/driver/actions';
 import { currentStop, tripEconomics, tripMinutes, waitingFeeMnt } from '@/features/driver/logic';
 import { useDriverStore, type DriverRequest } from '@/features/driver/store';
@@ -176,6 +176,11 @@ export default function DriverTripScreen() {
     const rider = riders.find((item) => item.id === requestId);
     return rider ? (kind === 'pickup' ? rider.pickupXY : rider.dropoffXY) : driverStartXY;
   };
+  const startGeo: GeoPoint = route?.remote?.origin ?? driverStartGeo;
+  const geoOf = (requestId: string, kind: 'pickup' | 'dropoff'): GeoPoint => {
+    const rider = riders.find((item) => item.id === requestId);
+    return rider ? (kind === 'pickup' ? rider.pickupGeo : rider.dropoffGeo) : startGeo;
+  };
   const mapStops: MapStop[] = trip.stops
     .filter((item, index, all) => all.findIndex((other) => other.label === item.label) === index)
     .map((item) => {
@@ -186,6 +191,16 @@ export default function DriverTripScreen() {
   const lastDone = [...trip.stops].reverse().find((item) => item.status !== 'pending' && item.status !== 'arrived');
   const carAt = stop?.status === 'arrived' ? xyOf(stop.requestId, stop.kind) : lastDone ? xyOf(lastDone.requestId, lastDone.kind) : driverStartXY;
   const routePoints = [driverStartXY, ...trip.stops.filter((item) => item.status !== 'skipped' && item.status !== 'no_show').map((item) => xyOf(item.requestId, item.kind))];
+  const liveStops = trip.stops.filter((item) => item.status !== 'skipped' && item.status !== 'no_show');
+  const carGeo = stop?.status === 'arrived' ? geoOf(stop.requestId, stop.kind) : lastDone ? geoOf(lastDone.requestId, lastDone.kind) : startGeo;
+  const geo = {
+    stops: mapStops.map((item) => {
+      const source = trip.stops.find((s) => s.id === item.id);
+      return { id: item.id, label: item.label, tone: item.tone, location: source ? geoOf(source.requestId, source.kind) : startGeo };
+    }),
+    car: carGeo,
+    route: [startGeo, ...liveStops.map((item) => geoOf(item.requestId, item.kind))],
+  };
 
   async function verify() {
     if (!stop) return;
@@ -223,7 +238,7 @@ export default function DriverTripScreen() {
 
   return (
     <DriverScreen top={<TopBar title="Аяллын маршрут" onBack={() => goBack('/driver')} right={sos} />} footer={stop ? null : <LimeButton icon="⚑" title="Аяллыг дуусгах" onPress={() => void finish()} />}>
-      <DriverMap height={240} stops={mapStops} route={routePoints} car={carAt} accessibilityLabel="Аяллын маршрут">
+      <DriverMap height={240} stops={mapStops} route={routePoints} car={carAt} geo={geo} accessibilityLabel="Аяллын маршрут">
         <MapPill label={`${mnt(income)} · ${minutes} мин`} style={styles.tripPill} />
       </DriverMap>
       <View style={styles.body}>

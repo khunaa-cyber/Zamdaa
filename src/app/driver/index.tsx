@@ -7,7 +7,7 @@ import { signOut } from '@/features/auth/service';
 import { useAuthStore } from '@/features/auth/store';
 import { isSupabaseConfigured } from '@/features/database/supabase';
 import { toggleRoute as toggleRouteAction } from '@/features/driver/actions';
-import { demoDriverProfile, driverStartXY, weekdayLabels, type RecurringRoute, type Weekday } from '@/features/driver/fixtures';
+import { demoDriverProfile, driverStartGeo, driverStartXY, weekdayLabels, type RecurringRoute, type Weekday } from '@/features/driver/fixtures';
 import { documentReminders, groupByStop, previewRequest, summarizeWeek, todaysRoutes } from '@/features/driver/logic';
 import { useDriverStore } from '@/features/driver/store';
 import { showNotice } from '@/features/ui/dialogs';
@@ -51,6 +51,12 @@ export default function DriverHomeScreen() {
   const week = summarizeWeek(history);
   const reminders = documentReminders(documents);
 
+  const startGeo = activeRoute?.remote?.origin ?? driverStartGeo;
+  const geo = {
+    stops: groups.map((group) => ({ id: group.stop, label: group.stop, badge: String(group.requests.length), location: group.requests[0].pickupGeo })),
+    car: startGeo,
+    radiusMeters: online ? 1500 : undefined,
+  };
   const stops: MapStop[] = groups.map((group) => ({ id: group.stop, label: group.stop, x: group.xy.x, y: group.xy.y, badge: String(group.requests.length) }));
 
   function editRoute(route?: RecurringRoute) {
@@ -59,7 +65,7 @@ export default function DriverHomeScreen() {
 
   return (
     <DriverScreen>
-      <DriverMap height={400} stops={stops} car={driverStartXY} radius={online ? { ...driverStartXY, size: 210 } : null} accessibilityLabel={`Газрын зураг: ойролцоо ${waiting} зорчигч хүлээж байна`}>
+      <DriverMap height={400} stops={stops} car={driverStartXY} radius={online ? { ...driverStartXY, size: 210 } : null} geo={geo} accessibilityLabel={`Газрын зураг: ойролцоо ${waiting} зорчигч хүлээж байна`}>
         <View style={styles.topRow}>
           <Pressable
             accessibilityRole="switch"

@@ -4,7 +4,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { DriverMap, MapPill, type MapStop } from '@/components/driver/DriverMap';
 import { Card, DriverScreen, LimeButton, Sheet, Tag, driverText, formatClock, mnt, useNow } from '@/components/driver/DriverUi';
-import { driverStartXY } from '@/features/driver/fixtures';
+import { driverStartGeo, driverStartXY } from '@/features/driver/fixtures';
 import { acceptRequests, declineRequests } from '@/features/driver/actions';
 import { tripEconomics } from '@/features/driver/logic';
 import { useDriverStore, type DriverRequest } from '@/features/driver/store';
@@ -49,6 +49,13 @@ export default function DriverRequestsScreen() {
       return { id: request.pickup, label: request.pickup, x: request.pickupXY.x, y: request.pickupXY.y, tone: picked ? 'pickup' : 'stop', badge: String(atStop.length) };
     });
   const routePoints = [driverStartXY, ...[...accepted, ...chosen].sort((a, b) => a.pickupAt - b.pickupAt).map((request) => request.pickupXY)];
+  const startGeo = route?.remote?.origin ?? driverStartGeo;
+  const geoRoute = [startGeo, ...[...accepted, ...chosen].sort((a, b) => a.pickupAt - b.pickupAt).map((request) => request.pickupGeo)];
+  const geo = {
+    stops: mapStops.map((stop) => ({ id: stop.id, label: stop.label, tone: stop.tone, badge: stop.badge, location: [...accepted, ...pending].find((request) => request.pickup === stop.id)?.pickupGeo ?? startGeo })),
+    car: startGeo,
+    route: geoRoute.length > 1 ? geoRoute : [],
+  };
 
   function toggle(request: DriverRequest) {
     setSelected((current) => {
@@ -84,7 +91,7 @@ export default function DriverRequestsScreen() {
 
   return (
     <DriverScreen footer={footer}>
-      <DriverMap height={280} stops={mapStops} car={driverStartXY} route={routePoints.length > 1 ? routePoints : []} accessibilityLabel="Хүсэлт ирсэн буудлууд">
+      <DriverMap height={280} stops={mapStops} car={driverStartXY} route={routePoints.length > 1 ? routePoints : []} geo={geo} accessibilityLabel="Хүсэлт ирсэн буудлууд">
         <View style={styles.topRow}>
           <View style={styles.pill}><View style={[styles.dot, online && styles.dotOn]} /><Text style={[styles.pillText, online && styles.onlineText]}>{online ? 'Онлайн' : 'Офлайн'}</Text></View>
           <View style={styles.pill}><Text style={styles.earn}>↑ {mnt(after.revenueMnt)}</Text></View>

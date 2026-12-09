@@ -4,11 +4,14 @@ import { useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View, type GestureResponderEvent, type LayoutChangeEvent } from 'react-native';
 import { z } from 'zod';
 
+import { hasRealDriverMap } from '@/components/driver/DriverGeoMap';
 import { DriverMap, MapPill } from '@/components/driver/DriverMap';
 import { Card, Chip, DriverScreen, LimeButton, Row, SectionTitle, ToggleRow, TopBar, driverText, mnt } from '@/components/driver/DriverUi';
 import { estimateDriverRoute } from '@/features/demo/selectors';
 import { driverStartXY, weekdayLabels, type MapXY, type RecurringRoute, type Weekday } from '@/features/driver/fixtures';
-import { publishOffer as publishOfferAction, saveRecurringRoute } from '@/features/driver/actions';
+import { DEFAULT_ORIGIN, knownPlaces, publishOffer as publishOfferAction, saveRecurringRoute } from '@/features/driver/actions';
+import { haversineKm } from '@/features/maps/demo-places';
+import type { GeoPoint } from '@/features/maps/types';
 import { useDriverStore } from '@/features/driver/store';
 import { goBack } from '@/features/ui/navigation';
 import { driverColors as c } from '@/theme/tokens';
@@ -108,6 +111,12 @@ function QuickOfferEditor() {
     setError(undefined);
   }
 
+  function pickNearest(point: GeoPoint) {
+    const nearest = [...mapDestinations].sort((a, b) => haversineKm(knownPlaces[a.name] ?? DEFAULT_ORIGIN, point) - haversineKm(knownPlaces[b.name] ?? DEFAULT_ORIGIN, point))[0];
+    setDestination(nearest.name);
+    setError(undefined);
+  }
+
   async function submit() {
     const parsed = offerSchema.safeParse({ destination, waitMinutes, seats });
     if (!parsed.success) {
@@ -134,9 +143,15 @@ function QuickOfferEditor() {
           car={driverStartXY}
           radius={{ ...driverStartXY, size: 150 }}
           route={picked ? [driverStartXY, picked.xy] : []}
+          geo={{
+            stops: mapDestinations.map((item) => ({ id: item.name, label: item.name, location: knownPlaces[item.name] ?? DEFAULT_ORIGIN, tone: item.name === picked?.name ? 'dropoff' : 'stop' })),
+            car: DEFAULT_ORIGIN,
+            route: picked && knownPlaces[picked.name] ? [DEFAULT_ORIGIN, knownPlaces[picked.name]] : [],
+            onPress: pickNearest,
+          }}
           stops={mapDestinations.map((item) => ({ id: item.name, label: item.name, x: item.xy.x, y: item.xy.y, tone: item.name === picked?.name ? 'dropoff' : 'stop' }))}
           accessibilityLabel="Очих цэгээ газрын зурагт дарж сонгоно">
-          <Pressable accessibilityRole="button" accessibilityLabel="Газрын зураг дээр дарж очих цэг сонгох" onPress={tapMap} style={StyleSheet.absoluteFill} />
+          {hasRealDriverMap ? null : <Pressable accessibilityRole="button" accessibilityLabel="Газрын зураг дээр дарж очих цэг сонгох" onPress={tapMap} style={StyleSheet.absoluteFill} />}
           <View pointerEvents="none" style={styles.hint}><Text style={styles.hintIcon}>⌖</Text><Text style={styles.hintText}>Очих цэгээ газрын зурагт дарна уу</Text></View>
           <MapPill label={`${waitMinutes} мин · ${seats} суудал`} style={styles.mapPill} />
         </DriverMap>

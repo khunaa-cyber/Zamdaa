@@ -3,6 +3,9 @@ import { StyleSheet, Text, View, type DimensionValue } from 'react-native';
 
 import { driverColors as c } from '@/theme/tokens';
 
+import { DriverGeoMap, hasRealDriverMap } from './DriverGeoMap';
+import type { DriverGeoMapProps } from './DriverGeoMap.types';
+
 export type MapPoint = { x: number; y: number };
 export type MapStop = MapPoint & { id: string; label: string; tone?: 'stop' | 'pickup' | 'dropoff' | 'done'; badge?: string };
 
@@ -16,6 +19,8 @@ type Props = {
   children?: ReactNode;
   accessibilityLabel?: string;
   rounded?: boolean;
+  /** Real coordinates: when a real map is available (phones; web with a Google key) it is drawn instead. */
+  geo?: Omit<DriverGeoMapProps, 'height' | 'children' | 'accessibilityLabel'>;
 };
 
 const pct = (value: number): DimensionValue => `${Math.max(0, Math.min(1, value)) * 100}%`;
@@ -33,7 +38,11 @@ const blocks: { x: number; y: number; w: number; h: number }[] = [
  * A stylised Ulaanbaatar-like street map drawn with plain Views (no native map,
  * no API key). Routes are drawn as right-angle segments between points.
  */
-export function DriverMap({ height, stops = [], route = [], car, radius, children, accessibilityLabel = 'Газрын зураг', rounded = false }: Props) {
+export function DriverMap({ height, stops = [], route = [], car, radius, children, accessibilityLabel = 'Газрын зураг', rounded = false, geo }: Props) {
+  if (geo && hasRealDriverMap) {
+    return <DriverGeoMap height={height} accessibilityLabel={accessibilityLabel} {...geo}>{children}</DriverGeoMap>;
+  }
+
   const segments: { left: DimensionValue; top: DimensionValue; width?: DimensionValue; height?: DimensionValue; horizontal: boolean }[] = [];
   for (let index = 1; index < route.length; index += 1) {
     const a = route[index - 1];

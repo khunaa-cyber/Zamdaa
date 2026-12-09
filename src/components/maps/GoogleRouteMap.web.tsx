@@ -1,10 +1,11 @@
 /// <reference types="google.maps" />
 
-import { importLibrary, setOptions } from '@googlemaps/js-api-loader';
+import { importLibrary } from '@googlemaps/js-api-loader';
 import { useEffect, useRef, useState } from 'react';
 import type { CSSProperties } from 'react';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
 
+import { configureGoogleMaps } from '@/features/maps/google-loader';
 import type { GeoPoint } from '@/features/maps/types';
 import { colors, radii, spacing } from '@/theme/tokens';
 import { AppText } from '../ui/AppText';
@@ -23,20 +24,6 @@ type MapConstructors = {
   PinElement: typeof google.maps.marker.PinElement;
   Polyline: typeof google.maps.Polyline;
 };
-
-let loaderConfigured = false;
-
-function configureLoader(apiKey: string): void {
-  if (loaderConfigured) return;
-
-  setOptions({
-    key: apiKey,
-    v: 'weekly',
-    language: 'mn',
-    region: 'MN',
-  });
-  loaderConfigured = true;
-}
 
 function toLatLng(point: GeoPoint): google.maps.LatLngLiteral {
   return { lat: point.latitude, lng: point.longitude };
@@ -67,7 +54,7 @@ function InteractiveGoogleMap({ origin, destination, routeCoordinates = EMPTY_RO
 
     async function initializeMap(): Promise<void> {
       try {
-        configureLoader(apiKey);
+        configureGoogleMaps();
         const [mapsLibrary, markerLibrary, coreLibrary] = await Promise.all([
           importLibrary('maps'),
           importLibrary('marker'),

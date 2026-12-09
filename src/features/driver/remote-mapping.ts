@@ -9,6 +9,7 @@ import { AVERAGE_SPEED_KMH, tripEconomics, weekdayOf } from './logic';
 const BOX = { west: 106.8, east: 106.95, north: 47.97, south: 47.88 };
 const ROAD_FACTOR = 1.3;
 const WORKDAYS: Weekday[] = [1, 2, 3, 4, 5];
+const UB_CENTER: GeoPoint = { latitude: 47.9184, longitude: 106.9177 };
 
 export type RequestStatusLocal = 'pending' | 'accepted' | 'declined' | 'expired' | 'in_trip' | 'done';
 
@@ -89,6 +90,8 @@ export function toRequestTemplate(booking: RemoteBooking, route: RemoteRoute): R
     stopDistanceKm: route.origin && booking.pickup ? Math.round(haversineKm(route.origin, booking.pickup) * 10) / 10 : 0,
     pickupXY: projectToMap(booking.pickup),
     dropoffXY: projectToMap(booking.dropoff),
+    pickupGeo: booking.pickup ?? route.origin ?? UB_CENTER,
+    dropoffGeo: booking.dropoff ?? route.destination ?? UB_CENTER,
     phoneTail: '••',
   };
 }
