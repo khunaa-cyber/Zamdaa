@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { AuthShell, FormMessage, TextLink } from '@/components/auth/AuthShell';
+import { EmailConfirmationNotice } from '@/components/auth/EmailConfirmationNotice';
 import { AppButton } from '@/components/ui/AppButton';
 import { AppInput } from '@/components/ui/AppInput';
 import { AppText } from '@/components/ui/AppText';
@@ -25,6 +26,7 @@ export default function SignUpScreen() {
   }
 
   async function submit() {
+    if (submitting) return;
     setFormError(null);
     const result = validateSignUp(form);
     if (!result.ok) {
@@ -45,8 +47,9 @@ export default function SignUpScreen() {
   if (confirmationSentTo) {
     return (
       <AuthShell eyebrow="ЗАМДАА" title="Бараг боллоо," highlight="и-мэйлээ шалга" subtitle="Бүртгэлээ баталгаажуулаад нэвтэрнэ үү.">
-        <FormMessage tone="info" message={`${confirmationSentTo} хаяг руу баталгаажуулах холбоос илгээлээ. Холбоос дээр дарсны дараа нэвтэрнэ үү.`} />
+        <EmailConfirmationNotice email={confirmationSentTo} />
         <AppButton title="Нэвтрэх хуудас руу" onPress={() => router.replace('/auth/sign-in')} />
+        <TextLink label="Өөр хаягаар бүртгүүлэх" onPress={() => setConfirmationSentTo(null)} />
       </AuthShell>
     );
   }

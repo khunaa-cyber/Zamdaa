@@ -43,3 +43,17 @@ Drivers use the app-wide Supabase sign-in (`/auth/sign-in`, `features/auth`). Af
 Reads (`driver_routes` of the driver plus `bookings` on them with the passenger's name, gender and rating) refresh every 15 seconds. Trip history and earnings are calculated from the last 7 days of completed routes with the shared cost rule; `final_price`, `wait_fee` and `payments` are not written by the app.
 
 Limitations to close before production (D07): booking transitions and seat counts are client writes allowed by RLS, so they should move to `security definer` functions that validate each transition; recurring weekdays are not stored (the schema only has `is_recurring`, so recurring routes are treated as Monday–Friday); passenger ratings and insurance expiry have no table yet.
+
+## Имэйлээр бүртгүүлэх ба баталгаажуулах
+
+Апп одоогийн Supabase бүртгэлийг ашиглана. Имэйл баталгаажуулах шаардлагыг алгасахгүй. Бүртгэл үүсгэх болон захидал дахин хүсэхэд `emailRedirectTo`-г тухайн вэбийн `/auth/callback` хуудас руу заана. Expo Go болон утасны хувилбарт `expo-linking`-ийн үүсгэсэн аппын холбоосыг ашиглана.
+
+Supabase-ийн **Authentication → URL Configuration** хэсэгт:
+
+- **Site URL**-д аппын ашиглах үндсэн HTTPS хаягийг тохируулна.
+- **Redirect URLs**-д урьдчилан харах болон нийтэд гаргасан хувилбар бүрийн `/auth/callback` хаягийг тус тус нэмнэ. Жишээ нь `https://zamdaa.dev.sea.maestroliving.app/auth/callback`.
+- Өөрийн утасны build-д `zamdaa://auth/callback`, Expo Go-д тухайн хөгжүүлэлтийн сессийн холбоосыг зөвшөөрнө. Хөгжүүлэлтийн өргөн зөвшөөрлийг бодит орчинд ашиглахгүй.
+
+Баталгаажуулах имэйл ирэхгүй байвал **Authentication → Email / SMTP Settings** болон Auth логийг шалгана. Анхдагч илгээгчийн хүлээн авагч, давтамжийн хязгаар захидал хүрэхэд нөлөөлж болно; бодит хэрэглэгчдэд илгээхэд Supabase дээр баталгаажсан өөрийн SMTP илгээгчийг тохируулна. Аппын нийтэд ил байдаг түлхүүр эдгээр удирдлагын тохиргоог өөрчилж чадахгүй. Илгээх хүсэлт амжилттай болсон нь хүлээн авагчийн шуудангийн хайрцагт хүрснийг батлахгүй.
+
+Бүртгүүлсний дараах дэлгэц болон баталгаажаагүй бүртгэлээр нэвтрэх үед **Баталгаажуулах имэйл дахин авах** товч гарна. Дахин хүсэлт бүрийн дараа 60 секунд хүлээнэ. `/auth/callback` нь хуучин implicit холбоос, PKCE код болон `token_hash` холбоосыг шалгаж, Supabase-аас зөв сесс авсан үед нэвтрүүлнэ. Холбоосын нууц параметрийг браузерын хаягаас арилгана. Хүчингүй холбоосоор нэвтрүүлэхгүй; шинэ холбоос авах заавар харуулна.

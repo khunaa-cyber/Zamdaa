@@ -11,14 +11,26 @@ import { colors, spacing } from '@/theme/tokens';
 export function AuthGate() {
   useAuthSession();
   const status = useAuthStore((state) => state.status);
+  const confirmation = useAuthStore((state) => state.emailConfirmation);
   const segments = useSegments();
   const inAuthGroup = segments[0] === 'auth';
+  const inCallback = inAuthGroup && segments[1] === 'callback';
 
   useEffect(() => {
     if (status === 'loading') return;
+    if (confirmation.status === 'complete') {
+      useAuthStore.getState().setEmailConfirmation({ status: 'idle' });
+      router.replace('/');
+      return;
+    }
+    if (inCallback) return;
+    if (confirmation.status === 'pending' || confirmation.status === 'error') {
+      router.replace('/auth/callback');
+      return;
+    }
     if (status === 'signedOut' && !inAuthGroup) router.replace('/auth/sign-in');
     else if (status !== 'signedOut' && inAuthGroup) router.replace('/');
-  }, [status, inAuthGroup]);
+  }, [status, inAuthGroup, inCallback, confirmation.status]);
 
   if (status !== 'loading') return null;
   return (

@@ -8,10 +8,13 @@ import { create } from 'zustand';
  * demo: the user chose demo mode, or Supabase is not configured.
  */
 export type AuthStatus = 'loading' | 'signedOut' | 'signedIn' | 'demo';
+export type EmailConfirmationState = { status: 'idle' | 'pending' | 'complete' } | { status: 'error'; message: string };
 
 type AuthStore = {
   status: AuthStatus;
   session: Session | null;
+  emailConfirmation: EmailConfirmationState;
+  setEmailConfirmation: (state: EmailConfirmationState) => void;
   setSession: (session: Session | null) => void;
   enterDemo: () => void;
   leaveDemo: () => void;
@@ -20,6 +23,8 @@ type AuthStore = {
 export const useAuthStore = create<AuthStore>((set, get) => ({
   status: 'loading',
   session: null,
+  emailConfirmation: { status: 'idle' },
+  setEmailConfirmation: (emailConfirmation) => set({ emailConfirmation }),
   setSession: (session) => {
     if (session) {
       set({ session, status: 'signedIn' });

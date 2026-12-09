@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { AuthShell, FormMessage, TextLink } from '@/components/auth/AuthShell';
+import { EmailConfirmationNotice } from '@/components/auth/EmailConfirmationNotice';
 import { AppButton } from '@/components/ui/AppButton';
 import { AppInput } from '@/components/ui/AppInput';
 import { AppText } from '@/components/ui/AppText';
@@ -18,9 +19,12 @@ export default function SignInScreen() {
   const [errors, setErrors] = useState<FieldErrors<SignInInput>>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [confirmationEmail, setConfirmationEmail] = useState<string | null>(null);
 
   async function submit() {
+    if (submitting) return;
     setFormError(null);
+    setConfirmationEmail(null);
     const result = validateSignIn({ email, password });
     if (!result.ok) {
       setErrors(result.errors);
@@ -30,7 +34,10 @@ export default function SignInScreen() {
     const response = await signInWithEmail(result.value.email, result.value.password);
     setSubmitting(false);
     // On success the auth listener updates the store and the root layout leaves this screen.
-    if (!response.ok) setFormError(response.message);
+    if (!response.ok) {
+      if (response.needsEmailConfirmation) setConfirmationEmail(result.value.email);
+      else setFormError(response.message);
+    }
   }
 
   return (
@@ -50,10 +57,11 @@ export default function SignInScreen() {
       )}>
       <AppText size={20} weight="900">Нэвтрэх</AppText>
       {formError ? <FormMessage tone="error" message={formError} /> : null}
+      {confirmationEmail ? <EmailConfirmationNotice email={confirmationEmail} /> : null}
       <AppInput
         label="И-мэйл"
         value={email}
-        onChangeText={(value) => { setEmail(value); setErrors((prev) => ({ ...prev, email: undefined })); }}
+        onChangeText={(value) => { setEmail(value); setConfirmationEmail(null); setErrors((prev) => ({ ...prev, email: undefined })); }}
         placeholder="name@example.com"
         keyboardType="email-address"
         autoCapitalize="none"
