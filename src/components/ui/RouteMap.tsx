@@ -1,9 +1,9 @@
 import { StyleSheet, View } from 'react-native';
 import { colors, radii, shadows } from '@/theme/tokens';
 
-export function RouteMap({ compact = false, showCar = true }: { compact?: boolean; showCar?: boolean }) {
+export function RouteMap({ compact = false, fill = false, showCar = true }: { compact?: boolean; fill?: boolean; showCar?: boolean }) {
   return (
-    <View accessibilityLabel="3-р хорооллоос Эрдэнэ хотхон хүрэх замын зураг" style={[styles.map, compact && styles.compact]}>
+    <View accessibilityLabel="3-р хорооллоос Эрдэнэ хотхон хүрэх замын зураг" style={[styles.map, compact && styles.compact, fill && styles.fill]}>
       <View style={styles.roadA} />
       <View style={styles.roadB} />
       <View style={styles.roadC} />
@@ -24,6 +24,7 @@ export function RouteMap({ compact = false, showCar = true }: { compact?: boolea
 const styles = StyleSheet.create({
   map: { height: 244, backgroundColor: colors.mapBackground, borderRadius: radii.xl, overflow: 'hidden', position: 'relative', ...shadows.card },
   compact: { height: 184 },
+  fill: { flex: 1, height: undefined, borderRadius: 0 },
   roadA: { position: 'absolute', width: '130%', height: 26, backgroundColor: colors.surface, left: -45, top: 112, transform: [{ rotate: '-12deg' }] },
   roadB: { position: 'absolute', width: 30, height: '120%', backgroundColor: colors.surface, left: '56%', top: -20, transform: [{ rotate: '22deg' }] },
   roadC: { position: 'absolute', width: 24, height: '80%', backgroundColor: colors.surface, left: 60, top: -10, transform: [{ rotate: '-32deg' }] },

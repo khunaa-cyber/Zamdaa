@@ -23,6 +23,14 @@ export const colors = {
   mapBuildingMuted: '#DCECDC',
   mapBuildingTop: '#F7FBF6',
   mapBuildingStrong: '#B9DFBE',
+  // steppe·ride passenger palette
+  indigo: '#5B5BD6',
+  indigoSoft: '#EEEDFC',
+  indigoLine: '#B4B3EE',
+  indigoTint: '#F6F6FE',
+  accentSoft: '#FDF1DC',
+  ink: '#151515',
+  chipMuted: '#F2F1EE',
   overlay: 'rgba(12, 44, 33, 0.54)',
   transparent: 'transparent',
 } as const;
