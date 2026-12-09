@@ -53,7 +53,7 @@ export default function DriverHomeScreen() {
 
   const startGeo = activeRoute?.remote?.origin ?? driverStartGeo;
   const geo = {
-    stops: groups.map((group) => ({ id: group.stop, label: group.stop, badge: String(group.requests.length), location: group.requests[0].pickupGeo })),
+    stops: groups.map((group) => ({ id: group.stop, label: `Авах: ${group.stop}`, badge: String(group.requests.length), location: group.requests[0].pickupGeo })),
     car: startGeo,
     radiusMeters: online ? 1500 : undefined,
   };
@@ -154,7 +154,7 @@ export default function DriverHomeScreen() {
                   <View style={styles.rowBetween}>
                     <View style={styles.grow}>
                       <Text style={driverText.h3}>{group.stop}</Text>
-                      <Text style={driverText.small}>Танаас {group.distanceKm.toFixed(1)} км</Text>
+                      <Text style={driverText.small}>Авах цэг · танаас {group.distanceKm.toFixed(1)} км</Text>
                     </View>
                     <Tag tone="success" label={`${group.requests.length} хүн`} />
                   </View>
@@ -163,7 +163,7 @@ export default function DriverHomeScreen() {
                     return (
                       <View key={request.id} style={styles.destRow}>
                         <Text style={styles.arrow}>→</Text>
-                        <Text style={[driverText.body, styles.grow]} numberOfLines={1}>{request.dropoff}</Text>
+                        <Text style={[driverText.body, styles.grow]} numberOfLines={1}>Буух: {request.dropoff}</Text>
                         <Text style={[driverText.body, driverText.bold]}>1 хүн</Text>
                         <Text style={styles.fare}>{mnt(fare)}</Text>
                       </View>

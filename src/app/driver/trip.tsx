@@ -196,7 +196,7 @@ export default function DriverTripScreen() {
   const geo = {
     stops: mapStops.map((item) => {
       const source = trip.stops.find((s) => s.id === item.id);
-      return { id: item.id, label: item.label, tone: item.tone, location: source ? geoOf(source.requestId, source.kind) : startGeo };
+      return { id: item.id, label: source ? `${source.kind === 'pickup' ? 'Авах' : 'Буух'}: ${item.label}` : item.label, tone: item.tone, location: source ? geoOf(source.requestId, source.kind) : startGeo };
     }),
     car: carGeo,
     route: [startGeo, ...liveStops.map((item) => geoOf(item.requestId, item.kind))],

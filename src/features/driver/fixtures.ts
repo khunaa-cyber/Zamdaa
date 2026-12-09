@@ -3,6 +3,8 @@
  * Numbers follow the project spec example (12 km commute, 6 km shared ride).
  */
 
+import { ubLandmarks as L } from '@/features/maps/ub-landmarks';
+
 export type Weekday = 1 | 2 | 3 | 4 | 5 | 6 | 7; // 1 = Даваа … 7 = Ням
 
 export type RecurringRoute = {
@@ -92,17 +94,17 @@ export const defaultRoutes: readonly RecurringRoute[] = [
 export const defaultPreferences: DriverPreferences = { womenOnlyPassengers: false, noSmoking: true, luggageOk: true };
 
 export const requestTemplates: readonly RequestTemplate[] = [
-  { id: 'req-saraa', passengerName: 'Сараа', gender: 'female', rating: 4.8, trips: 36, pickup: '32-ын буудал', dropoff: 'Сургууль №41', sharedKm: 6, detourKm: 1, extraMinutes: 2, pickupAt: 0.15, dropoffAt: 0.6, pin: '4817', luggage: false, stopDistanceKm: 0.6, pickupXY: { x: 0.38, y: 0.64 }, dropoffXY: { x: 0.84, y: 0.64 }, phoneTail: '89', pickupGeo: { latitude: 47.9195, longitude: 106.866 }, dropoffGeo: { latitude: 47.9139, longitude: 106.9 } },
-  { id: 'req-naraa', passengerName: 'Нараа', gender: 'female', rating: 4.9, trips: 58, pickup: '3-р хороолол', dropoff: 'Шангри-Ла төв', sharedKm: 6, detourKm: 0.5, extraMinutes: 1, pickupAt: 0.4, dropoffAt: 0.95, pin: '2650', luggage: true, stopDistanceKm: 1.0, pickupXY: { x: 0.62, y: 0.4 }, dropoffXY: { x: 0.62, y: 0.86 }, phoneTail: '11', pickupGeo: { latitude: 47.9178, longitude: 106.8735 }, dropoffGeo: { latitude: 47.9132, longitude: 106.9223 } },
-  { id: 'req-temuulen', passengerName: 'Тэмүүлэн', gender: 'male', rating: 4.6, trips: 12, pickup: 'Баянхошуу эцэс', dropoff: 'МУИС, 2-р байр', sharedKm: 8, detourKm: 1.2, extraMinutes: 3, pickupAt: 0.25, dropoffAt: 0.9, pin: '7391', luggage: false, stopDistanceKm: 3.4, pickupXY: { x: 0.14, y: 0.86 }, dropoffXY: { x: 0.84, y: 0.16 }, phoneTail: '42', pickupGeo: { latitude: 47.9447, longitude: 106.8559 }, dropoffGeo: { latitude: 47.9228, longitude: 106.9214 } },
-  { id: 'req-bilguun', passengerName: 'Билгүүн', gender: 'male', rating: 4.7, trips: 21, pickup: '3-р хороолол', dropoff: 'Улсын их дэлгүүр', sharedKm: 5, detourKm: 0.3, extraMinutes: 1, pickupAt: 0.42, dropoffAt: 0.8, pin: '5108', luggage: false, stopDistanceKm: 1.0, pickupXY: { x: 0.62, y: 0.4 }, dropoffXY: { x: 0.38, y: 0.86 }, phoneTail: '07', pickupGeo: { latitude: 47.9178, longitude: 106.8735 }, dropoffGeo: { latitude: 47.9157, longitude: 106.9055 } },
-  { id: 'req-anu', passengerName: 'Ану', gender: 'female', rating: 5.0, trips: 9, pickup: '32-ын буудал', dropoff: 'Сүхбаатарын талбай', sharedKm: 10, detourKm: 0.2, extraMinutes: 1, pickupAt: 0.12, dropoffAt: 1, pin: '9034', luggage: false, stopDistanceKm: 0.6, pickupXY: { x: 0.38, y: 0.64 }, dropoffXY: { x: 0.84, y: 0.4 }, phoneTail: '63', pickupGeo: { latitude: 47.9195, longitude: 106.866 }, dropoffGeo: { latitude: 47.9189, longitude: 106.9177 } },
+  { id: 'req-saraa', passengerName: 'Сараа', gender: 'female', rating: 4.8, trips: 36, pickup: L.stateDepartmentStore.name, dropoff: L.cancerCenter.name, sharedKm: 6, detourKm: 1, extraMinutes: 2, pickupAt: 0.4, dropoffAt: 0.6, pin: '4817', luggage: false, stopDistanceKm: 1.6, pickupXY: { x: 0.62, y: 0.4 }, dropoffXY: { x: 0.84, y: 0.64 }, phoneTail: '89', pickupGeo: L.stateDepartmentStore.location, dropoffGeo: L.cancerCenter.location },
+  { id: 'req-naraa', passengerName: 'Нараа', gender: 'female', rating: 4.9, trips: 58, pickup: L.ubDepartmentStore.name, dropoff: L.shangriLa.name, sharedKm: 6, detourKm: 0.5, extraMinutes: 1, pickupAt: 0.15, dropoffAt: 0.95, pin: '2650', luggage: true, stopDistanceKm: 1.2, pickupXY: { x: 0.38, y: 0.64 }, dropoffXY: { x: 0.62, y: 0.86 }, phoneTail: '11', pickupGeo: L.ubDepartmentStore.location, dropoffGeo: L.shangriLa.location },
+  { id: 'req-temuulen', passengerName: 'Тэмүүлэн', gender: 'male', rating: 4.6, trips: 12, pickup: L.powerPlant3.name, dropoff: L.sukhbaatarSquare.name, sharedKm: 8, detourKm: 1.2, extraMinutes: 3, pickupAt: 0.25, dropoffAt: 0.9, pin: '7391', luggage: false, stopDistanceKm: 2.6, pickupXY: { x: 0.14, y: 0.86 }, dropoffXY: { x: 0.84, y: 0.16 }, phoneTail: '42', pickupGeo: L.powerPlant3.location, dropoffGeo: L.sukhbaatarSquare.location },
+  { id: 'req-bilguun', passengerName: 'Билгүүн', gender: 'male', rating: 4.7, trips: 21, pickup: L.ubDepartmentStore.name, dropoff: L.firstCentralHospital.name, sharedKm: 5, detourKm: 0.3, extraMinutes: 1, pickupAt: 0.12, dropoffAt: 0.8, pin: '5108', luggage: false, stopDistanceKm: 1.2, pickupXY: { x: 0.38, y: 0.64 }, dropoffXY: { x: 0.38, y: 0.86 }, phoneTail: '07', pickupGeo: L.ubDepartmentStore.location, dropoffGeo: L.firstCentralHospital.location },
+  { id: 'req-anu', passengerName: 'Ану', gender: 'female', rating: 5.0, trips: 9, pickup: L.stateDepartmentStore.name, dropoff: L.sukhbaatarSquare.name, sharedKm: 10, detourKm: 0.2, extraMinutes: 1, pickupAt: 0.42, dropoffAt: 1, pin: '9034', luggage: false, stopDistanceKm: 1.6, pickupXY: { x: 0.62, y: 0.4 }, dropoffXY: { x: 0.84, y: 0.4 }, phoneTail: '63', pickupGeo: L.stateDepartmentStore.location, dropoffGeo: L.sukhbaatarSquare.location },
 ];
 
 /** Where the demo driver's car sits on the stylised map. */
 export const driverStartXY: MapXY = { x: 0.14, y: 0.4 };
-/** The demo driver's real position (Энхтайваны өргөн чөлөө, Баянгол). */
-export const driverStartGeo: GeoPoint = { latitude: 47.914, longitude: 106.86 };
+/** The demo driver's position: Энхтайваны өргөн чөлөө, west of the State Department Store. */
+export const driverStartGeo: GeoPoint = { latitude: 47.9145, longitude: 106.885 };
 
 // The spec's example week: 10 trips, 12 passengers, 130.5 vehicle-km.
 export const baseWeekHistory: readonly HistoryEntry[] = [

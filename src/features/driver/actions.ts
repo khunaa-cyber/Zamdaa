@@ -1,6 +1,7 @@
 import { supabaseDriverRemote, type DriverRemote, type RoutePatch } from '@/features/database/driver-repository';
 import { searchPlaces } from '@/features/maps/google-maps-service';
 import type { GeoPoint } from '@/features/maps/types';
+import { ubLandmarks } from '@/features/maps/ub-landmarks';
 
 import { driverStartGeo, type RecurringRoute, type Weekday } from './fixtures';
 import { roadKm } from './remote-mapping';
@@ -27,10 +28,11 @@ export const DEFAULT_ORIGIN: GeoPoint = driverStartGeo;
 /** Places the driver can tap on the quick-offer map. */
 export const knownPlaces: Record<string, GeoPoint> = {
   'Зайсан': { latitude: 47.887, longitude: 106.916 },
-  'Сүхбаатарын талбай': { latitude: 47.9189, longitude: 106.9177 },
-  'Шангри-Ла төв': { latitude: 47.9132, longitude: 106.9223 },
+  [ubLandmarks.sukhbaatarSquare.name]: ubLandmarks.sukhbaatarSquare.location,
+  [ubLandmarks.shangriLa.name]: ubLandmarks.shangriLa.location,
   'МУИС, 2-р байр': { latitude: 47.9228, longitude: 106.9214 },
-  'Улсын их дэлгүүр': { latitude: 47.9157, longitude: 106.9055 },
+  [ubLandmarks.stateDepartmentStore.name]: ubLandmarks.stateDepartmentStore.location,
+  [ubLandmarks.ubDepartmentStore.name]: ubLandmarks.ubDepartmentStore.location,
   'Гэр — 32-р хороо': { latitude: 47.9405, longitude: 106.8505 },
   'Ажил — Сүхбаатарын талбай': { latitude: 47.9189, longitude: 106.9177 },
 };

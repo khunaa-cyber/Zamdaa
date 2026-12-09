@@ -126,7 +126,7 @@ export function DriverGeoMap({ height, stops, car, route = EMPTY, radiusMeters, 
     } else if (points.length > 1) {
       const bounds = new libs.LatLngBounds();
       points.forEach((point) => bounds.extend(toLatLng(point)));
-      map.fitBounds(bounds, { top: 90, right: 60, bottom: 70, left: 60 });
+      map.fitBounds(bounds, { top: 120, right: 100, bottom: 70, left: 100 });
     }
     return () => {
       markers.forEach((marker) => { marker.map = null; });

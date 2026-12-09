@@ -1,4 +1,5 @@
 import type { GeoPoint, PlaceSuggestion, RouteDetails } from './types';
+import { ubLandmarks } from './ub-landmarks';
 
 /**
  * Synthetic Ulaanbaatar places so the passenger flow works without a Google Maps
@@ -11,7 +12,9 @@ export const demoPlaces: readonly PlaceSuggestion[] = [
   { id: 'demo-dambadarjaa', name: 'Дамбадаржаа', address: 'Сүхбаатар дүүрэг · гэр хороолол · демо', location: { latitude: 47.9700, longitude: 106.9420 } },
   { id: 'demo-num', name: 'МУИС, 2-р байр', address: 'Сүхбаатар дүүрэг · демо байршил', location: { latitude: 47.9228, longitude: 106.9214 } },
   { id: 'demo-square', name: 'Сүхбаатарын талбай', address: 'Сүхбаатар дүүрэг · демо байршил', location: { latitude: 47.9189, longitude: 106.9177 } },
-  { id: 'demo-shangrila', name: 'Шангри-Ла төв', address: 'Сүхбаатар дүүрэг · демо байршил', location: { latitude: 47.9132, longitude: 106.9223 } },
+  { id: 'demo-shangrila', name: 'Шангри-Ла төв', address: 'Сүхбаатар дүүрэг · демо байршил', location: ubLandmarks.shangriLa.location },
+  { id: 'demo-state-store', name: ubLandmarks.stateDepartmentStore.name, address: 'Чингэлтэй дүүрэг', location: ubLandmarks.stateDepartmentStore.location },
+  { id: 'demo-ub-store', name: ubLandmarks.ubDepartmentStore.name, address: 'Сүхбаатар дүүрэг', location: ubLandmarks.ubDepartmentStore.location },
   { id: 'demo-erdene', name: 'Эрдэнэ хотхон', address: 'Хан-Уул дүүрэг · демо байршил', location: { latitude: 47.8925, longitude: 106.9035 } },
 ];
 

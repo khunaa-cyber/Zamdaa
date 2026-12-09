@@ -11,6 +11,8 @@ export const hasRealDriverMap = true;
 
 const ULAANBAATAR = { latitude: 47.9184, longitude: 106.9177, latitudeDelta: 0.08, longitudeDelta: 0.08 };
 const EMPTY: readonly never[] = [];
+/** Room for the top pills, the label above each pin (~180 px wide) and the bottom pills. */
+const FIT_PADDING = { top: 120, right: 100, bottom: 70, left: 100 };
 
 function StopMarker({ stop }: { stop: GeoStop }) {
   const tone = stop.tone ?? 'stop';
@@ -34,7 +36,7 @@ export function DriverGeoMap({ height, stops, car, route = EMPTY, radiusMeters, 
   useEffect(() => {
     if (!ready || points.length === 0) return;
     if (points.length === 1) mapRef.current?.animateToRegion({ ...points[0], latitudeDelta: 0.02, longitudeDelta: 0.02 });
-    else mapRef.current?.fitToCoordinates(points, { edgePadding: { top: 90, right: 60, bottom: 70, left: 60 }, animated: true });
+    else mapRef.current?.fitToCoordinates(points, { edgePadding: FIT_PADDING, animated: true });
     // Refit only when the set of places changes, not on every render.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready, fitKey]);

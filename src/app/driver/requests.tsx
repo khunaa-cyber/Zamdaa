@@ -50,9 +50,18 @@ export default function DriverRequestsScreen() {
     });
   const routePoints = [driverStartXY, ...[...accepted, ...chosen].sort((a, b) => a.pickupAt - b.pickupAt).map((request) => request.pickupXY)];
   const startGeo = route?.remote?.origin ?? driverStartGeo;
-  const geoRoute = [startGeo, ...[...accepted, ...chosen].sort((a, b) => a.pickupAt - b.pickupAt).map((request) => request.pickupGeo)];
+  const riding = [...accepted, ...chosen];
+  const byPickup = [...riding].sort((a, b) => a.pickupAt - b.pickupAt);
+  const byDropoff = [...riding].sort((a, b) => a.dropoffAt - b.dropoffAt);
+  const geoRoute = [startGeo, ...byPickup.map((request) => request.pickupGeo), ...byDropoff.map((request) => request.dropoffGeo)];
+  const dropoffStops = byDropoff
+    .filter((request, index, all) => all.findIndex((item) => item.dropoff === request.dropoff) === index)
+    .map((request) => ({ id: `drop:${request.dropoff}`, label: `Буух: ${request.dropoff}`, tone: 'dropoff' as const, location: request.dropoffGeo }));
   const geo = {
-    stops: mapStops.map((stop) => ({ id: stop.id, label: stop.label, tone: stop.tone, badge: stop.badge, location: [...accepted, ...pending].find((request) => request.pickup === stop.id)?.pickupGeo ?? startGeo })),
+    stops: [
+      ...mapStops.map((stop) => ({ id: stop.id, label: `Авах: ${stop.label}`, tone: stop.tone, badge: stop.badge, location: [...accepted, ...pending].find((request) => request.pickup === stop.id)?.pickupGeo ?? startGeo })),
+      ...dropoffStops,
+    ],
     car: startGeo,
     route: geoRoute.length > 1 ? geoRoute : [],
   };
@@ -129,7 +138,7 @@ export default function DriverRequestsScreen() {
             {accepted.map((request) => (
               <Card key={request.id} style={styles.acceptedCard}>
                 <View style={styles.rowBetween}>
-                  <Text style={driverText.h3}>›  {request.dropoff}</Text>
+                  <Text style={[driverText.h3, styles.grow]} numberOfLines={2}>{request.pickup}  →  {request.dropoff}</Text>
                   <Text style={driverText.price}>{mnt(fareOf(request))}</Text>
                 </View>
                 <View style={styles.inner}>
@@ -153,7 +162,7 @@ export default function DriverRequestsScreen() {
                   onPress={() => toggle(request)}>
                   <Card style={[isSelected && styles.selectedCard, full && styles.fullCard]}>
                     <View style={styles.rowBetween}>
-                      <Text style={[driverText.h3, styles.grow]} numberOfLines={1}>›  {request.dropoff}</Text>
+                      <Text style={[driverText.h3, styles.grow]} numberOfLines={2}>{request.pickup}  →  {request.dropoff}</Text>
                       <Text style={driverText.price}>{mnt(fareOf(request))}</Text>
                     </View>
                     <View style={styles.inner}>
@@ -161,7 +170,7 @@ export default function DriverRequestsScreen() {
                       <View style={[styles.timer, secondsLeft < 20 && styles.timerUrgent]}><Text style={styles.timerText}>⏱ {secondsLeft < 100 ? `${secondsLeft}с` : formatClock(secondsLeft)}</Text></View>
                       <View style={styles.grow}>
                         <Text style={[driverText.body, driverText.bold]}>{request.passengerName} · ★ {request.rating}{request.gender === 'female' ? ' · ♀' : ''}</Text>
-                        <Text style={driverText.small}>{request.pickup} · +{request.detourKm} км · +{request.extraMinutes} мин{request.luggage ? ' · ачаатай' : ''}</Text>
+                        <Text style={driverText.small}>+{request.detourKm} км тойрох · +{request.extraMinutes} мин{request.luggage ? ' · ачаатай' : ''}</Text>
                       </View>
                     </View>
                   </Card>
