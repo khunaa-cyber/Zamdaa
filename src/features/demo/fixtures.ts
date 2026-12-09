@@ -1,9 +1,9 @@
-import { calculateRouteImpact } from '@domain/engines/co2';
 import { calculatePassengerFare } from '@domain/engines/pricing';
 
 import type { DriverSummary } from '@/features/drivers/types';
 
-export type DemoDriver = DriverSummary;
+/** Demo drivers carry gender for the women-only filter; Supabase routes use `female_only`. */
+export type DemoDriver = DriverSummary & { gender?: 'female' | 'male' };
 
 export type DemoPaymentMethod = 'qpay' | 'cash';
 export type ImpactAnswer = 'taxi' | 'private_car' | 'bus' | 'walking' | 'no_trip';
@@ -28,6 +28,7 @@ export const demoDrivers: readonly DemoDriver[] = [
     additionalDetourKm: 0.8,
     completedTrips: 246,
     verified: true,
+    gender: 'male',
   },
   {
     id: 'driver-demo-2',
@@ -41,6 +42,21 @@ export const demoDrivers: readonly DemoDriver[] = [
     additionalDetourKm: 1.1,
     completedTrips: 184,
     verified: true,
+    gender: 'male',
+  },
+  {
+    id: 'driver-demo-3',
+    name: 'Солонго',
+    rating: 4.9,
+    vehicle: 'Toyota Aqua · Цэнхэр',
+    plateNumber: '45 УБТ',
+    availableSeats: 2,
+    arrivalMinutes: 9,
+    sharedDistanceKm: 12.9,
+    additionalDetourKm: 1.3,
+    completedTrips: 97,
+    verified: true,
+    gender: 'female',
   },
 ] as const;
 
@@ -67,44 +83,6 @@ export const demoFare = calculatePassengerFare({
   additionalDetourKm: selectedDemoDriver.additionalDetourKm,
 });
 
-export const demoImpactByAnswer: Record<ImpactAnswer, number> = {
-  taxi: calculateRouteImpact({
-    passengerCount: 1,
-    avoidedVehicleKm: selectedDemoDriver.sharedDistanceKm,
-    additionalVehicleKm: selectedDemoDriver.additionalDetourKm,
-    digitalFootprintKg: 0.02,
-    counterfactual: 'taxi',
-  }).netProjectCO2,
-  private_car: calculateRouteImpact({
-    passengerCount: 1,
-    avoidedVehicleKm: selectedDemoDriver.sharedDistanceKm,
-    additionalVehicleKm: selectedDemoDriver.additionalDetourKm,
-    digitalFootprintKg: 0.02,
-    counterfactual: 'private_car',
-  }).netProjectCO2,
-  bus: calculateRouteImpact({
-    passengerCount: 1,
-    avoidedVehicleKm: selectedDemoDriver.sharedDistanceKm,
-    additionalVehicleKm: selectedDemoDriver.additionalDetourKm,
-    digitalFootprintKg: 0.02,
-    counterfactual: 'bus',
-  }).netProjectCO2,
-  walking: calculateRouteImpact({
-    passengerCount: 1,
-    avoidedVehicleKm: selectedDemoDriver.sharedDistanceKm,
-    additionalVehicleKm: selectedDemoDriver.additionalDetourKm,
-    digitalFootprintKg: 0.02,
-    counterfactual: 'walking',
-  }).netProjectCO2,
-  no_trip: calculateRouteImpact({
-    passengerCount: 1,
-    avoidedVehicleKm: selectedDemoDriver.sharedDistanceKm,
-    additionalVehicleKm: selectedDemoDriver.additionalDetourKm,
-    digitalFootprintKg: 0.02,
-    counterfactual: 'no_trip',
-  }).netProjectCO2,
-};
-
 export const impactOptions: readonly { value: ImpactAnswer; label: string }[] = [
   { value: 'taxi', label: 'Такси' },
   { value: 'private_car', label: 'Хувийн машин' },
@@ -113,14 +91,17 @@ export const impactOptions: readonly { value: ImpactAnswer; label: string }[] = 
   { value: 'no_trip', label: 'Явахгүй байсан' },
 ] as const;
 
+// Synthetic week matching the Figma "Орлого ба нөхөлт" example: 10 trips, 12
+// passengers, 6 km each, fuel 130.5 km × 300₮ (see docs and spec calculation).
 export const driverEarnings = {
   weeklyMnt: 30_240,
-  expenseRecoveryPercent: 68,
-  completedRides: 12,
-  fuelContributionMnt: 22_680,
+  fuelCostMnt: 39_100,
+  fuelCoveragePercent: 77,
+  completedRides: 10,
+  passengers: 12,
   refundMnt: 0,
-  estimatedCo2Kg: 18.4,
-  dailyMnt: [3_600, 5_400, 2_700, 4_500, 5_040, 5_400, 3_600],
+  estimatedCo2Kg: 9.0,
+  dailyMnt: [6_480, 6_840, 3_240, 6_840, 6_840, 0, 0],
 } as const;
 
 export const demoVerificationSteps = [

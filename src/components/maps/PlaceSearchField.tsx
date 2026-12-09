@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, TextInput, View } from 'react-native';
 
-import { getCurrentPlace, hasGoogleMapsApiKey, searchGooglePlaces } from '@/features/maps/google-maps-service';
+import { searchDemoPlaces } from '@/features/maps/demo-places';
+import { getCurrentPlace, hasGoogleMapsApiKey, searchPlaces } from '@/features/maps/google-maps-service';
 import type { PlaceSuggestion } from '@/features/maps/types';
 import { colors, radii, shadows, spacing } from '@/theme/tokens';
 import { AppText } from '../ui/AppText';
@@ -23,27 +24,30 @@ export function PlaceSearchField({ label, placeholder, value, markerColor, onCha
   const [loading, setLoading] = useState(false);
   const [searchError, setSearchError] = useState<string | null>(null);
 
+  const demoMode = !hasGoogleMapsApiKey();
+
   useEffect(() => {
-    if (!editing || value.trim().length < 3 || !hasGoogleMapsApiKey()) {
+    // Google needs 3+ characters; demo places can be listed right away.
+    if (!editing || (!demoMode && value.trim().length < 3)) {
       return;
     }
     const controller = new AbortController();
     const timer = setTimeout(() => {
       setLoading(true);
       setSearchError(null);
-      searchGooglePlaces(value, controller.signal)
+      searchPlaces(value, controller.signal)
         .then(setResults)
         .catch((cause: unknown) => {
           if (cause instanceof Error && cause.name === 'AbortError') return;
           setSearchError(cause instanceof Error ? cause.message : 'Байршил хайж чадсангүй.');
         })
         .finally(() => setLoading(false));
-    }, 500);
+    }, demoMode ? 0 : 500);
     return () => {
       clearTimeout(timer);
       controller.abort();
     };
-  }, [editing, value]);
+  }, [demoMode, editing, value]);
 
   function select(place: PlaceSuggestion) {
     setEditing(false);
@@ -72,6 +76,7 @@ export function PlaceSearchField({ label, placeholder, value, markerColor, onCha
           accessibilityLabel={label}
           autoCorrect={false}
           onChangeText={(text) => { setEditing(true); setResults([]); setSearchError(null); onChangeText(text); }}
+          onFocus={() => { if (demoMode) setEditing(true); }}
           placeholder={placeholder}
           placeholderTextColor={colors.textSecondary}
           style={styles.input}
@@ -82,6 +87,7 @@ export function PlaceSearchField({ label, placeholder, value, markerColor, onCha
       {allowCurrentLocation ? <Pressable accessibilityRole="button" hitSlop={8} onPress={useCurrentLocation}><AppText size={11} weight="800" style={styles.link}>◎ Одоогийн байршил ашиглах</AppText></Pressable> : null}
       {error ? <AppText size={11} style={styles.errorText}>{error}</AppText> : null}
       {searchError ? <AppText size={11} style={styles.errorText}>{searchError}</AppText> : null}
+      {editing && demoMode && value.trim().length > 0 && searchDemoPlaces(value).length === 0 ? <AppText size={11} tone="secondary">Демо байршил олдсонгүй. Жишээ нь: Баянхошуу, МУИС, Шангри-Ла</AppText> : null}
       {results.length > 0 ? (
         <View style={styles.results}>
           {results.map((place) => (

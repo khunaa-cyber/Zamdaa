@@ -25,3 +25,21 @@ A scheduled job should call `public.cleanup_expired_gps()` at least once daily. 
 The mobile app does not write payments, final fares, or booking transitions directly. Those operations remain demo-only until authenticated server endpoints enforce the authoritative production rules. If Supabase is not configured, the route list uses the existing demo fixture as an Expo Go-compatible fallback.
 
 The current public route query intentionally selects only the driver's display name, rating, and verification flag. Phone numbers, bank accounts, KYC documents, payments, and audit logs are not selected by the app.
+
+## Driver data flow
+
+Drivers use the app-wide Supabase sign-in (`/auth/sign-in`, `features/auth`). After sign-in the driver screens switch from demo fixtures to `src/features/database/driver-repository.ts`, and every call runs under RLS as that driver:
+
+| Driver action | Database write |
+| --- | --- |
+| Quick offer (Хурдан санал) | `insert driver_routes` (`is_recurring = false`, `status = published`); the previous offer becomes `cancelled` |
+| Recurring route add / edit / pause | `insert` / `update driver_routes` (`is_recurring = true`, `published` ↔ `draft`) |
+| Accept passengers | `bookings.status = ACCEPTED` |
+| Decline / no-show | `bookings.status = CANCELLED`, seat returned to `driver_routes.available_seats` |
+| PIN verified at pickup | `bookings.status = IN_PROGRESS` (checked against `bookings.pin_code`) |
+| Drop-off | `bookings.status = COMPLETED` |
+| Finish trip / cancel offer | route `completed` / `cancelled`, waiting requests `CANCELLED` |
+
+Reads (`driver_routes` of the driver plus `bookings` on them with the passenger's name, gender and rating) refresh every 15 seconds. Trip history and earnings are calculated from the last 7 days of completed routes with the shared cost rule; `final_price`, `wait_fee` and `payments` are not written by the app.
+
+Limitations to close before production (D07): booking transitions and seat counts are client writes allowed by RLS, so they should move to `security definer` functions that validate each transition; recurring weekdays are not stored (the schema only has `is_recurring`, so recurring routes are treated as Monday–Friday); passenger ratings and insurance expiry have no table yet.

@@ -1,5 +1,5 @@
 import { router } from 'expo-router';
-import { Alert, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
 import { TripMap } from '@/components/maps/TripMap';
 import { AppButton } from '@/components/ui/AppButton';
@@ -14,6 +14,7 @@ import { SOSButton } from '@/components/ui/SOSButton';
 import { demoRoute, selectedDemoDriver } from '@/features/demo/fixtures';
 import { calculateDemoFare } from '@/features/demo/selectors';
 import { useDemoStore } from '@/features/demo/store';
+import { showNotice } from '@/features/ui/dialogs';
 import { useCountdown } from '@/hooks/use-countdown';
 import { colors, radii, spacing } from '@/theme/tokens';
 
@@ -41,8 +42,8 @@ export default function ActiveRideScreen() {
         <DriverCard driver={driver} fareMnt={fare.farePerPassenger} distanceKm={routeDetails?.distanceKm} />
 
         <View style={styles.contactRow}>
-          <AppButton title="Залгах" variant="secondary" style={styles.flex} onPress={() => Alert.alert('Демо дуудлага', 'Бодит утасны дуудлага хийхгүй.')} />
-          <AppButton title="Мессеж" variant="secondary" style={styles.flex} onPress={() => Alert.alert('Демо мессеж', 'Бодит SMS илгээхгүй.')} />
+          <AppButton title="Залгах" variant="secondary" style={styles.flex} onPress={() => void showNotice('Демо дуудлага', 'Бодит утасны дуудлага хийхгүй.')} />
+          <AppButton title="Мессеж" variant="secondary" style={styles.flex} onPress={() => void showNotice('Демо мессеж', 'Бодит SMS илгээхгүй.')} />
         </View>
 
         <PinInput pin={demoRoute.ridePin} />
@@ -52,7 +53,7 @@ export default function ActiveRideScreen() {
         </View>
         <AppButton title="Аялал дуусгах · Төлбөр" onPress={completeRide} />
         <View style={styles.contactRow}>
-          <AppButton title="Аялал хуваалцах" variant="secondary" style={styles.flex} onPress={() => Alert.alert('Демо холбоос', 'Хугацаатай демо хуваалцах холбоос үүсгэлээ.')} />
+          <AppButton title="Аялал хуваалцах" variant="secondary" style={styles.flex} onPress={() => void showNotice('Демо холбоос', 'Хугацаатай демо хуваалцах холбоос үүсгэлээ.')} />
           <View style={styles.flex}><SOSButton /></View>
         </View>
       </ScreenContainer>

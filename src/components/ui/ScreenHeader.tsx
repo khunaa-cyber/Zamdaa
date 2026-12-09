@@ -1,17 +1,28 @@
+import type { Href } from 'expo-router';
 import { Pressable, StyleSheet, View } from 'react-native';
-import { router } from 'expo-router';
 
+import { goBack } from '@/features/ui/navigation';
 import { colors, spacing } from '@/theme/tokens';
 import { AppText } from './AppText';
 import { StatusBadge } from './StatusBadge';
 
-type Props = { eyebrow?: string; title: string; back?: boolean; demo?: boolean; right?: React.ReactNode };
+type Props = {
+  eyebrow?: string;
+  title: string;
+  back?: boolean;
+  /** Where "back" goes when there is no navigation history (opened from a tab). */
+  backFallback?: Href;
+  /** Custom back behaviour, e.g. leaving driver mode. */
+  onBack?: () => void;
+  demo?: boolean;
+  right?: React.ReactNode;
+};
 
-export function ScreenHeader({ eyebrow, title, back = false, demo = true, right }: Props) {
+export function ScreenHeader({ eyebrow, title, back = false, backFallback = '/', onBack, demo = true, right }: Props) {
   return (
     <View style={styles.header}>
       {back ? (
-        <Pressable accessibilityLabel="Буцах" accessibilityRole="button" hitSlop={12} onPress={() => router.back()} style={styles.back}>
+        <Pressable accessibilityLabel="Буцах" accessibilityRole="button" hitSlop={12} onPress={onBack ?? (() => goBack(backFallback))} style={styles.back}>
           <AppText size={24} weight="800">‹</AppText>
         </Pressable>
       ) : null}

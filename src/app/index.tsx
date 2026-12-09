@@ -11,8 +11,8 @@ import { AppText } from '@/components/ui/AppText';
 import { BottomNav } from '@/components/ui/BottomNav';
 import { ScreenContainer } from '@/components/ui/ScreenContainer';
 import { ScreenHeader } from '@/components/ui/ScreenHeader';
-import { demoPassenger, demoRoute } from '@/features/demo/fixtures';
-import { calculateDemoFare } from '@/features/demo/selectors';
+import { demoPassenger, selectedDemoDriver } from '@/features/demo/fixtures';
+import { quoteTrip } from '@/features/demo/selectors';
 import { useDemoStore } from '@/features/demo/store';
 import { hasGoogleMapsApiKey } from '@/features/maps/google-maps-service';
 import type { PlaceSuggestion } from '@/features/maps/types';
@@ -26,7 +26,13 @@ const searchSchema = z.object({
 });
 
 type SearchForm = z.infer<typeof searchSchema>;
-const timeOptions = ['Одоо', '09:40', '10:10'] as const;
+const timeOptions = ['Одоо', '+30 мин', '+60 мин'] as const;
+
+function departureValue(option: (typeof timeOptions)[number], now = new Date()): string {
+  const minutes = option === 'Одоо' ? 0 : option === '+30 мин' ? 30 : 60;
+  const time = new Date(now.getTime() + minutes * 60_000);
+  return `${String(time.getHours()).padStart(2, '0')}:${String(time.getMinutes()).padStart(2, '0')}`;
+}
 
 export default function HomeScreen() {
   const initialRoute = useDemoStore.getState();
@@ -35,6 +41,9 @@ export default function HomeScreen() {
   const setWomenOnly = useDemoStore((state) => state.setWomenOnly);
   const [pickupPlace, setPickupPlace] = useState<PlaceSuggestion | null>(initialRoute.pickupPlace);
   const [destinationPlace, setDestinationPlace] = useState<PlaceSuggestion | null>(initialRoute.destinationPlace);
+  const resetTrip = useDemoStore((state) => state.resetTrip);
+  const [timeChoices] = useState(() => timeOptions.map((option) => ({ option, value: departureValue(option) })));
+  const [locationError, setLocationError] = useState<string | null>(null);
   const routeQuery = useGoogleRoute(pickupPlace, destinationPlace);
   // With live search available, start empty so the user picks real places.
   const keepInitialText = !hasGoogleMapsApiKey();
@@ -42,7 +51,7 @@ export default function HomeScreen() {
     defaultValues: {
       pickup: initialRoute.pickupPlace || keepInitialText ? initialRoute.pickup : '',
       destination: initialRoute.destinationPlace || keepInitialText ? initialRoute.destination : '',
-      departureTime: initialRoute.departureTime,
+      departureTime: timeChoices[0].value,
     },
   });
   const departureTime = useWatch({ control, name: 'departureTime' });
@@ -58,7 +67,16 @@ export default function HomeScreen() {
       }
       return;
     }
-    setRoute(parsed.data.pickup, parsed.data.destination, parsed.data.departureTime, pickupPlace, destinationPlace, routeQuery.data ?? null);
+    if (!pickupPlace || !destinationPlace) {
+      setLocationError('Хайлтын үр дүнгээс эхлэх болон очих газраа сонгоно уу.');
+      return;
+    }
+    if (!routeQuery.data) {
+      setLocationError(routeQuery.error instanceof Error ? routeQuery.error.message : 'Маршрутын зайг тооцоолж дуусаагүй байна.');
+      return;
+    }
+    resetTrip();
+    setRoute(parsed.data.pickup, parsed.data.destination, parsed.data.departureTime, pickupPlace, destinationPlace, routeQuery.data);
     router.push('/passenger/matches');
   }
 
@@ -89,8 +107,8 @@ export default function HomeScreen() {
                     destinationError={errors.destination?.message}
                     onPickupChange={pickupField.onChange}
                     onDestinationChange={destinationField.onChange}
-                    onPickupPlaceChange={setPickupPlace}
-                    onDestinationPlaceChange={setDestinationPlace}
+                    onPickupPlaceChange={(place) => { setPickupPlace(place); setLocationError(null); }}
+                    onDestinationPlaceChange={(place) => { setDestinationPlace(place); setLocationError(null); }}
                   />
                 )}
               />
@@ -98,17 +116,18 @@ export default function HomeScreen() {
           />
         </View>
         <View style={styles.timeRow}>
-          {timeOptions.map((time) => {
-            const value = time === 'Одоо' ? demoRoute.departureTime : time;
+          {timeChoices.map(({ option: time, value }) => {
             const selected = departureTime === value;
             return (
               <Pressable
                 key={time}
                 accessibilityRole="button"
                 accessibilityState={{ selected }}
+                accessibilityLabel={`${time} · ${value}`}
                 onPress={() => setValue('departureTime', value, { shouldValidate: true })}
                 style={[styles.timeChip, selected && styles.timeChipSelected]}>
                 <AppText size={12} weight="800" tone={selected ? 'inverse' : 'primary'}>{time}</AppText>
+                <AppText size={10} tone={selected ? 'inverse' : 'secondary'}>{value}</AppText>
               </Pressable>
             );
           })}
@@ -136,13 +155,15 @@ export default function HomeScreen() {
           </View>
           <View style={styles.savings}>
             <AppText size={11} tone="secondary">Тооцоолсон хөлс</AppText>
-            <AppText weight="900" style={styles.green}>{routeQuery.data ? `${calculateDemoFare(routeQuery.data.distanceKm).farePerPassenger.toLocaleString('mn-MN')}₮` : 'Жолооч сонгоход'}</AppText>
+            <AppText weight="900" style={styles.green}>{routeQuery.data ? `${quoteTrip(selectedDemoDriver, routeQuery.data.distanceKm).farePerPassenger.toLocaleString('mn-MN')}₮` : 'Жолооч сонгоход'}</AppText>
           </View>
         </View>
 
         {routeQuery.isError ? <AppText size={12} style={styles.error}>{routeQuery.error.message}</AppText> : null}
+        {locationError ? <AppText size={12} style={styles.error}>{locationError}</AppText> : null}
         <AppButton
-          title="Жолооч хайх"
+          title={routeQuery.data ? 'Жолооч хайх' : 'Байршлуудаа сонгоно уу'}
+          disabled={!routeQuery.data}
           loading={isSubmitting || routeQuery.isFetching}
           onPress={handleSubmit(submit)}
         />
@@ -157,7 +178,7 @@ const styles = StyleSheet.create({
   page: { flex: 1, backgroundColor: colors.background },
   section: { marginTop: spacing.md, zIndex: 20 },
   timeRow: { flexDirection: 'row', gap: spacing.sm, marginTop: spacing.md },
-  timeChip: { minHeight: 40, minWidth: 72, alignItems: 'center', justifyContent: 'center', borderRadius: radii.pill, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border },
+  timeChip: { minHeight: 44, minWidth: 84, paddingVertical: 4, alignItems: 'center', justifyContent: 'center', borderRadius: radii.pill, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border },
   timeChipSelected: { backgroundColor: colors.primaryDark, borderColor: colors.primaryDark },
   grow: { flex: 1 },
   preference: { flexDirection: 'row', alignItems: 'center', backgroundColor: colors.surfaceMuted, borderRadius: radii.lg, padding: spacing.md, marginTop: spacing.sm },

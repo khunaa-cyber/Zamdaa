@@ -1,66 +1,122 @@
 import { router } from 'expo-router';
-import { StyleSheet, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 
-import { AppButton } from '@/components/ui/AppButton';
-import { AppText } from '@/components/ui/AppText';
-import { BottomNav } from '@/components/ui/BottomNav';
-import { ImpactCard } from '@/components/ui/ImpactCard';
-import { ScreenContainer } from '@/components/ui/ScreenContainer';
-import { ScreenHeader } from '@/components/ui/ScreenHeader';
-import { driverEarnings } from '@/features/demo/fixtures';
-import { colors, radii, spacing } from '@/theme/tokens';
+import { Card, DriverScreen, LimeButton, Meter, Row, SectionTitle, TopBar, driverText, mnt } from '@/components/driver/DriverUi';
+import { weekdayLabels, type Weekday } from '@/features/driver/fixtures';
+import { summarizeWeek } from '@/features/driver/logic';
+import { useDriverStore } from '@/features/driver/store';
+import { showNotice } from '@/features/ui/dialogs';
+import { driverColors as c } from '@/theme/tokens';
 
-const dayLabels = ['Да', 'Мя', 'Лх', 'Пү', 'Ба', 'Бя', 'Ня'] as const;
+const WEEKS_PER_MONTH = 52 / 12;
 
 export default function EarningsScreen() {
-  const maximum = Math.max(...driverEarnings.dailyMnt);
+  const history = useDriverStore((state) => state.history);
+  const source = useDriverStore((state) => state.source);
+  const week = summarizeWeek(history);
+  const maximum = Math.max(1, ...week.byDay);
+  const monthlyMnt = Math.round(week.earningsMnt * WEEKS_PER_MONTH);
+  const waitingTotal = history.reduce((sum, entry) => sum + entry.waitingFeeMnt, 0);
+  const noShows = history.reduce((sum, entry) => sum + entry.noShows, 0);
+  const latest = history[history.length - 1];
+
   return (
-    <View style={styles.page}>
-      <ScreenContainer>
-        <ScreenHeader eyebrow="Жолоочийн горим" title="Орлого" />
-        <View style={styles.hero}>
-          <AppText tone="inverse" size={12}>Энэ долоо хоног</AppText>
-          <AppText tone="inverse" size={34} weight="900">{driverEarnings.weeklyMnt.toLocaleString('mn-MN')}₮</AppText>
-          <View style={styles.recovery}><View style={[styles.recoveryFill, { width: `${driverEarnings.expenseRecoveryPercent}%` }]} /></View>
-          <AppText tone="inverse" size={11}>Тээврийн зардлын {driverEarnings.expenseRecoveryPercent}%-ийг нөхөв</AppText>
+    <DriverScreen top={<TopBar title="Орлого" />}>
+      <View style={styles.body}>
+        <Card tone="ink" style={styles.hero}>
+          <Text style={styles.kicker}>ЭНЭ ДОЛОО ХОНОГ</Text>
+          <Text style={styles.heroValue}>{mnt(week.earningsMnt)}</Text>
+          <Text style={styles.heroSub}>{week.trips} аялал · {week.passengers} зорчигч · {week.passengerKm} зорчигч-км</Text>
+          <Meter percent={week.coveragePercent} />
+          <Text style={styles.heroSub}>Шатахууны зардлын <Text style={styles.lime}>{week.coveragePercent}%</Text>-ийг нөхөв · 10% платформын шимтгэл хассан</Text>
+        </Card>
+
+        <View style={styles.statRow}>
+          <Card style={styles.stat}><Text style={driverText.small}>Сарын төсөөлөл</Text><Text style={driverText.price}>≈ {mnt(monthlyMnt)}</Text></Card>
+          <Card style={styles.stat}><Text style={driverText.small}>Шатахуун · {Math.round(week.vehicleKm * 10) / 10} км</Text><Text style={driverText.h3}>{mnt(week.fuelCostMnt)}</Text></Card>
         </View>
-        <View style={styles.chartCard}>
-          <AppText weight="900">Өдрийн орлого</AppText>
+
+        {latest ? (
+          <Card tone="lime">
+            <Text style={driverText.small}>Сүүлийн аялал · {latest.label}</Text>
+            <View style={styles.rowBetween}>
+              <Text style={driverText.priceBig}>{mnt(latest.earningsMnt)}</Text>
+              <Text style={driverText.h3}>{latest.passengers} зорчигч · {latest.vehicleKm} км</Text>
+            </View>
+          </Card>
+        ) : null}
+
+        <SectionTitle>Өдрийн орлого</SectionTitle>
+        <Card>
           <View style={styles.chart}>
-            {driverEarnings.dailyMnt.map((value, index) => (
-              <View key={dayLabels[index]} style={styles.barColumn}>
-                <View style={[styles.bar, { height: 26 + (value / maximum) * 74 }]} />
-                <AppText size={10} tone="secondary">{dayLabels[index]}</AppText>
-              </View>
-            ))}
+            {week.byDay.map((value, index) => {
+              const label = weekdayLabels[(index + 1) as Weekday];
+              const best = value === maximum && value > 0;
+              return (
+                <View key={label} style={styles.barColumn}>
+                  <Text style={styles.barValue}>{value ? `${(value / 1000).toFixed(1)}k` : '—'}</Text>
+                  <View style={[styles.bar, best && styles.barBest, value === 0 && styles.barEmpty, { height: value ? 24 + (value / maximum) * 80 : 4 }]} />
+                  <Text style={styles.barLabel}>{label}</Text>
+                </View>
+              );
+            })}
           </View>
-        </View>
-        <View style={styles.metrics}>
-          <View style={styles.metric}><AppText size={22} weight="900">{driverEarnings.completedRides}</AppText><AppText size={11} tone="secondary">Дууссан аялал</AppText></View>
-          <View style={styles.metric}><AppText size={22} weight="900">{driverEarnings.fuelContributionMnt.toLocaleString('mn-MN')}₮</AppText><AppText size={11} tone="secondary">Шатахууны хувь нэмэр</AppText></View>
-        </View>
-        <View style={styles.refund}><AppText weight="800">Буцаалтын бүртгэл</AppText><AppText weight="900">{driverEarnings.refundMnt.toLocaleString('mn-MN')}₮</AppText></View>
-        <ImpactCard compact valueKg={driverEarnings.estimatedCo2Kg} />
-        <View style={styles.action}><AppButton title="Дахин маршрут нийтлэх" onPress={() => router.replace('/driver/publish')} /></View>
-        <AppText size={11} tone="secondary" style={styles.center}>Бүх дүн синтетик демо өгөгдөл.</AppText>
-      </ScreenContainer>
-      <BottomNav />
-    </View>
+        </Card>
+
+        <Card tone="success">
+          <Text style={driverText.small}>Тооцоолсон CO₂ хэмнэлт</Text>
+          <Text style={[driverText.h1, styles.successText]}>{week.co2Kg >= 0 ? '+' : ''}{week.co2Kg.toFixed(2)} кг</Text>
+          <Text style={driverText.small}>{week.pendingCo2Trips > 0 ? `${week.pendingCo2Trips} аяллын CO₂ зорчигчийн судалгааны хариу ирсний дараа тооцогдоно. ` : ''}Тооцоолсон үнэлгээ, хэмжсэн үр дүн биш.</Text>
+        </Card>
+
+        <Card>
+          <Row label="Хүлээлтийн төлбөр" value={mnt(waitingTotal)} />
+          <Row label="Ирээгүй зорчигч" value={`${noShows} удаа`} />
+          <Row label="Буцаалт" value={mnt(0)} />
+          <LimeButton title="Орлого татах" tone="outline" onPress={() => void showNotice('Демо горим', 'Бодит төлбөр шилжүүлэлт демо горимд байхгүй. 2-р үе шатанд банкны дансанд долоо хоног бүр шилжүүлнэ.')} />
+        </Card>
+
+        <SectionTitle>Аяллын түүх</SectionTitle>
+        {[...history].reverse().map((entry) => (
+          <View key={entry.id} style={styles.historyRow}>
+            <View style={styles.day}><Text style={styles.dayText}>{weekdayLabels[(entry.dayIndex + 1) as Weekday]}</Text></View>
+            <View style={styles.grow}>
+              <Text style={driverText.h3}>{entry.label}</Text>
+              <Text style={driverText.small}>{entry.passengers} зорчигч · {entry.vehicleKm} км{entry.noShows > 0 ? ` · ${entry.noShows} ирээгүй` : ''}{entry.waitingFeeMnt > 0 ? ` · хүлээлт ${mnt(entry.waitingFeeMnt)}` : ''}</Text>
+            </View>
+            <Text style={[driverText.price, entry.earningsMnt === 0 && styles.muted]}>{mnt(entry.earningsMnt)}</Text>
+          </View>
+        ))}
+
+        <LimeButton title="Нүүр рүү буцах" tone="outline" onPress={() => router.replace('/driver')} />
+        <Text style={styles.footnote}>{source === 'supabase' ? 'Сүүлийн 7 хоногийн дууссан маршрут, захиалгаас тооцов. Төлбөрийн бодит дүн серверээс ирнэ.' : 'Бүх дүн синтетик демо өгөгдөл.'}</Text>
+      </View>
+    </DriverScreen>
   );
 }
 
 const styles = StyleSheet.create({
-  page: { flex: 1, backgroundColor: colors.background },
-  hero: { backgroundColor: colors.primaryDark, borderRadius: radii.xl, padding: spacing.xl, gap: spacing.xs },
-  recovery: { height: 8, borderRadius: 4, backgroundColor: colors.overlay, overflow: 'hidden', marginTop: spacing.sm },
-  recoveryFill: { height: '100%', borderRadius: 4, backgroundColor: colors.accent },
-  chartCard: { backgroundColor: colors.surface, borderRadius: radii.lg, padding: spacing.lg, marginTop: spacing.md },
-  chart: { height: 140, flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', paddingTop: spacing.md },
-  barColumn: { flex: 1, alignItems: 'center', justifyContent: 'flex-end', gap: spacing.xs },
-  bar: { width: 20, borderRadius: 6, backgroundColor: colors.primary },
-  metrics: { flexDirection: 'row', gap: spacing.sm, marginVertical: spacing.md },
-  metric: { flex: 1, backgroundColor: colors.surface, borderRadius: radii.lg, padding: spacing.lg },
-  refund: { flexDirection: 'row', justifyContent: 'space-between', backgroundColor: colors.surface, borderRadius: radii.lg, padding: spacing.lg, marginBottom: spacing.md },
-  action: { marginTop: spacing.md },
-  center: { textAlign: 'center', marginTop: spacing.sm },
+  body: { paddingHorizontal: 16, paddingTop: 10 },
+  hero: { padding: 20, gap: 8 },
+  kicker: { color: c.lime, fontSize: 11, fontWeight: '900', letterSpacing: 1 },
+  heroValue: { color: '#FFFFFF', fontSize: 38, fontWeight: '900' },
+  heroSub: { color: '#C9CCC7', fontSize: 12 },
+  lime: { color: c.lime, fontWeight: '900' },
+  statRow: { flexDirection: 'row', gap: 10 },
+  stat: { flex: 1, gap: 4 },
+  rowBetween: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
+  chart: { height: 150, flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between' },
+  barColumn: { flex: 1, alignItems: 'center', justifyContent: 'flex-end', gap: 4 },
+  barValue: { fontSize: 9, color: c.muted },
+  bar: { width: 22, borderRadius: 7, backgroundColor: c.indigo },
+  barBest: { backgroundColor: c.lime, borderWidth: 1, borderColor: c.limePressed },
+  barEmpty: { backgroundColor: c.line },
+  barLabel: { fontSize: 11, color: c.muted, fontWeight: '700' },
+  successText: { color: c.success },
+  historyRow: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12, marginBottom: 8, borderRadius: 16, backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: c.line },
+  day: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center', backgroundColor: c.indigoSoft },
+  dayText: { fontSize: 12, fontWeight: '900', color: c.indigo },
+  grow: { flex: 1 },
+  muted: { color: c.muted },
+  footnote: { fontSize: 11, color: c.muted, textAlign: 'center', marginTop: 8 },
 });

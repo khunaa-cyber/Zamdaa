@@ -37,6 +37,8 @@ type DemoStore = {
   completePayment: () => void;
   setImpactAnswer: (answer: ImpactAnswer) => void;
   approveDriver: () => void;
+  /** Clears the finished booking so the next search starts clean. */
+  resetTrip: () => void;
   resetDemo: () => void;
 };
 
@@ -67,6 +69,13 @@ export const useDemoStore = create<DemoStore>((set) => ({
   completePayment: () => set({ paymentCompleted: true, bookingStatus: 'COMPLETED' }),
   setImpactAnswer: (impactAnswer) => set({ impactAnswer }),
   approveDriver: () => set({ driverApproved: true }),
+  resetTrip: () =>
+    set({
+      selectedDriver: null,
+      bookingStatus: 'REQUESTED',
+      paymentCompleted: false,
+      impactAnswer: null,
+    }),
   resetDemo: () =>
     set({
       role: 'passenger',
@@ -76,6 +85,7 @@ export const useDemoStore = create<DemoStore>((set) => ({
       paymentCompleted: false,
       impactAnswer: null,
       driverApproved: false,
+      womenOnly: false,
       pickupPlace: null,
       destinationPlace: null,
       routeDetails: null,

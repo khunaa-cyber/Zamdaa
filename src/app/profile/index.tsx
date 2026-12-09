@@ -16,6 +16,7 @@ import { signOut } from '@/features/auth/service';
 import { useAuthStore } from '@/features/auth/store';
 import { isSupabaseConfigured } from '@/features/database/supabase';
 import { useDemoStore } from '@/features/demo/store';
+import { useDriverStore } from '@/features/driver/store';
 import { demoDriverVehicle, demoTripHistory } from '@/features/profile/fixtures';
 import { calculateProfileStats, formatMnt, initialsOf, maskPhone } from '@/features/profile/selectors';
 import { useProfileStore } from '@/features/profile/store';
@@ -48,12 +49,13 @@ export default function ProfileScreen() {
   const stats = calculateProfileStats(demoTripHistory, role);
 
   function openDriverFlow() {
-    router.push(driverApproved ? '/driver/publish' : '/driver/onboarding');
+    router.push(driverApproved ? '/driver' : '/driver/onboarding');
   }
 
   function resetAll() {
     resetDemo();
     resetProfile();
+    useDriverStore.getState().reset();
     router.replace('/');
   }
 
@@ -69,6 +71,7 @@ export default function ProfileScreen() {
     // The auth listener moves to the sign-in screen; clear per-user state left behind.
     resetDemo();
     resetProfile();
+    useDriverStore.getState().reset();
     queryClient.clear();
   }
 

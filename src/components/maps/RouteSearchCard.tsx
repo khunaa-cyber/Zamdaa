@@ -55,8 +55,8 @@ export function RouteSearchCard({
       </View>
       {!hasGoogleMapsApiKey() ? (
         <View style={styles.warning}>
-          <AppText weight="900">Google Maps түлхүүр тохируулаагүй байна</AppText>
-          <AppText size={11} tone="secondary">.env файлд EXPO_PUBLIC_GOOGLE_MAPS_API_KEY нэмээд Expo-г дахин асаана уу. Одоогоор газар хайх, зам тооцоолох боломжгүй.</AppText>
+          <AppText weight="900">Демо байршлууд ашиглаж байна</AppText>
+          <AppText size={11} tone="secondary">Талбар дээр дараад жагсаалтаас сонгоно уу. Зай нь ойролцоо тооцоо. Бодит хайлтад .env файлд EXPO_PUBLIC_GOOGLE_MAPS_API_KEY нэмээд Expo-г дахин асаана уу.</AppText>
         </View>
       ) : null}
     </View>

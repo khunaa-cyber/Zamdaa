@@ -1,6 +1,7 @@
 import * as Location from 'expo-location';
 import { z } from 'zod';
 
+import { estimateDemoRoute, searchDemoPlaces } from './demo-places';
 import { decodeGooglePolyline } from './polyline';
 import type { GeoPoint, PlaceSuggestion, RouteDetails } from './types';
 
@@ -137,4 +138,16 @@ export async function getCurrentPlace(): Promise<PlaceSuggestion> {
   const address = addresses[0];
   const label = [address?.district, address?.street, address?.name].filter(Boolean).join(', ');
   return { id: 'current-location', name: 'Одоогийн байршил', address: label || 'Таны одоогийн байршил', location };
+}
+
+/** Uses Google Places when a key is configured, otherwise the synthetic demo places. */
+export async function searchPlaces(query: string, signal?: AbortSignal): Promise<PlaceSuggestion[]> {
+  if (!hasGoogleMapsApiKey()) return searchDemoPlaces(query);
+  return searchGooglePlaces(query, signal);
+}
+
+/** Uses Google Routes when a key is configured, otherwise an offline estimate. */
+export async function computeRoute(origin: GeoPoint, destination: GeoPoint): Promise<RouteDetails> {
+  if (!hasGoogleMapsApiKey()) return estimateDemoRoute(origin, destination);
+  return computeGoogleRoute(origin, destination);
 }
