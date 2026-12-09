@@ -48,7 +48,7 @@ export default function DriverTripScreen() {
   // ---------- Finished: summary + rating ----------
   if (finished) {
     return (
-      <DriverScreen top={<TopBar title="Аялал дууслаа" />} footer={<LimeButton title="Орлого харах" onPress={() => router.replace('/driver/earnings')} />}>
+      <DriverScreen top={<TopBar title="Аялал дууслаа" onBack={() => router.replace('/driver')} />} footer={<LimeButton title="Орлого харах" onPress={() => router.replace('/driver/earnings')} />}>
         <View style={styles.body}>
           <Stepper steps={STEPS} current={4} />
           <Card tone="lime">
@@ -83,7 +83,7 @@ export default function DriverTripScreen() {
     const route = routes.find((item) => item.id === (offer?.routeId ?? accepted[0]?.routeId));
     if (!route) {
       return (
-        <DriverScreen top={<TopBar title="Идэвхтэй санал" />}>
+        <DriverScreen top={<TopBar title="Идэвхтэй санал" onBack={() => goBack('/driver')} />}>
           <View style={styles.body}>
             <Card tone="muted">
               <Text style={driverText.h2}>Идэвхтэй санал алга</Text>
@@ -222,7 +222,7 @@ export default function DriverTripScreen() {
   );
 
   return (
-    <DriverScreen top={<TopBar title="Аяллын маршрут" right={sos} />} footer={stop ? null : <LimeButton icon="⚑" title="Аяллыг дуусгах" onPress={() => void finish()} />}>
+    <DriverScreen top={<TopBar title="Аяллын маршрут" onBack={() => goBack('/driver')} right={sos} />} footer={stop ? null : <LimeButton icon="⚑" title="Аяллыг дуусгах" onPress={() => void finish()} />}>
       <DriverMap height={240} stops={mapStops} route={routePoints} car={carAt} accessibilityLabel="Аяллын маршрут">
         <MapPill label={`${mnt(income)} · ${minutes} мин`} style={styles.tripPill} />
       </DriverMap>
