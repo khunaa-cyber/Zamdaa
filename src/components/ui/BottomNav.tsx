@@ -23,7 +23,7 @@ export function BottomNav() {
 
   const driverTabs = role === 'driver' && driverApproved;
   const inDriver = pathname.startsWith('/driver');
-  const inProfile = pathname === '/profile';
+  const inProfile = pathname.startsWith('/profile');
 
   const items: NavItem[] = driverTabs
     ? [

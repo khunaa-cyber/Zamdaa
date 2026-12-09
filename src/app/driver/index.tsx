@@ -3,7 +3,8 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { DriverMap, MapPill, type MapStop } from '@/components/driver/DriverMap';
 import { Card, Chip, DriverScreen, LimeButton, Meter, Sheet, Tag, driverText, formatClock, mnt, useNow } from '@/components/driver/DriverUi';
-import { useSessionStore } from '@/features/auth/session-store';
+import { signOut } from '@/features/auth/service';
+import { useAuthStore } from '@/features/auth/store';
 import { isSupabaseConfigured } from '@/features/database/supabase';
 import { toggleRoute as toggleRouteAction } from '@/features/driver/actions';
 import { demoDriverProfile, driverStartXY, weekdayLabels, type RecurringRoute, type Weekday } from '@/features/driver/fixtures';
@@ -32,10 +33,12 @@ export default function DriverHomeScreen() {
   const history = useDriverStore((state) => state.history);
   const documents = useDriverStore((state) => state.documents);
   const source = useDriverStore((state) => state.source);
-  const resetDriver = useDriverStore((state) => state.reset);
-  const user = useSessionStore((state) => state.user);
-  const signOut = useSessionStore((state) => state.signOut);
-  const driverName = source === 'supabase' && user ? user.fullName : demoDriverProfile.name;
+  const session = useAuthStore((state) => state.session);
+  const authStatus = useAuthStore((state) => state.status);
+  const leaveDemo = useAuthStore((state) => state.leaveDemo);
+  const user = source === 'supabase' && session ? session.user : null;
+  const metadataName = user?.user_metadata?.full_name;
+  const driverName = user ? (typeof metadataName === 'string' && metadataName.trim() ? metadataName.trim() : user.email ?? 'Жолооч') : demoDriverProfile.name;
 
   const recurring = routes.filter((route) => !route.oneOff);
   const today = todaysRoutes(recurring, new Date(now));
@@ -89,17 +92,17 @@ export default function DriverHomeScreen() {
           <Card tone="success">
             <View style={styles.rowBetween}>
               <View style={styles.grow}>
-                <Text style={driverText.h3}>{user.fullName} · өгөгдлийн сан</Text>
+                <Text style={driverText.h3}>{driverName} · өгөгдлийн сан</Text>
                 <Text style={driverText.small}>{user.email} · маршрут, захиалга Supabase-ээс уншигдаж байна</Text>
               </View>
-              <Pressable accessibilityRole="button" accessibilityLabel="Гарах" onPress={() => { void signOut(); resetDriver(); }} style={styles.link}><Text style={styles.linkText}>Гарах</Text></Pressable>
+              <Pressable accessibilityRole="button" accessibilityLabel="Гарах" onPress={() => void signOut()} style={styles.link}><Text style={styles.linkText}>Гарах</Text></Pressable>
             </View>
           </Card>
-        ) : isSupabaseConfigured ? (
+        ) : isSupabaseConfigured && authStatus === 'demo' ? (
           <Card tone="muted">
             <Text style={driverText.h3}>Демо өгөгдөл харагдаж байна</Text>
             <Text style={driverText.small}>Жолоочийн бүртгэлээрээ нэвтэрвэл бодит маршрут, захиалгууд өгөгдлийн сангаас ирнэ.</Text>
-            <LimeButton title="Өгөгдлийн сантай холбогдох" tone="ink" onPress={() => router.push('/driver/sign-in')} />
+            <LimeButton title="Нэвтэрч өгөгдлийн сантай холбогдох" tone="ink" onPress={leaveDemo} />
           </Card>
         ) : null}
 

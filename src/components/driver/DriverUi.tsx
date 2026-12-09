@@ -3,6 +3,7 @@ import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View, type 
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { BottomNav } from '@/components/ui/BottomNav';
+import { useAuthStore } from '@/features/auth/store';
 import { refreshDriverData } from '@/features/driver/actions';
 import { useDriverStore } from '@/features/driver/store';
 import { driverColors as c } from '@/theme/tokens';
@@ -26,9 +27,18 @@ export function formatClock(totalSeconds: number): string {
 
 const SYNC_INTERVAL_MS = 15_000;
 
-/** While signed in to Supabase, re-reads the driver's routes and bookings. */
+/**
+ * Follows the app-wide Supabase session (features/auth): a signed-in user's
+ * driver screens read their own routes and bookings; demo mode keeps fixtures.
+ */
 export function useDriverSync(): void {
+  const userId = useAuthStore((state) => (state.status === 'signedIn' ? state.session?.user.id ?? null : null));
   const source = useDriverStore((state) => state.source);
+  useEffect(() => {
+    const driver = useDriverStore.getState();
+    if (userId && (driver.source !== 'supabase' || driver.driverId !== userId)) driver.connectRemote(userId);
+    else if (!userId && driver.source === 'supabase') driver.reset();
+  }, [userId]);
   useEffect(() => {
     if (source !== 'supabase') return undefined;
     void refreshDriverData();

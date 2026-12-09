@@ -6,6 +6,7 @@ import { useState } from 'react';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
+import { AuthGate } from '@/components/auth/AuthGate';
 import { colors } from '@/theme/tokens';
 
 SplashScreen.setOptions({ duration: 300, fade: true });
@@ -27,6 +28,7 @@ export default function RootLayout() {
               contentStyle: { backgroundColor: colors.background },
             }}
           />
+          <AuthGate />
         </QueryClientProvider>
       </SafeAreaProvider>
     </GestureHandlerRootView>

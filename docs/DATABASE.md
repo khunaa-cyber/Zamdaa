@@ -28,7 +28,7 @@ The current public route query intentionally selects only the driver's display n
 
 ## Driver data flow
 
-Drivers sign in with Supabase Auth (`/driver/sign-in`, email + password; the session is kept in memory). After sign-in the driver screens switch from demo fixtures to `src/features/database/driver-repository.ts`, and every call runs under RLS as that driver:
+Drivers use the app-wide Supabase sign-in (`/auth/sign-in`, `features/auth`). After sign-in the driver screens switch from demo fixtures to `src/features/database/driver-repository.ts`, and every call runs under RLS as that driver:
 
 | Driver action | Database write |
 | --- | --- |

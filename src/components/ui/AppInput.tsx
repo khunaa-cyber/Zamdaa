@@ -16,6 +16,8 @@ export function AppInput({ label, error, leadingColor, style, ...props }: Props)
       <View style={[styles.field, error ? styles.fieldError : null]}>
         {leadingColor ? <View style={[styles.dot, { backgroundColor: leadingColor }]} /> : null}
         <TextInput
+          // Screen readers (and tests) find the field by its visible label.
+          accessibilityLabel={label}
           placeholderTextColor={colors.textSecondary}
           style={[styles.input, style]}
           {...props}

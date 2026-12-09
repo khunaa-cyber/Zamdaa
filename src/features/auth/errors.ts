@@ -1,0 +1,34 @@
+type AuthErrorLike = { message?: string; code?: string; status?: number };
+
+/** Turns Supabase auth/database errors into user-facing Mongolian messages. */
+export function toAuthMessage(error: AuthErrorLike | null | undefined): string {
+  if (!error) return 'Тодорхойгүй алдаа гарлаа. Дахин оролдоно уу.';
+  const code = error.code ?? '';
+  const message = (error.message ?? '').toLowerCase();
+
+  if (code === 'invalid_credentials' || message.includes('invalid login credentials')) {
+    return 'И-мэйл эсвэл нууц үг буруу байна.';
+  }
+  if (code === 'email_not_confirmed' || message.includes('email not confirmed')) {
+    return 'И-мэйлээ баталгаажуулаагүй байна. Ирсэн захидлын холбоос дээр дарна уу.';
+  }
+  if (code === 'user_already_exists' || code === 'email_exists' || message.includes('already registered')) {
+    return 'Энэ и-мэйлээр бүртгэл үүссэн байна. Нэвтэрнэ үү.';
+  }
+  if (code === 'weak_password' || message.includes('password should')) {
+    return 'Нууц үг хэт сул байна. Илүү урт, үсэг тоо холилдсон нууц үг сонгоно уу.';
+  }
+  if (code === 'over_email_send_rate_limit' || code === 'over_request_rate_limit' || error.status === 429) {
+    return 'Хэт олон оролдлого хийлээ. Түр хүлээгээд дахин оролдоно уу.';
+  }
+  if (code === 'signup_disabled') {
+    return 'Шинэ бүртгэл одоогоор хаалттай байна.';
+  }
+  if (code === '23505') {
+    return 'Энэ утасны дугаар өөр бүртгэлд ашиглагдаж байна.';
+  }
+  if (message.includes('failed to fetch') || message.includes('network')) {
+    return 'Сүлжээний алдаа. Интернэт холболтоо шалгана уу.';
+  }
+  return 'Алдаа гарлаа. Дахин оролдоно уу.';
+}
