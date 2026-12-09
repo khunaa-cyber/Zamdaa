@@ -6,6 +6,7 @@ import { weekdayLabels, type Weekday } from '@/features/driver/fixtures';
 import { summarizeWeek } from '@/features/driver/logic';
 import { useDriverStore } from '@/features/driver/store';
 import { showNotice } from '@/features/ui/dialogs';
+import { goBack } from '@/features/ui/navigation';
 import { driverColors as c } from '@/theme/tokens';
 
 const WEEKS_PER_MONTH = 52 / 12;
@@ -21,7 +22,7 @@ export default function EarningsScreen() {
   const latest = history[history.length - 1];
 
   return (
-    <DriverScreen top={<TopBar title="Орлого" />}>
+    <DriverScreen top={<TopBar title="Орлого" onBack={() => goBack('/driver')} />}>
       <View style={styles.body}>
         <Card tone="ink" style={styles.hero}>
           <Text style={styles.kicker}>ЭНЭ ДОЛОО ХОНОГ</Text>

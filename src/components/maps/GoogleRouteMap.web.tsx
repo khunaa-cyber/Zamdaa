@@ -1,10 +1,11 @@
 /// <reference types="google.maps" />
 
-import { importLibrary, setOptions } from '@googlemaps/js-api-loader';
+import { importLibrary } from '@googlemaps/js-api-loader';
 import { useEffect, useRef, useState } from 'react';
 import type { CSSProperties } from 'react';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
 
+import { configureGoogleMaps, GOOGLE_MAPS_MAP_ID } from '@/features/maps/google-loader';
 import type { GeoPoint } from '@/features/maps/types';
 import { colors, radii, spacing } from '@/theme/tokens';
 import { AppText } from '../ui/AppText';
@@ -13,8 +14,6 @@ import { mapFitKey, pointsFromFitKey } from '@/features/maps/map-fit';
 import type { GoogleRouteMapProps, MapMarkerSpec } from './GoogleRouteMap';
 
 const GOOGLE_MAPS_API_KEY = process.env.EXPO_PUBLIC_GOOGLE_MAPS_API_KEY;
-// Literal on purpose: Map.DEMO_MAP_ID is typed but undefined at runtime, and advanced markers need a map ID.
-const GOOGLE_MAPS_MAP_ID = process.env.EXPO_PUBLIC_GOOGLE_MAPS_MAP_ID || 'DEMO_MAP_ID';
 const ULAANBAATAR_CENTER = { lat: 47.9184, lng: 106.9177 };
 
 type MapStatus = 'loading' | 'ready' | 'error' | 'missing-key';
@@ -25,20 +24,6 @@ type MapConstructors = {
   PinElement: typeof google.maps.marker.PinElement;
   Polyline: typeof google.maps.Polyline;
 };
-
-let loaderConfigured = false;
-
-function configureLoader(apiKey: string): void {
-  if (loaderConfigured) return;
-
-  setOptions({
-    key: apiKey,
-    v: 'weekly',
-    language: 'mn',
-    region: 'MN',
-  });
-  loaderConfigured = true;
-}
 
 function toLatLng(point: GeoPoint): google.maps.LatLngLiteral {
   return { lat: point.latitude, lng: point.longitude };
@@ -75,7 +60,7 @@ function InteractiveGoogleMap({ origin, destination, routeCoordinates = EMPTY_RO
 
     async function initializeMap(): Promise<void> {
       try {
-        configureLoader(apiKey);
+        configureGoogleMaps();
         const [mapsLibrary, markerLibrary, coreLibrary] = await Promise.all([
           importLibrary('maps'),
           importLibrary('marker'),

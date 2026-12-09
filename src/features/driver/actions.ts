@@ -2,7 +2,7 @@ import { supabaseDriverRemote, type DriverRemote, type RoutePatch } from '@/feat
 import { searchPlaces } from '@/features/maps/google-maps-service';
 import type { GeoPoint } from '@/features/maps/types';
 
-import type { RecurringRoute, Weekday } from './fixtures';
+import { driverStartGeo, type RecurringRoute, type Weekday } from './fixtures';
 import { roadKm } from './remote-mapping';
 import { useDriverStore, type OfferInput } from './store';
 
@@ -21,8 +21,8 @@ export function setDriverRemote(next: DriverRemote): void {
   remote = next;
 }
 
-/** Where the demo driver starts when GPS is unavailable (3-р хороолол). */
-export const DEFAULT_ORIGIN: GeoPoint = { latitude: 47.9178, longitude: 106.8735 };
+/** Where the demo driver starts when GPS is unavailable. */
+export const DEFAULT_ORIGIN: GeoPoint = driverStartGeo;
 
 /** Places the driver can tap on the quick-offer map. */
 export const knownPlaces: Record<string, GeoPoint> = {
