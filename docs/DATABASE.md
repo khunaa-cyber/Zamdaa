@@ -10,7 +10,7 @@ The schema lives in `supabase/migrations/`, applied in this order:
 | `20261215065039_booking_request_statuses.sql` | Adds the booking statuses `REJECTED` and `EXPIRED` |
 | `20261215065650_ride_request_flow.sql` | Adds `request_ride`, booking transition checks, automatic seat counts, request expiry, notification rows and Realtime for `bookings`; removes `reserve_seat` |
 | `20261215070539_protect_profile_columns.sql` | Limits which `profiles` columns each role may read or change; adds `my_profile()` |
-| `20261215072111_release_abandoned_bookings.sql` | `expire_stale_requests()` also cancels abandoned rides |
+| `20261215072020_release_abandoned_bookings.sql` | `expire_stale_requests()` also cancels abandoned rides |
 
 ## Deploy the migrations
 
