@@ -2,7 +2,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect } from 'react';
 
 import { useAuthStore } from '@/features/auth/store';
-import { fetchActiveBooking, fetchBooking, type PassengerBooking } from '@/features/database/booking-repository';
+import { fetchActiveBooking, fetchBooking, isStale, type PassengerBooking } from '@/features/database/booking-repository';
 import { expireStaleRequests, subscribeToBookings } from '@/features/database/realtime';
 
 /** Fallback when Realtime is not connected; changes normally arrive at once. */
@@ -32,8 +32,8 @@ export function useBooking(id: string) {
     queryKey,
     queryFn: async () => {
       let next = await fetchBooking(id);
-      // Nobody answered in time: let the server mark it EXPIRED, then show that.
-      if (next.status === 'REQUESTED' && next.expiresAt && Date.parse(next.expiresAt) <= Date.now()) {
+      // Nobody answered or finished in time: let the server close it, then show that.
+      if (isStale(next)) {
         await expireStaleRequests().catch(() => undefined);
         next = await fetchBooking(id);
       }

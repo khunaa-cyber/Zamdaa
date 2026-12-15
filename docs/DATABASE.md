@@ -10,6 +10,7 @@ The schema lives in `supabase/migrations/`, applied in this order:
 | `20261215065039_booking_request_statuses.sql` | Adds the booking statuses `REJECTED` and `EXPIRED` |
 | `20261215065650_ride_request_flow.sql` | Adds `request_ride`, booking transition checks, automatic seat counts, request expiry, notification rows and Realtime for `bookings`; removes `reserve_seat` |
 | `20261215070539_protect_profile_columns.sql` | Limits which `profiles` columns each role may read or change; adds `my_profile()` |
+| `20261215072111_release_abandoned_bookings.sql` | `expire_stale_requests()` also cancels abandoned rides |
 
 ## Deploy the migrations
 
@@ -59,7 +60,11 @@ The phone number is readable only by its owner, through `my_profile()`. `role`, 
 | `ACCEPTED` | `CANCELLED` | `IN_PROGRESS`, `CANCELLED` |
 | `IN_PROGRESS` | — | `COMPLETED`, `CANCELLED` |
 
-After the deadline a request can only become `EXPIRED` or `CANCELLED`. No scheduled job does this: `expire_stale_requests()` runs on every new request and when a waiting passenger's app sees the deadline pass.
+After the deadline a request can only become `EXPIRED` or `CANCELLED`.
+
+An `ACCEPTED` or `IN_PROGRESS` ride left untouched is abandoned 12 hours after its last change or the route's departure, whichever is later. It becomes `CANCELLED`, which frees the seat and lets the passenger book again. Nobody is charged or paid for it.
+
+No scheduled job does either cleanup. `expire_stale_requests()` runs on every new request and when a passenger's app sees a stale booking.
 
 Both apps listen to `bookings` through Realtime, limited by RLS. Polling is the fallback: every 10 seconds for passengers and 15 seconds for drivers. Status changes also add rows to `notifications`, but the app does not read them yet.
 

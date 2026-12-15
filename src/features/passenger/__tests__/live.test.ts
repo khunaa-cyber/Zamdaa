@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { passengerBookingFromRow } from '@/features/database/booking-repository';
+import { isStale, passengerBookingFromRow } from '@/features/database/booking-repository';
 import { quoteTrip } from '@/features/demo/selectors';
 import type { DriverSummary } from '@/features/drivers/types';
 import { tripEconomics } from '@/features/driver/logic';
@@ -20,7 +20,7 @@ const driver = (id: string, route: DriverSummary['route']): DriverSummary => ({
 /** A real `bookings` row shape; the driver closed the route, so RLS hides it. */
 const row = {
   id: 'b', route_id: 'r', pickup: '', dropoff: '', shared_km: '4.20', detour_km: '0.35', pin_code: '4821',
-  status: 'COMPLETED', created_at: '2026-12-09T03:00:00Z', driver_routes: null,
+  status: 'COMPLETED', created_at: '2026-12-09T03:00:00Z', updated_at: '2026-12-09T03:30:00Z', driver_routes: null,
 };
 
 describe('live bookings', () => {
@@ -43,6 +43,27 @@ describe('live bookings', () => {
 
   it('creates a four-digit code', () => {
     expect([createPin(() => 0), createPin(() => 0.99999)]).toEqual(['1000', '9999']);
+  });
+
+  it('treats a ride as abandoned 12 hours after its last change and departure', () => {
+    const at = (time: string) => Date.parse(`2026-12-${time}:00Z`);
+    const ride = (status: string, departure?: string) => passengerBookingFromRow({
+      ...row, status,
+      driver_routes: departure ? { origin: '', destination: '', departure_time: departure, total_seats: 4, available_seats: 3, profiles: null } : null,
+    });
+    expect(isStale(ride('ACCEPTED'), at('09T15:29'))).toBe(false);
+    expect(isStale(ride('ACCEPTED'), at('09T15:30'))).toBe(true);
+    expect(isStale(ride('IN_PROGRESS'), at('09T15:30'))).toBe(true);
+    // Booked early for the next morning: still active until 12 hours after departure.
+    expect(isStale(ride('ACCEPTED', '2026-12-10T00:00:00Z'), at('09T20:00'))).toBe(false);
+    expect(isStale(ride('ACCEPTED', '2026-12-10T00:00:00Z'), at('10T12:00'))).toBe(true);
+    expect(isStale(ride('COMPLETED'), at('20T00:00'))).toBe(false);
+  });
+
+  it('treats an unanswered request as stale only after its deadline', () => {
+    const request = passengerBookingFromRow({ ...row, status: 'REQUESTED', expires_at: '2026-12-09T03:03:00Z' });
+    expect(isStale(request, Date.parse('2026-12-09T03:02:59Z'))).toBe(false);
+    expect(isStale(request, Date.parse('2026-12-09T03:03:00Z'))).toBe(true);
   });
 
   it('reads a finished booking and shows the passenger the fare the driver sees', () => {
