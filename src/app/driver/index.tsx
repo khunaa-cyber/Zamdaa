@@ -88,7 +88,7 @@ export default function DriverHomeScreen() {
             <Text style={styles.earnText}>{mnt(week.earningsMnt)}</Text>
             <AppIcon name="chart" size={16} color={c.indigo} />
           </Pressable>
-          <Pressable accessibilityRole="button" accessibilityLabel="Профайл ба горим солих" onPress={() => router.push('/profile')} style={[styles.round, styles.avatar]}>
+          <Pressable accessibilityRole="button" accessibilityLabel="Профайл ба зорчигч горим руу шилжих" onPress={() => router.push('/profile')} style={[styles.round, styles.avatar]}>
             <Text style={styles.avatarText}>{driverName.slice(0, 1)}</Text>
           </Pressable>
         </View>

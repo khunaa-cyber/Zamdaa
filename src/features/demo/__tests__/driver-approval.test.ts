@@ -7,6 +7,7 @@ import { useDemoStore } from '../store';
 
 const signIn = (id: string) => useAuthStore.getState().setSession({ user: { id } } as Session);
 const approved = () => useDemoStore.getState().driverApproved;
+let items: Map<string, string>;
 
 /** What a restart or sign-out does to memory, followed by the restore on start-up. */
 function restart() {
@@ -14,36 +15,46 @@ function restart() {
   restoreDriverApproval();
 }
 
-describe('driver approval', () => {
+describe('demo driver approval', () => {
   beforeEach(() => {
-    const items = new Map<string, string>();
+    items = new Map<string, string>();
     vi.stubGlobal('localStorage', {
       getItem: (key: string) => items.get(key) ?? null,
       setItem: (key: string, value: string) => { items.set(key, value); },
       removeItem: (key: string) => { items.delete(key); },
     });
     useDemoStore.getState().resetDemo();
-    signIn('driver-a');
+    useAuthStore.getState().enterDemo();
   });
   afterEach(() => { vi.unstubAllGlobals(); });
 
-  it('survives a restart', () => {
+  it('survives a restart in guest demo mode', () => {
     approveCurrentDriver();
     restart();
     expect(approved()).toBe(true);
   });
 
-  it('belongs to one account', () => {
+  it('never approves a signed-in account', () => {
+    signIn('driver-a');
     approveCurrentDriver();
-    signIn('driver-b');
-    restoreDriverApproval();
     expect(approved()).toBe(false);
-    useAuthStore.getState().enterDemo();
-    restoreDriverApproval();
+    restart();
     expect(approved()).toBe(false);
+  });
+
+  it('does not carry the guest approval into an account', () => {
+    approveCurrentDriver();
     signIn('driver-a');
     restoreDriverApproval();
-    expect(approved()).toBe(true);
+    expect(approved()).toBe(false);
+  });
+
+  it('clears an approval an older build stored for an account', () => {
+    items.set('zamdaa.demo-driver-approved.driver-a', '1');
+    signIn('driver-a');
+    restoreDriverApproval();
+    expect(approved()).toBe(false);
+    expect(items.has('zamdaa.demo-driver-approved.driver-a')).toBe(false);
   });
 
   it('can be forgotten', () => {
