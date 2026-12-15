@@ -3,6 +3,7 @@ import { z } from 'zod';
 import type { GeoPoint } from '@/features/maps/types';
 import { BOOKING_STATUSES, toEwkt, type BookingStatus } from './driver-repository';
 import { decodePostgisPoint } from './postgis';
+import { expireStaleRequests } from './realtime';
 import { supabase } from './supabase';
 
 /**
@@ -32,6 +33,7 @@ const bookingSchema = z.object({
   pin_code: z.string().nullable(),
   status: z.enum(BOOKING_STATUSES),
   created_at: z.string(),
+  updated_at: z.string(),
   expires_at: z.string().nullable().optional(),
   driver_routes: routeSchema.nullable(),
 });
@@ -55,6 +57,7 @@ export type PassengerBooking = {
   pin: string | null;
   status: BookingStatus;
   createdAt: string;
+  updatedAt: string;
   /** Until when the driver can answer a REQUESTED booking. */
   expiresAt: string | null;
   /** Null once the driver closes the route: RLS then hides it from passengers. */
@@ -63,10 +66,11 @@ export type PassengerBooking = {
 
 export type NewBooking = { routeId: string; pickup: GeoPoint; dropoff: GeoPoint; sharedKm: number };
 
-const COLUMNS = `id, route_id, pickup, dropoff, shared_km, detour_km, pin_code, status, created_at, expires_at,
+const COLUMNS = `id, route_id, pickup, dropoff, shared_km, detour_km, pin_code, status, created_at, updated_at, expires_at,
   driver_routes(origin, destination, departure_time, total_seats, available_seats, profiles!driver_routes_driver_id_fkey(full_name, rating_avg, is_verified))`;
 const ACTIVE: BookingStatus[] = ['REQUESTED', 'ACCEPTED', 'IN_PROGRESS'];
-const ACTIVE_HOURS = 12;
+/** Keep equal to c_abandoned_after in the expire_stale_requests() migration. */
+const ABANDONED_AFTER_MS = 12 * 3600_000;
 
 export function passengerBookingFromRow(raw: unknown): PassengerBooking {
   const row = bookingSchema.parse(raw);
@@ -81,6 +85,7 @@ export function passengerBookingFromRow(raw: unknown): PassengerBooking {
     pin: row.pin_code,
     status: row.status,
     createdAt: row.created_at,
+    updatedAt: row.updated_at,
     expiresAt: row.expires_at ?? null,
     route: route && {
       driverName: route.profiles?.full_name?.trim() || 'Жолооч',
@@ -116,19 +121,36 @@ export async function fetchBooking(id: string): Promise<PassengerBooking> {
   return passengerBookingFromRow(data);
 }
 
-/** The passenger's unfinished booking, so it survives an app restart. */
-export async function fetchActiveBooking(passengerId: string): Promise<PassengerBooking | null> {
-  const since = new Date(Date.now() - ACTIVE_HOURS * 3600_000).toISOString();
+/** True when the server is due to close this booking: nobody answered, or the ride was left unfinished. */
+export function isStale(booking: PassengerBooking, now = Date.now()): boolean {
+  if (booking.status === 'REQUESTED') return booking.expiresAt !== null && Date.parse(booking.expiresAt) <= now;
+  if (booking.status !== 'ACCEPTED' && booking.status !== 'IN_PROGRESS') return false;
+  const departure = booking.route ? Date.parse(booking.route.departureTime) : 0;
+  return Math.max(Date.parse(booking.updatedAt), departure) + ABANDONED_AFTER_MS <= now;
+}
+
+async function readActiveBooking(passengerId: string): Promise<PassengerBooking | null> {
   const { data, error } = await client()
     .from('bookings')
     .select(COLUMNS)
     .eq('passenger_id', passengerId)
     .in('status', ACTIVE)
-    .gte('created_at', since)
     .order('created_at', { ascending: false })
     .limit(1);
   if (error) throw new Error(`Захиалга уншиж чадсангүй: ${error.message}`);
   return data.length ? passengerBookingFromRow(data[0]) : null;
+}
+
+/**
+ * The passenger's unfinished booking, so it survives an app restart. A stale one
+ * is closed by the server first: hiding it here would leave the passenger unable
+ * to book, because `request_ride` still counts it.
+ */
+export async function fetchActiveBooking(passengerId: string): Promise<PassengerBooking | null> {
+  const booking = await readActiveBooking(passengerId);
+  if (!booking || !isStale(booking)) return booking;
+  await expireStaleRequests().catch(() => undefined);
+  return readActiveBooking(passengerId);
 }
 
 export async function fetchFinishedBookings(passengerId: string): Promise<PassengerBooking[]> {

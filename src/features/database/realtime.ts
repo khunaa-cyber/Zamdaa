@@ -17,7 +17,7 @@ export function subscribeToBookings(onChange: () => void, filter?: string): () =
   };
 }
 
-/** Marks unanswered requests past their deadline as EXPIRED (server function). */
+/** Closes unanswered requests past their deadline and rides abandoned for 12 hours (server function). */
 export async function expireStaleRequests(): Promise<void> {
   if (!supabase) return;
   await supabase.rpc('expire_stale_requests');
