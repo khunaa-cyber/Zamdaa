@@ -37,5 +37,9 @@ export function toAuthMessage(error: AuthErrorLike | null | undefined): string {
   if (message.includes('failed to fetch') || message.includes('network')) {
     return 'Сүлжээний алдаа. Интернэт холболтоо шалгана уу.';
   }
+  // 502+ comes from the gateway, e.g. while a paused Supabase project is waking up. A plain 500 is a real server bug.
+  if (error.status !== undefined && error.status >= 502) {
+    return 'Сервер түр ажиллахгүй байна. Хэдэн минутын дараа дахин оролдоно уу.';
+  }
   return 'Алдаа гарлаа. Дахин оролдоно уу.';
 }

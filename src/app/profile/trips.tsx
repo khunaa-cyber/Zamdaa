@@ -5,10 +5,10 @@ import { SegmentedControl } from '@/components/profile/ProfileParts';
 import { AppText } from '@/components/ui/AppText';
 import { ScreenContainer } from '@/components/ui/ScreenContainer';
 import { ScreenHeader } from '@/components/ui/ScreenHeader';
-import { EmptyState } from '@/components/ui/StateView';
-import { demoTripHistory } from '@/features/profile/fixtures';
+import { EmptyState, ErrorState, LoadingState } from '@/components/ui/StateView';
 import { formatMnt, formatTripDate } from '@/features/profile/selectors';
 import type { TripRecord } from '@/features/profile/types';
+import { useTripHistory } from '@/features/profile/use-trip-history';
 import { colors, radii, shadows, spacing } from '@/theme/tokens';
 
 type Filter = 'all' | 'passenger' | 'driver';
@@ -34,13 +34,13 @@ function TripCard({ trip }: { trip: TripRecord }) {
       <AppText size={16} weight="900">{trip.from} → {trip.to}</AppText>
       <View style={styles.footer}>
         <AppText size={12} tone="secondary" style={styles.flex} numberOfLines={1}>
-          {isDriver ? `${trip.counterpartName} · ${trip.seats} суудал` : `Жолооч ${trip.counterpartName}`}
+          {isDriver ? `${trip.counterpartName} · ${trip.seats} суудал` : `Жолооч ${trip.counterpartName}`.trim()}
         </AppText>
         <AppText weight="900" style={cancelled ? styles.strike : styles.amount}>
           {isDriver ? '+' : ''}{formatMnt(trip.amountMnt)}
         </AppText>
       </View>
-      {!cancelled ? (
+      {!cancelled && trip.co2SavedKg > 0 ? (
         <AppText size={11} style={styles.impact}>🌱 {trip.co2SavedKg.toFixed(1)} кг CO₂ бууруулсан</AppText>
       ) : null}
     </View>
@@ -49,13 +49,16 @@ function TripCard({ trip }: { trip: TripRecord }) {
 
 export default function TripHistoryScreen() {
   const [filter, setFilter] = useState<Filter>('all');
-  const trips = demoTripHistory.filter((trip) => filter === 'all' || trip.role === filter);
+  const history = useTripHistory();
+  const trips = history.trips.filter((trip) => filter === 'all' || trip.role === filter);
 
   return (
     <ScreenContainer bottomInset={false}>
       <ScreenHeader back title="Аяллын түүх" />
       <SegmentedControl options={filterOptions} value={filter} onChange={setFilter} />
-      {trips.length === 0 ? (
+      {history.isLoading ? <LoadingState label="Аяллын түүх уншиж байна…" /> : history.errorMessage ? (
+        <ErrorState title="Түүх уншиж чадсангүй" description={history.errorMessage} actionLabel="Дахин оролдох" onAction={history.retry} />
+      ) : trips.length === 0 ? (
         <EmptyState title="Аялал алга" description="Энэ ангилалд хийсэн аялал хараахан байхгүй байна." />
       ) : (
         <View style={styles.list}>

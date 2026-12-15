@@ -9,9 +9,9 @@ import { configureGoogleMaps, GOOGLE_MAPS_MAP_ID } from '@/features/maps/google-
 import type { GeoPoint } from '@/features/maps/types';
 import { colors, radii, spacing } from '@/theme/tokens';
 import { AppText } from '../ui/AppText';
-import { RouteMap } from '../ui/RouteMap';
 import { mapFitKey, pointsFromFitKey } from '@/features/maps/map-fit';
 import type { GoogleRouteMapProps, MapMarkerSpec } from './GoogleRouteMap';
+import { IllustratedRouteMap } from './IllustratedRouteMap';
 
 const GOOGLE_MAPS_API_KEY = process.env.EXPO_PUBLIC_GOOGLE_MAPS_API_KEY;
 const ULAANBAATAR_CENTER = { lat: 47.9184, lng: 106.9177 };
@@ -38,7 +38,22 @@ const mapElementStyle: CSSProperties = {
 const EMPTY_ROUTE: readonly GeoPoint[] = [];
 const EMPTY_MARKERS: readonly MapMarkerSpec[] = [];
 
-function InteractiveGoogleMap({ origin, destination, routeCoordinates = EMPTY_ROUTE, compact = false, fill = false, routeColor = colors.primary, markers = EMPTY_MARKERS, onPressMap }: GoogleRouteMapProps) {
+/** DOM twin of MapMarkerView; null means "use the default pin". */
+function markerElement(marker: MapMarkerSpec): HTMLElement | null {
+  const root = document.createElement('div');
+  if (marker.variant === 'label') {
+    root.textContent = marker.glyph ?? marker.title;
+    root.style.cssText = `transform:translateY(50%);max-width:180px;padding:6px 12px;border-radius:999px;border:2px solid ${colors.surface};background:${marker.color};color:${marker.textColor ?? colors.surface};font:800 12px system-ui,sans-serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis`;
+    return root;
+  }
+  if (marker.variant === 'dot') {
+    root.style.cssText = `transform:translateY(50%);width:20px;height:20px;box-sizing:border-box;border-radius:50%;border:4px solid ${colors.surface};background:${marker.color};box-shadow:0 0 0 12px ${marker.color}29`;
+    return root;
+  }
+  return null;
+}
+
+function InteractiveGoogleMap({ origin, destination, routeCoordinates = EMPTY_ROUTE, compact = false, fill = false, routeColor = colors.indigo, dashed = false, markers = EMPTY_MARKERS, onPressMap }: GoogleRouteMapProps) {
   const mapElementRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<google.maps.Map | null>(null);
   const constructorsRef = useRef<MapConstructors | null>(null);
@@ -77,7 +92,7 @@ function InteractiveGoogleMap({ origin, destination, routeCoordinates = EMPTY_RO
           fullscreenControl: false,
           mapTypeControl: false,
           streetViewControl: false,
-          zoomControl: true,
+          zoomControl: false,
         });
 
         map.addListener('click', (event: google.maps.MapMouseEvent) => {
@@ -118,8 +133,8 @@ function InteractiveGoogleMap({ origin, destination, routeCoordinates = EMPTY_RO
     polylineRef.current?.setMap(null);
     polylineRef.current = null;
 
-    const addMarker = (point: GeoPoint, title: string, glyphText: string, background: string, onPress?: () => void): void => {
-      const pin = new constructors.PinElement({
+    const addMarker = (point: GeoPoint, title: string, glyphText: string, background: string, onPress?: () => void, content?: HTMLElement | null): void => {
+      const pin = content ?? new constructors.PinElement({
         background,
         borderColor: colors.surface,
         glyphColor: colors.surface,
@@ -137,17 +152,18 @@ function InteractiveGoogleMap({ origin, destination, routeCoordinates = EMPTY_RO
       markersRef.current.push(marker);
     };
 
-    if (origin) addMarker(origin, 'Эхлэх газар', 'A', colors.primary);
-    if (destination) addMarker(destination, 'Очих газар', 'B', colors.accent);
-    for (const marker of markers) addMarker(marker.coordinate, marker.title, marker.glyph ?? '', marker.color, marker.onPress);
+    if (origin) addMarker(origin, 'Эхлэх газар', 'A', colors.indigo);
+    if (destination) addMarker(destination, 'Очих газар', 'B', colors.danger);
+    for (const marker of markers) addMarker(marker.coordinate, marker.title, marker.glyph ?? '', marker.color, marker.onPress, markerElement(marker));
 
     if (routeCoordinates.length > 1) {
       polylineRef.current = new constructors.Polyline({
         map,
         path: routeCoordinates.map(toLatLng),
         strokeColor: routeColor,
-        strokeOpacity: 1,
+        strokeOpacity: dashed ? 0 : 1,
         strokeWeight: 5,
+        icons: dashed ? [{ icon: { path: 'M 0,-1 0,1', strokeColor: routeColor, strokeOpacity: 1, scale: 3 }, offset: '0', repeat: '14px' }] : undefined,
       });
     }
 
@@ -157,7 +173,7 @@ function InteractiveGoogleMap({ origin, destination, routeCoordinates = EMPTY_RO
       polylineRef.current?.setMap(null);
       polylineRef.current = null;
     };
-  }, [destination, markers, origin, routeColor, routeCoordinates, status]);
+  }, [dashed, destination, markers, origin, routeColor, routeCoordinates, status]);
 
   const fitKey = mapFitKey(routeCoordinates, origin, destination, markers);
 
@@ -210,11 +226,6 @@ function InteractiveGoogleMap({ origin, destination, routeCoordinates = EMPTY_RO
         </View>
       ) : null}
 
-      {status === 'ready' ? (
-        <View pointerEvents="none" style={styles.badge}>
-          <AppText size={10} weight="800">Чирэх · Томруулах</AppText>
-        </View>
-      ) : null}
     </View>
   );
 }
@@ -242,19 +253,10 @@ const styles = StyleSheet.create({
     backgroundColor: colors.mapBackground,
   },
   centerText: { textAlign: 'center' },
-  badge: {
-    position: 'absolute',
-    right: spacing.sm,
-    top: spacing.sm,
-    paddingHorizontal: spacing.sm,
-    paddingVertical: spacing.xs,
-    borderRadius: radii.sm,
-    backgroundColor: colors.surface,
-  },
 });
 
 /** Without a key the web build shows the same illustrated map as the demo mode. */
 export function GoogleRouteMap(props: GoogleRouteMapProps) {
-  if (!GOOGLE_MAPS_API_KEY) return <RouteMap compact={props.compact} fill={props.fill} showCar={false} />;
+  if (!GOOGLE_MAPS_API_KEY) return <IllustratedRouteMap {...props} />;
   return <InteractiveGoogleMap {...props} />;
 }

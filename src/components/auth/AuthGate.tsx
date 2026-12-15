@@ -1,16 +1,23 @@
+import { useQueryClient } from '@tanstack/react-query';
 import { router, useSegments } from 'expo-router';
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
 
 import { AppText } from '@/components/ui/AppText';
 import { useAuthStore } from '@/features/auth/store';
 import { useAuthSession } from '@/features/auth/use-auth-session';
+import { restoreDriverApproval } from '@/features/demo/driver-approval';
+import { useDemoStore } from '@/features/demo/store';
+import { useDriverStore } from '@/features/driver/store';
 import { colors, spacing } from '@/theme/tokens';
 
 /** Restores the session and keeps signed-out users on the auth screens. Render after the root Stack. */
 export function AuthGate() {
   useAuthSession();
   const status = useAuthStore((state) => state.status);
+  const userId = useAuthStore((state) => state.session?.user.id ?? null);
+  const previousUser = useRef(userId);
+  const queryClient = useQueryClient();
   const confirmation = useAuthStore((state) => state.emailConfirmation);
   const segments = useSegments();
   const inAuthGroup = segments[0] === 'auth';
@@ -31,6 +38,21 @@ export function AuthGate() {
     if (status === 'signedOut' && !inAuthGroup) router.replace('/auth/sign-in');
     else if (status !== 'signedOut' && inAuthGroup) router.replace('/');
   }, [status, inAuthGroup, inCallback, confirmation.status]);
+
+  // Two people may try the app on one device: nothing of the previous account stays behind.
+  useEffect(() => {
+    if (previousUser.current && previousUser.current !== userId) {
+      useDemoStore.getState().resetDemo();
+      useDriverStore.getState().reset();
+      queryClient.clear();
+    }
+    previousUser.current = userId;
+  }, [queryClient, userId]);
+
+  // Runs after the reset above, so a returning driver does not repeat the checklist.
+  useEffect(() => {
+    if (status === 'signedIn' || status === 'demo') restoreDriverApproval();
+  }, [status, userId]);
 
   if (status !== 'loading') return null;
   return (

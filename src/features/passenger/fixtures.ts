@@ -25,9 +25,20 @@ export const demoPlaces = {
 
 export const demoSearchablePlaces: readonly PlaceSuggestion[] = Object.values(demoPlaces);
 
-export const demoCurrentPlace: PlaceSuggestion = place('current', 'Миний байршил', 'Демо байршил', 47.9124, 106.9234);
+export const demoCurrentPlace: PlaceSuggestion = place('current', 'Одоогийн байршил', 'Демо байршил', 47.9124, 106.9234);
 
-export const recentPlace: PlaceSuggestion = demoPlaces.yarmag4;
+/** Shortcuts shown on the destination screen before a place is chosen. */
+export const savedPlaces: readonly { icon: 'home' | 'work' | 'bookmark'; place: PlaceSuggestion }[] = [
+  { icon: 'home', place: place('saved-home', 'Гэр', 'Баянгол, 3-р хороолол', 47.923, 106.872) },
+  { icon: 'work', place: place('saved-work', 'Ажил', 'Сүхбаатарын талбай, Central Tower', 47.9178, 106.9192) },
+  { icon: 'bookmark', place: place('saved-zaisan', 'Зайсан', 'Хан-Уул, Зайсан толгой', 47.8795, 106.915) },
+];
+
+export const popularPlaces: typeof savedPlaces = [
+  { icon: 'bookmark', place: demoPlaces.talbai },
+  { icon: 'bookmark', place: demoPlaces.ikhDelguur },
+  { icon: 'bookmark', place: demoPlaces.zaisan },
+];
 
 export const departureOptions = ['Одоо', '+30 мин', '+60 мин'] as const;
 
@@ -56,10 +67,10 @@ function hitchDriver(id: string, name: string, rating: number, vehicle: string, 
 
 /** "Дайгдах": drivers already on the road who accept passengers going their way. */
 export const hitchOffers: readonly HitchOffer[] = [
-  { id: 'hitch-1', destination: demoPlaces.yarmag, carLocation: { latitude: 47.902, longitude: 106.889 }, walkMeters: 150, seatsTotal: 3, driver: hitchDriver('hitch-driver-1', 'Дайх туршилт 04', 5, 'цагаан Prius 41', '1234 УБА', 2, 20, 11) },
-  { id: 'hitch-2', destination: demoPlaces.ail100, carLocation: { latitude: 47.931, longitude: 106.86 }, walkMeters: 150, seatsTotal: 3, driver: hitchDriver('hitch-driver-2', 'Дайх туршилт 08', 5, 'цагаан Prius 30', '5521 УНЕ', 1, 20, 6.2) },
+  { id: 'hitch-1', destination: demoPlaces.yarmag, carLocation: { latitude: 47.902, longitude: 106.889 }, walkMeters: 150, seatsTotal: 3, driver: hitchDriver('hitch-driver-1', 'Батбаяр', 5, 'цагаан Prius', '1234 УБА', 2, 20, 11) },
+  { id: 'hitch-2', destination: demoPlaces.ail100, carLocation: { latitude: 47.931, longitude: 106.86 }, walkMeters: 150, seatsTotal: 3, driver: hitchDriver('hitch-driver-2', 'Төгөлдөр', 5, 'мөнгөлөг Prius', '5521 УНЕ', 1, 20, 6.2) },
   { id: 'hitch-3', destination: demoPlaces.khoroolol, carLocation: { latitude: 47.884, longitude: 106.893 }, walkMeters: 320, seatsTotal: 4, driver: hitchDriver('hitch-driver-3', 'Болд', 4.9, 'саарал Hyundai Sonata', '0817 УАМ', 3, 8, 6.2) },
-  { id: 'hitch-4', destination: demoPlaces.zaisan, carLocation: { latitude: 47.946, longitude: 106.88 }, walkMeters: 90, seatsTotal: 4, driver: hitchDriver('hitch-driver-4', 'Сарнай', 4.8, 'хар Toyota Aqua', '7712 УБТ', 2, 35, 8.7) },
+  { id: 'hitch-4', destination: demoPlaces.zaisan, carLocation: { latitude: 47.946, longitude: 106.88 }, walkMeters: 190, seatsTotal: 4, driver: hitchDriver('hitch-driver-4', 'Сарнай', 4.8, 'хар Toyota Aqua', '7712 УБТ', 2, 35, 8.7) },
   { id: 'hitch-5', destination: demoPlaces.hunnu, carLocation: { latitude: 47.922, longitude: 106.958 }, walkMeters: 410, seatsTotal: 3, driver: hitchDriver('hitch-driver-5', 'Ганаа', 4.7, 'цагаан Prius 20', '3309 УНБ', 1, 12, 12.4) },
   { id: 'hitch-6', destination: demoPlaces.ikhDelguur, carLocation: { latitude: 47.904, longitude: 106.836 }, walkMeters: 260, seatsTotal: 3, driver: hitchDriver('hitch-driver-6', 'Тэмүүлэн', 4.9, 'мөнгөлөг Honda Fit', '9045 УКА', 2, 5, 6.9) },
   { id: 'hitch-7', destination: demoPlaces.bzd, carLocation: { latitude: 47.893, longitude: 106.982 }, walkMeters: 180, seatsTotal: 4, driver: hitchDriver('hitch-driver-7', 'Номин', 5, 'цагаан Toyota Axio', '6620 УББ', 3, 25, 7.6) },

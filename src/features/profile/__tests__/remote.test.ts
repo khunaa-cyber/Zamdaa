@@ -28,6 +28,12 @@ describe('parseProfileRow', () => {
       .toMatchObject({ fullName: 'Хэрэглэгч', phone: '', gender: 'unspecified', rating: 0 });
   });
 
+  it('accepts the public columns without phone and gender', () => {
+    const { id, full_name, rating_avg, is_verified } = row;
+    expect(parseProfileRow({ id, full_name, rating_avg, is_verified }))
+      .toMatchObject({ fullName: 'Сараа Зорчигч', phone: '', gender: 'unspecified', isVerified: true });
+  });
+
   it('rejects rows that do not match the migration', () => {
     expect(() => parseProfileRow({ ...row, is_verified: 'yes' })).toThrow('migration');
     expect(() => parseProfileRow({ ...row, rating_avg: 'abc' })).toThrow('migration');

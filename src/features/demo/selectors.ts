@@ -11,9 +11,9 @@ export const DIGITAL_FOOTPRINT_KG = 0.02;
 /** Default length of the driver's own commute in demo mode. */
 export const DEMO_DRIVER_ROUTE_KM = 12;
 
-export function calculateDemoFare(distanceKm?: number, detourKm = selectedDemoDriver.additionalDetourKm): PricingResult {
+export function calculateDemoFare(distanceKm?: number, detourKm = selectedDemoDriver.additionalDetourKm, passengerCount = DEMO_PASSENGER_COUNT): PricingResult {
   return calculatePassengerFare({
-    passengerCount: DEMO_PASSENGER_COUNT,
+    passengerCount,
     sharedDistanceKm: distanceKm ?? selectedDemoDriver.sharedDistanceKm,
     additionalDetourKm: detourKm,
   });
@@ -26,6 +26,7 @@ export function findDemoDriver(driverId: string | null): DemoDriver {
 export type TripQuote = PricingResult & {
   distanceKm: number;
   detourKm: number;
+  passengerCount: number;
   taxiMnt: number;
   driverSharePerPassenger: number;
   platformFeePerPassenger: number;
@@ -34,12 +35,14 @@ export type TripQuote = PricingResult & {
 /** Single fare source for matches, active ride, checkout and receipt. */
 export function quoteTrip(driver: DemoDriver, routeDistanceKm?: number): TripQuote {
   const distanceKm = routeDistanceKm ?? driver.sharedDistanceKm;
-  const fare = calculateDemoFare(distanceKm, driver.additionalDetourKm);
+  const passengerCount = driver.sharedBy ?? DEMO_PASSENGER_COUNT;
+  const fare = calculateDemoFare(distanceKm, driver.additionalDetourKm, passengerCount);
   const platformFeePerPassenger = Math.round(fare.farePerPassenger * PRICING_PARAMETERS.platformFeeRate);
   return {
     ...fare,
     distanceKm,
     detourKm: driver.additionalDetourKm,
+    passengerCount,
     taxiMnt: Math.round(PRICING_PARAMETERS.taxiBenchmarkPerKm * distanceKm),
     platformFeePerPassenger,
     driverSharePerPassenger: fare.farePerPassenger - platformFeePerPassenger,

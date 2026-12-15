@@ -1,9 +1,8 @@
 import { router, type Href } from 'expo-router';
 
 /**
- * Bottom-tab switches use router.replace, so a screen opened from a tab has no
- * history. Going "back" then did nothing and users were stuck (e.g. driver
- * onboarding). Fall back to a sensible screen instead.
+ * A screen opened by router.replace or a direct link may have no history, so
+ * going "back" would do nothing. Fall back to a sensible screen instead.
  */
 export function goBack(fallback: Href = '/'): void {
   if (router.canGoBack()) router.back();

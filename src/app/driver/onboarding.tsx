@@ -4,24 +4,23 @@ import { StyleSheet, View } from 'react-native';
 
 import { AppButton } from '@/components/ui/AppButton';
 import { AppText } from '@/components/ui/AppText';
-import { BottomNav } from '@/components/ui/BottomNav';
 import { ScreenContainer } from '@/components/ui/ScreenContainer';
 import { ScreenHeader } from '@/components/ui/ScreenHeader';
+import { approveCurrentDriver } from '@/features/demo/driver-approval';
 import { demoVerificationSteps } from '@/features/demo/fixtures';
 import { useDemoStore } from '@/features/demo/store';
-import { goBack } from '@/features/ui/navigation';
+import { finishFlow, goBack } from '@/features/ui/navigation';
 import { colors, radii, spacing } from '@/theme/tokens';
 
 export default function DriverOnboardingScreen() {
   const [step, setStep] = useState(0);
-  const approveDriver = useDemoStore((state) => state.approveDriver);
   const setRole = useDemoStore((state) => state.setRole);
   const item = demoVerificationSteps[step];
   const lastStep = step === demoVerificationSteps.length - 1;
 
   function next() {
     if (lastStep) {
-      approveDriver();
+      approveCurrentDriver();
       setRole('driver');
       router.replace('/driver');
       return;
@@ -41,7 +40,7 @@ export default function DriverOnboardingScreen() {
 
   return (
     <View style={styles.page}>
-      <ScreenContainer>
+      <ScreenContainer bottomInset={false}>
         <ScreenHeader eyebrow="Жолооч болох" title="Демо баталгаажуулалт" back onBack={back} />
         <View style={styles.notice}>
           <AppText weight="900">Бодит мэдээлэл бүү оруулаарай</AppText>
@@ -59,9 +58,8 @@ export default function DriverOnboardingScreen() {
         </View>
         <AppButton title={lastStep ? 'Демо зөвшөөрөл авах' : 'Баталгаажуулаад үргэлжлүүлэх'} onPress={next} />
         {step > 0 ? <AppButton title="Өмнөх алхам" variant="ghost" onPress={() => setStep((value) => value - 1)} /> : null}
-        <AppButton title="Дараа нь · Зорчигч руу буцах" variant="ghost" onPress={() => { setRole('passenger'); router.replace('/'); }} />
+        <AppButton title="Дараа нь · Зорчигч руу буцах" variant="ghost" onPress={() => { setRole('passenger'); finishFlow('/'); }} />
       </ScreenContainer>
-      <BottomNav />
     </View>
   );
 }

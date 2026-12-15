@@ -2,11 +2,18 @@
 
 The app includes a Supabase JavaScript client in `src/features/database/supabase.ts`. Configure `EXPO_PUBLIC_SUPABASE_URL` and `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY`. Only `EXPO_PUBLIC_*` variables are used by the Expo bundle.
 
-The initial migration is at `supabase/migrations/202612020001_initial_zamdaa_schema.sql`. It creates the profiles, KYC, routes, bookings, payments, impact, safety, GPS, notifications, and audit tables. It enables PostGIS and row-level security, adds spatial indexes, creates the atomic `reserve_seat` function, and creates `cleanup_expired_gps` for 30-day retention.
+The schema lives in `supabase/migrations/`, applied in this order:
 
-## Deploy the migration
+| Migration | What it does |
+| --- | --- |
+| `202612020001_initial_zamdaa_schema.sql` | Profiles, KYC, routes, bookings, payments, impact, safety, GPS, notifications and audit tables; PostGIS, row-level security, spatial indexes, and `cleanup_expired_gps` for 30-day retention |
+| `20261215065039_booking_request_statuses.sql` | Adds the booking statuses `REJECTED` and `EXPIRED` |
+| `20261215065650_ride_request_flow.sql` | Adds `request_ride`, booking transition checks, automatic seat counts, request expiry, notification rows and Realtime for `bookings`; removes `reserve_seat` |
+| `20261215070539_protect_profile_columns.sql` | Limits which `profiles` columns each role may read or change; adds `my_profile()` |
 
-The migration must be applied in the Supabase SQL Editor or through the Supabase CLI:
+## Deploy the migrations
+
+Apply the migrations through the Supabase CLI, which skips those already applied:
 
 ```bash
 npx supabase login
@@ -22,9 +29,41 @@ A scheduled job should call `public.cleanup_expired_gps()` at least once daily. 
 
 `src/features/database/driver-route-repository.ts` reads published routes directly from Supabase using the publishable key and the database RLS policies. The passenger matches screen displays this live route data. PostGIS EWKB points are decoded locally to calculate the route's straight-line distance without calling Google APIs.
 
-The mobile app does not write payments, final fares, or booking transitions directly. Those operations remain demo-only until authenticated server endpoints enforce the authoritative production rules. If Supabase is not configured, the route list uses the existing demo fixture as an Expo Go-compatible fallback.
+The app does not write payments or final fares; those remain demo-only until server endpoints enforce the production rules. Booking changes go to the database, which checks them (see [Ride request flow](#ride-request-flow)). If Supabase is not configured, the route list uses the existing demo fixture as an Expo Go-compatible fallback.
 
 The current public route query intentionally selects only the driver's display name, rating, and verification flag. Phone numbers, bank accounts, KYC documents, payments, and audit logs are not selected by the app.
+
+## Profile access
+
+| Who | May read | May change |
+| --- | --- | --- |
+| Not signed in | `id`, `full_name`, `rating_avg`, `is_verified` | Nothing |
+| Signed in | The same plus `gender` | Own `full_name`, `phone`, `gender` |
+
+The phone number is readable only by its owner, through `my_profile()`. `role`, `is_verified` and `rating_avg` can be changed only by the service role or in the SQL Editor. New `profiles` columns are private until a migration grants access to them, and `select *` on the table is refused.
+
+## Ride request flow
+
+1. The passenger calls `request_ride(p_route_id, p_pickup, p_dropoff, p_shared_km)`. Direct inserts into `bookings` are refused. The function rejects the request when:
+   - the route is not published, is full, belongs to the passenger, or departed more than 5 minutes ago;
+   - the route is women-only and the passenger's profile gender is not female;
+   - the detour is longer than the route's `max_detour_km`;
+   - the passenger already has an unfinished booking.
+2. The new booking is `REQUESTED` with a PIN and an `expires_at`: 3 minutes, or less when the route leaves sooner (at least 1 minute). It does not take a seat yet.
+3. The driver accepts or declines. `available_seats` is recomputed from the bookings that hold a seat, so any value the app sends is overwritten.
+4. The `bookings_guard` trigger allows only these changes:
+
+| From | Passenger may set | Driver may set |
+| --- | --- | --- |
+| `REQUESTED` | `CANCELLED`; `EXPIRED` after the deadline | `ACCEPTED`, `REJECTED`, `CANCELLED`, `EXPIRED` |
+| `ACCEPTED` | `CANCELLED` | `IN_PROGRESS`, `CANCELLED` |
+| `IN_PROGRESS` | — | `COMPLETED`, `CANCELLED` |
+
+After the deadline a request can only become `EXPIRED` or `CANCELLED`. No scheduled job does this: `expire_stale_requests()` runs on every new request and when a waiting passenger's app sees the deadline pass.
+
+Both apps listen to `bookings` through Realtime, limited by RLS. Polling is the fallback: every 10 seconds for passengers and 15 seconds for drivers. Status changes also add rows to `notifications`, but the app does not read them yet.
+
+The SQL Editor and the service role bypass the transition checks.
 
 ## Driver data flow
 
@@ -35,14 +74,18 @@ Drivers use the app-wide Supabase sign-in (`/auth/sign-in`, `features/auth`). Af
 | Quick offer (Хурдан санал) | `insert driver_routes` (`is_recurring = false`, `status = published`); the previous offer becomes `cancelled` |
 | Recurring route add / edit / pause | `insert` / `update driver_routes` (`is_recurring = true`, `published` ↔ `draft`) |
 | Accept passengers | `bookings.status = ACCEPTED` |
-| Decline / no-show | `bookings.status = CANCELLED`, seat returned to `driver_routes.available_seats` |
+| Decline a request | `bookings.status = REJECTED` |
+| No-show | `bookings.status = CANCELLED`; the database returns the seat |
 | PIN verified at pickup | `bookings.status = IN_PROGRESS` (checked against `bookings.pin_code`) |
 | Drop-off | `bookings.status = COMPLETED` |
-| Finish trip / cancel offer | route `completed` / `cancelled`, waiting requests `CANCELLED` |
+| Finish a quick offer | route `completed`, waiting requests `CANCELLED` (a recurring route stays `published`) |
+| Cancel offer | route `cancelled`, its waiting and accepted bookings `CANCELLED` |
 
-Reads (`driver_routes` of the driver plus `bookings` on them with the passenger's name, gender and rating) refresh every 15 seconds. Trip history and earnings are calculated from the last 7 days of completed routes with the shared cost rule; `final_price`, `wait_fee` and `payments` are not written by the app.
+Reads (`driver_routes` of the driver plus `bookings` on them with the passenger's name, gender and rating) refresh on Realtime events and every 15 seconds. Trip history and earnings are calculated from the last 7 days of completed routes with the shared cost rule; `final_price`, `wait_fee` and `payments` are not written by the app.
 
-Limitations to close before production (D07): booking transitions and seat counts are client writes allowed by RLS, so they should move to `security definer` functions that validate each transition; recurring weekdays are not stored (the schema only has `is_recurring`, so recurring routes are treated as Monday–Friday); passenger ratings and insurance expiry have no table yet.
+The driver approval (5-step checklist) is a demo. It is stored only on the device, per account, and is never written to `driver_kyc`; the database does not require it to publish a route.
+
+Limitations to close before production (D07): the driver's app checks the boarding PIN, so the database accepts `IN_PROGRESS` without proof of the PIN; recurring weekdays are not stored (the schema only has `is_recurring`, so recurring routes are treated as Monday–Friday); passenger ratings and insurance expiry have no table yet.
 
 ## Имэйлээр бүртгүүлэх ба баталгаажуулах
 

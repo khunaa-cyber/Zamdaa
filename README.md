@@ -4,7 +4,7 @@
 
 Тогтвортой хөгжлийн дижитал хэрэгсэл хичээлийн төсөл (SDG 11, 12, 13).
 
-> **Одоогийн төлөв: демо MVP.** Жолооч, зорчигч, захиалга, төлбөр бүгд зохиомол. Сервер, өгөгдлийн сан холбогдоогүй. Өгөгдөл төхөөрөмж хооронд дамжихгүй, апп хаахад устна.
+> **Одоогийн төлөв: демо MVP.** Нэвтэрсэн үед профайл, маршрут, захиалга, аяллын түүх Supabase-д хадгалагдаж, зорчигч, жолооч хоёр өөр утаснаас холбогдоно. Төлбөр, жолоочийн баталгаажуулалт, SMS, SOS демо хэвээр. Нэвтрээгүй эсвэл Supabase тохируулаагүй үед апп бүхэлдээ демо өгөгдлөөр ажиллана.
 
 ## Гол зарчим
 
@@ -14,19 +14,26 @@
 
 ## Юу хийж чаддаг вэ
 
+**Бүртгэл ба профайл**
+
+- И-мэйл, нууц үгээр бүртгүүлж нэвтэрнэ, эсвэл бүртгэлгүйгээр демо горимоор үзнэ.
+- Нэр, утас, хүйсээ засна. Нэвтэрсэн үед Supabase-д, демо горимд апп хаагдах хүртэл хадгална.
+- Аяллын түүхээ харна. Нэвтэрсэн үед өөрийн аяллууд, демо горимд жишээ аяллууд гарна.
+
 **Зорчигч**
 
 1. Эхлэх, очих газар, цагаа сонгоход зай, хугацаа, үнэ гарна.
-2. Жолоочдын жагсаалтаас сонгоно. Эмэгтэй жолоочийг эхэнд харуулж болно.
-3. Жолооч ирэх хугацаа, газрын зураг, PIN, SOS бүхий аяллын дэлгэцийг ашиглана.
-4. Демо QPay эсвэл бэлнээр төлнө.
-5. Баримтаа харж, CO₂ асуулгад хариулж, жолоочийг үнэлнэ.
+2. Жолоочдын жагсаалтаас сонгоно. Supabase-тай үед нийтлэгдсэн, сул суудалтай маршрутууд гарна. Эмэгтэйчүүдийн маршрутын сонголттой.
+3. Суудлын хүсэлт илгээнэ. Жолооч 3 минутын дотор хариулахгүй бол хүсэлт хүчингүй болно. Нэг зорчигч нэг л идэвхтэй захиалгатай байна.
+4. Аяллын төлөв, газрын зураг, PIN, SOS бүхий дэлгэцийг ашиглана.
+5. Демо QPay эсвэл бэлнээр төлнө.
+6. Баримтаа харж, CO₂ асуулгад хариулж, жолоочийг үнэлнэ.
 
 **Жолооч**
 
-1. Баталгаажуулалтын 5 алхмыг демо баримтаар дуусгана.
+1. Профайлаас «Жолооч болох»-ыг сонгож, баталгаажуулалтын 5 алхмыг демо баримтаар дуусгана. Зөвшөөрөл тухайн утсан дээр бүртгэл бүрээр хадгалагдана.
 2. Онлайн болж, хурдан санал эсвэл давтагдах маршрут оруулна.
-3. Ирсэн хүсэлтээс нэг буюу хэд хэдэн зорчигч сонгоно. Орлого, шатахууны нөхөлт урьдчилж харагдана.
+3. Ирсэн хүсэлтээс нэг буюу хэд хэдэн зорчигч сонгоно. Суудал зөвхөн зөвшөөрсний дараа хасагдана. Орлого, шатахууны нөхөлт урьдчилж харагдана.
 4. Зогсоол бүрээр явж, PIN шалгана. Хүлээлтийн хугацаа болон ирээгүй зорчигчийг бүртгэнэ.
 5. Долоо хоногийн орлого, шатахууны нөхөлт, CO₂, аяллын түүхээ харна.
 
@@ -49,6 +56,35 @@ npm start
 | `npm run ios` | iOS симуляторт нээх (macOS, Xcode) |
 | `npm run android` | Android эмулятор эсвэл холбосон утсанд нээх |
 
+Тохиргоогүй шууд ажиллана. Бодит өгөгдөл, газрын зураг холбох бол доорх алхмуудыг хийнэ.
+
+### Тохиргооны файл
+
+```bash
+cp .env.example .env
+```
+
+`.env`-ийг өөрчлөх бүрдээ `npx expo start --clear` командаар дахин асаана.
+
+### Supabase (заавал биш)
+
+```dotenv
+EXPO_PUBLIC_SUPABASE_URL=https://YOUR_PROJECT_REF.supabase.co
+EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY=sb_publishable_...
+```
+
+Шинэ Supabase төсөл дээр эхлээд хүснэгтүүдийг үүсгэнэ:
+
+```bash
+npx supabase login
+npx supabase link --project-ref YOUR_PROJECT_REF
+npx supabase db push
+```
+
+Туршилтын өгөгдөл хэрэгтэй бол [seed-supabase-demo.sql](scripts/seed-supabase-demo.sql)-ийг SQL Editor дээр ажиллуулна. Энэ нь нууц үг нь ил туршилтын бүртгэл үүсгэдэг тул зөвхөн тестийн төсөлд ашиглаарай.
+
+Аппад зөвхөн publishable түлхүүр хийнэ. Service-role түлхүүр, өгөгдлийн сангийн нууц үгийг хэзээ ч бүү оруул. Дэлгэрэнгүйг [docs/DATABASE.md](docs/DATABASE.md)-ээс үзнэ үү.
+
 ### Вэб урьдчилан харах
 
 Төслийн одоогийн Expo хувилбарыг вэбээр ажиллуулахад:
@@ -62,7 +98,7 @@ pnpm dev
 
 ### Google Maps (заавал биш)
 
-Түлхүүргүй үед апп Улаанбаатарын 8 демо байршил, ойролцоо зайгаар ажиллана. Бодит хайлт, замын зай хэрэгтэй бол `cp .env.example .env` командаар `.env` файл үүсгээд түлхүүрээ оруулна:
+Түлхүүргүй үед апп Улаанбаатарын 8 демо байршил, ойролцоо зайгаар ажиллана. Бодит хайлт, замын зай хэрэгтэй бол:
 
 ```dotenv
 EXPO_PUBLIC_GOOGLE_MAPS_API_KEY=
@@ -74,9 +110,7 @@ EXPO_PUBLIC_GOOGLE_MAPS_MAP_ID=
 GOOGLE_MAPS_NATIVE_API_KEY=
 ```
 
-Дараа нь `npx expo start --clear` командаар дахин асаана. `EXPO_PUBLIC_` угтвартай утга аппын кодод ил ордог тул түлхүүрийн эрх, квотыг заавал хязгаарлаарай. Идэвхжүүлэх API болон бусад тохиргоог [docs/MAPS.md](docs/MAPS.md)-ээс үзнэ үү.
-
-`.env.example` дахь Supabase, OSRM хувьсагчид дараагийн шатанд зориулагдсан. Одоо хоосон байж болно.
+`EXPO_PUBLIC_` угтвартай утга аппын кодод ил ордог тул түлхүүрийн эрх, квотыг заавал хязгаарлаарай. Идэвхжүүлэх API болон бусад тохиргоог [docs/MAPS.md](docs/MAPS.md)-ээс үзнэ үү.
 
 ## Технологи
 
@@ -84,6 +118,7 @@ GOOGLE_MAPS_NATIVE_API_KEY=
 | :--- | :--- |
 | Апп | Expo SDK 58, React Native 0.88, React 19, Expo Router |
 | Хэл | TypeScript (strict) |
+| Өгөгдлийн сан, нэвтрэлт | Supabase (PostgreSQL + PostGIS, Auth) |
 | Төлөв ба өгөгдөл | Zustand, TanStack Query |
 | Форм ба шалгалт | React Hook Form, Zod |
 | Газрын зураг | react-native-maps, Google Maps JavaScript, Places, Routes API |
@@ -95,22 +130,29 @@ GOOGLE_MAPS_NATIVE_API_KEY=
 src/
 ├── app/              Дэлгэцүүд (Expo Router)
 │   ├── index.tsx     Зорчигчийн нүүр, чиглэл хайх
+│   ├── auth/         Нэвтрэх, бүртгүүлэх
 │   ├── passenger/    Жолооч сонгох, идэвхтэй аялал
 │   ├── payment/      Төлбөр, баримт, CO₂ асуулга
 │   ├── driver/       Жолоочийн бүх дэлгэц
-│   └── profile.tsx   Горим солих, демо шинэчлэх
+│   └── profile/      Профайл, засвар, аяллын түүх
 ├── components/       Дахин ашиглах UI, газрын зураг
 ├── features/
+│   ├── auth/         Нэвтрэлтийн төлөв, шалгалт
+│   ├── database/     Supabase клиент, хүсэлтүүд, Realtime
 │   ├── demo/         Зорчигчийн төлөв, демо өгөгдөл
 │   ├── driver/       Жолоочийн төлөв, логик, демо өгөгдөл
 │   ├── maps/         Байршил хайх, маршрут тооцох
+│   ├── passenger/    Зорчигчийн захиалга, санал болгох логик
+│   ├── profile/      Профайлын өгөгдөл, логик
 │   └── ui/           Навигаци, харилцах цонх
 └── theme/            Өнгө, зай зэрэг дизайны утгууд
 packages/domain/      UI-аас хамааралгүй бизнес дүрэм ба тест
+supabase/migrations/  Өгөгдлийн сангийн схем, RLS дүрэм
+scripts/              Туршилтын өгөгдлийн SQL
 docs/                 Техникийн баримтууд
 ```
 
-`packages/domain`-ийн үнэ, CO₂ тооцоог апп шууд ашигладаг. Маршрут тааруулах, захиалгын төлөв шилжүүлэх дүрмүүд бичигдэж, тестлэгдсэн ч дэлгэцүүдэд хараахан холбогдоогүй.
+`packages/domain`-ийн үнэ, CO₂ тооцоог апп шууд ашигладаг. Маршрут тааруулах, захиалгын төлөв шилжүүлэх дүрмүүд нь бичигдэж, тестлэгдсэн ч дэлгэцүүдэд хараахан холбогдоогүй. Нэвтэрсэн үеийн захиалгын төлөвийг өгөгдлийн сангийн дүрэм хянана.
 
 ## Тооцоолол
 
@@ -149,8 +191,10 @@ docs/                 Техникийн баримтууд
 
 | Хэсэг | Одоо | Төлөвлөсөн |
 | :--- | :--- | :--- |
-| Өгөгдөл | Утасны санах ойд, түр | Supabase (PostgreSQL + PostGIS) |
-| Захиалга | Нэг төхөөрөмж дээрх симуляци | Сервер ба Realtime |
+| Нэвтрэлт, профайл | Supabase, эсвэл демо горим | Хэвээр |
+| Жолооч хайх | Supabase-ийн нийтлэгдсэн маршрут, эсвэл демо жолооч | PostGIS-ээр чиглэл, цаг тааруулах |
+| Маршрут нийтлэх | Supabase, эсвэл демо горимд утасны санах ойд | Хэвээр |
+| Захиалга, аялал | Supabase ба Realtime, эсвэл демо горимд нэг утсан дээрх симуляци | PIN-ийг серверт шалгах |
 | Газрын зураг | Демо байршил эсвэл Google-ийг аппаас шууд дуудах | Серверээр дамжсан хүсэлт |
 | Төлбөр | Демо QR, бэлэн мөнгөний тэмдэглэгээ | QPay |
 | Жолооч баталгаажуулалт | Демо баримт | Бодит KYC |
@@ -160,95 +204,7 @@ docs/                 Техникийн баримтууд
 
 Бодит хувилбарт үнэ, төлбөр, захиалгын төлөв, CO₂-ийн эцсийн тооцоог сервер хийнэ. Нарийвчилсан GPS өгөгдлийг 30 хоногийн дараа устгана.
 
-<details>
-<summary>Төлөвлөсөн өгөгдлийн сангийн схем (хэрэгжээгүй)</summary>
-
-```mermaid
-erDiagram
-    USERS ||--o| DRIVER_KYC : "баталгаажуулна"
-    USERS ||--o{ DRIVER_ROUTES : "нийтэлнэ"
-    DRIVER_ROUTES ||--o{ BOOKINGS : "агуулна"
-    USERS ||--o{ BOOKINGS : "захиална"
-    BOOKINGS ||--o| PAYMENTS : "төлнө"
-    BOOKINGS ||--o| IMPACT_LOGS : "бүртгэнэ"
-    BOOKINGS ||--o{ SAFETY_EVENTS : "үүсгэнэ"
-
-    USERS {
-        uuid id PK
-        string phone UK
-        string name
-        string gender
-        string role
-        float rating_avg
-        boolean is_verified
-    }
-    DRIVER_KYC {
-        uuid user_id PK,FK
-        string id_status
-        string license_status
-        string vehicle_plate
-        string vehicle_model
-        string insurance_status
-        string selfie_status
-        string bank_account
-    }
-    DRIVER_ROUTES {
-        uuid id PK
-        uuid driver_id FK
-        geometry origin_geo
-        geometry dest_geo
-        geometry route_polyline
-        timestamp departure_time
-        boolean is_recurring
-        int total_seats
-        int available_seats
-        float max_detour_km
-        boolean female_only
-        string status
-    }
-    BOOKINGS {
-        uuid id PK
-        uuid route_id FK
-        uuid passenger_id FK
-        geometry pickup_geo
-        geometry dropoff_geo
-        float shared_km
-        float detour_km
-        string pin_code
-        string status
-        int wait_fee
-        int final_price
-    }
-    PAYMENTS {
-        uuid id PK
-        uuid booking_id FK
-        string method
-        int amount_paid
-        int refund_amount
-        int platform_fee
-        int driver_payout
-        string status
-    }
-    IMPACT_LOGS {
-        uuid id PK
-        uuid booking_id FK
-        string counterfactual_mode
-        float replaced_km
-        float detour_km
-        float net_co2_kg
-        int money_saved_mnt
-    }
-    SAFETY_EVENTS {
-        uuid id PK
-        uuid booking_id FK
-        uuid triggered_by FK
-        string event_type
-        geometry location_geo
-        timestamp expires_at
-    }
-```
-
-</details>
+Захиалгын төлөв, суудлын тоо, хүсэлтийн хугацааг өгөгдлийн сан өөрөө шалгадаг ([ride_request_flow](supabase/migrations/20261215065650_ride_request_flow.sql)). Төлбөр, CO₂, аюулгүй байдал, GPS-ийн хүснэгтүүд [эхний migration](supabase/migrations/202612020001_initial_zamdaa_schema.sql)-д бэлэн боловч апп хараахан ашигладаггүй.
 
 <details>
 <summary>Төлөвлөсөн API (хэрэгжээгүй)</summary>
@@ -290,4 +246,5 @@ npm run build      # вэб хувилбарыг dist/ руу гаргана
 - [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md): хөгжүүлэлтийн үе шат
 - [docs/DECISION_LOG.md](docs/DECISION_LOG.md): техникийн шийдвэрүүд
 - [docs/TESTING.md](docs/TESTING.md): тест ба гараар шалгах алхам
-- [docs/DATABASE.md](docs/DATABASE.md), [docs/API.md](docs/API.md): серверийн төлөвлөгөө
+- [docs/DATABASE.md](docs/DATABASE.md): Supabase холболт ба схем
+- [docs/API.md](docs/API.md): серверийн API-ийн төлөвлөгөө

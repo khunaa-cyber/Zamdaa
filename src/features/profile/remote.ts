@@ -2,20 +2,21 @@ import { z } from 'zod';
 
 import type { ProfileGender, ProfileView } from './types';
 
-export const profileColumns = 'id, full_name, phone, gender, rating_avg, is_verified';
+/** Columns anyone may read. Phone is private to its owner: see `my_profile()` in supabase/migrations. */
+export const publicProfileColumns = 'id, full_name, rating_avg, is_verified';
 
 export const profileRowSchema = z.object({
   id: z.string().uuid(),
   full_name: z.string().nullable(),
-  phone: z.string().nullable(),
-  gender: z.string().nullable(),
+  phone: z.string().nullish(),
+  gender: z.string().nullish(),
   rating_avg: z.union([z.number(), z.string()]).transform(Number).pipe(z.number().finite()),
   is_verified: z.boolean(),
 });
 
 export type ProfileRow = z.input<typeof profileRowSchema>;
 
-function toGender(value: string | null): ProfileGender {
+function toGender(value: string | null | undefined): ProfileGender {
   return value === 'female' || value === 'male' ? value : 'unspecified';
 }
 

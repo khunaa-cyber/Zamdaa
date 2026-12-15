@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { toAuthMessage } from '@/features/auth/errors';
 import { useAuthStore } from '@/features/auth/store';
-import { fetchProfile, ProfileSaveError, updateProfile } from '@/features/database/profile-repository';
+import { fetchOwnProfile, fetchPublicProfile, ProfileSaveError, updateProfile } from '@/features/database/profile-repository';
 import { isSupabaseConfigured } from '@/features/database/supabase';
 import { demoProfile, demoProfileId } from './fixtures';
 import { useProfileStore } from './store';
@@ -30,13 +30,19 @@ function useAccount() {
 
 const profileKey = (profileId: string) => ['profile', profileId] as const;
 
+/** Guests may not read phone and gender from the database, so the demo values fill them in. */
+async function fetchDemoProfile(): Promise<ProfileView> {
+  const { phone, gender } = demoProfile;
+  return { ...await fetchPublicProfile(demoProfileId), phone, gender };
+}
+
 export function useProfile(): ProfileState {
   const account = useAccount();
   const localEdits = useProfileStore((state) => state.localEdits);
   const profileId = account?.id ?? demoProfileId;
   const query = useQuery({
     queryKey: profileKey(profileId),
-    queryFn: () => fetchProfile(profileId),
+    queryFn: () => (account ? fetchOwnProfile() : fetchDemoProfile()),
     enabled: isSupabaseConfigured,
   });
 

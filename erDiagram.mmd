@@ -1,0 +1,83 @@
+
+erDiagram
+    USERS ||--o| DRIVER_KYC : "баталгаажуулна"
+    USERS ||--o{ DRIVER_ROUTES : "нийтэлнэ"
+    DRIVER_ROUTES ||--o{ BOOKINGS : "агуулна"
+    USERS ||--o{ BOOKINGS : "захиална"
+    BOOKINGS ||--o| PAYMENTS : "төлнө"
+    BOOKINGS ||--o| IMPACT_LOGS : "бүртгэнэ"
+    BOOKINGS ||--o{ SAFETY_EVENTS : "үүсгэнэ"
+
+    USERS {
+        uuid id PK
+        string phone UK
+        string name
+        string gender
+        string role
+        float rating_avg
+        boolean is_verified
+    }
+    DRIVER_KYC {
+        uuid user_id PK,FK
+        string id_status
+        string license_status
+        string vehicle_plate
+        string vehicle_model
+        string insurance_status
+        string selfie_status
+        string bank_account
+    }
+    DRIVER_ROUTES {
+        uuid id PK
+        uuid driver_id FK
+        geometry origin_geo
+        geometry dest_geo
+        geometry route_polyline
+        timestamp departure_time
+        boolean is_recurring
+        int total_seats
+        int available_seats
+        float max_detour_km
+        boolean female_only
+        string status
+    }
+    BOOKINGS {
+        uuid id PK
+        uuid route_id FK
+        uuid passenger_id FK
+        geometry pickup_geo
+        geometry dropoff_geo
+        float shared_km
+        float detour_km
+        string pin_code
+        string status
+        int wait_fee
+        int final_price
+    }
+    PAYMENTS {
+        uuid id PK
+        uuid booking_id FK
+        string method
+        int amount_paid
+        int refund_amount
+        int platform_fee
+        int driver_payout
+        string status
+    }
+    IMPACT_LOGS {
+        uuid id PK
+        uuid booking_id FK
+        string counterfactual_mode
+        float replaced_km
+        float detour_km
+        float net_co2_kg
+        int money_saved_mnt
+    }
+    SAFETY_EVENTS {
+        uuid id PK
+        uuid booking_id FK
+        uuid triggered_by FK
+        string event_type
+        geometry location_geo
+        timestamp expires_at
+    }

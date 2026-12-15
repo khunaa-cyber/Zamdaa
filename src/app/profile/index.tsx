@@ -7,7 +7,6 @@ import { ProfileHero } from '@/components/profile/ProfileHero';
 import { MenuRow, SectionCard, SegmentedControl, StatTile, ToggleRow } from '@/components/profile/ProfileParts';
 import { AppButton } from '@/components/ui/AppButton';
 import { AppText } from '@/components/ui/AppText';
-import { BottomNav } from '@/components/ui/BottomNav';
 import { ScreenContainer } from '@/components/ui/ScreenContainer';
 import { ScreenHeader } from '@/components/ui/ScreenHeader';
 import { LoadingState } from '@/components/ui/StateView';
@@ -15,12 +14,15 @@ import { StatusBadge } from '@/components/ui/StatusBadge';
 import { signOut } from '@/features/auth/service';
 import { useAuthStore } from '@/features/auth/store';
 import { isSupabaseConfigured } from '@/features/database/supabase';
+import { forgetDriverApproval } from '@/features/demo/driver-approval';
 import { useDemoStore } from '@/features/demo/store';
 import { useDriverStore } from '@/features/driver/store';
-import { demoDriverVehicle, demoTripHistory } from '@/features/profile/fixtures';
+import { demoDriverVehicle } from '@/features/profile/fixtures';
 import { calculateProfileStats, formatMnt, initialsOf, maskPhone } from '@/features/profile/selectors';
 import { useProfileStore } from '@/features/profile/store';
 import { useProfile } from '@/features/profile/use-profile';
+import { useTripHistory } from '@/features/profile/use-trip-history';
+import { finishFlow, goBack } from '@/features/ui/navigation';
 import { colors, spacing } from '@/theme/tokens';
 
 type Role = 'passenger' | 'driver';
@@ -45,18 +47,35 @@ export default function ProfileScreen() {
   const setNotificationsEnabled = useProfileStore((state) => state.setNotificationsEnabled);
   const resetProfile = useProfileStore((state) => state.resetProfile);
 
+  const { trips } = useTripHistory();
   const isDriver = role === 'driver';
-  const stats = calculateProfileStats(demoTripHistory, role);
+  const [initialRole] = useState(role);
+  const stats = calculateProfileStats(trips, role);
 
   function openDriverFlow() {
     router.push(driverApproved ? '/driver' : '/driver/onboarding');
   }
 
+  // After a role switch the previous screen belongs to the other mode, so open the new role's home.
+  function leave() {
+    if (role === initialRole) {
+      goBack(isDriver && driverApproved ? '/driver' : '/');
+      return;
+    }
+    if (isDriver && driverApproved) {
+      finishFlow('/driver');
+      return;
+    }
+    setRole('passenger');
+    finishFlow('/');
+  }
+
   function resetAll() {
+    forgetDriverApproval();
     resetDemo();
     resetProfile();
     useDriverStore.getState().reset();
-    router.replace('/');
+    finishFlow('/');
   }
 
   async function handleSignOut() {
@@ -82,8 +101,8 @@ export default function ProfileScreen() {
 
   return (
     <View style={styles.page}>
-      <ScreenContainer>
-        <ScreenHeader title="Миний профайл" demo={mode === 'demo'} />
+      <ScreenContainer bottomInset={false}>
+        <ScreenHeader title="Миний профайл" back onBack={leave} demo={mode === 'demo'} />
         {isLoading ? (
           <View style={styles.loading}><LoadingState label="Профайл уншиж байна…" /></View>
         ) : (
@@ -119,8 +138,8 @@ export default function ProfileScreen() {
           <SectionCard title="Миний машин">
             <View style={styles.vehicle}>
               <View style={styles.flex}>
-                <AppText weight="900">{demoDriverVehicle.model}</AppText>
-                <AppText size={12} tone="secondary">{demoDriverVehicle.plateNumber} · {demoDriverVehicle.seats} суудал</AppText>
+                <AppText weight="900">{mode === 'account' ? 'Машины мэдээлэл оруулаагүй' : demoDriverVehicle.model}</AppText>
+                {mode === 'account' ? null : <AppText size={12} tone="secondary">{demoDriverVehicle.plateNumber} · {demoDriverVehicle.seats} суудал</AppText>}
               </View>
               <StatusBadge label={driverApproved ? 'Зөвшөөрөгдсөн' : 'Хүлээгдэж байна'} tone={driverApproved ? 'positive' : 'warning'} />
             </View>
@@ -130,7 +149,7 @@ export default function ProfileScreen() {
         ) : null}
 
         <SectionCard title="Аялал">
-          <MenuRow icon="🕘" title="Аяллын түүх" detail={`${demoTripHistory.length} аялал`} onPress={() => router.push('/profile/trips')} />
+          <MenuRow icon="🕘" title="Аяллын түүх" detail={`${trips.length} аялал`} onPress={() => router.push('/profile/trips')} />
           <MenuRow icon="✎" title="Хувийн мэдээлэл" detail="Нэр, утас, хүйс" onPress={() => router.push('/profile/edit')} last={isDriver} />
           {isDriver ? null : <MenuRow icon="🚗" title="Жолооч болох" detail="Замдаа зорчигч аваад зардлаа хуваа" onPress={() => { setRole('driver'); openDriverFlow(); }} last />}
         </SectionCard>
@@ -155,16 +174,15 @@ export default function ProfileScreen() {
           <AppText size={12} weight="900">{source === 'supabase' ? 'Профайл: Supabase' : 'Профайл: демо өгөгдөл'}</AppText>
           <AppText size={12} tone="secondary">
             {mode === 'account'
-              ? 'Нэр, утас, хүйс таны бүртгэлд хадгалагдана. Аяллын түүх, машин, төлбөр, SMS, SOS демо хэвээр.'
+              ? 'Профайл, захиалга, аяллын түүх таны бүртгэлд хадгалагдана. Төлбөр, жолоочийн баталгаажуулалт, SMS, SOS демо хэвээр.'
               : `${hasLocalEdits ? 'Таны засвар зөвхөн энэ төхөөрөмж дээр хадгалагдсан. ' : ''}Демо горимд засвар DB-д хадгалагдахгүй. Аяллын түүх, төлбөр, SMS, SOS демо хэвээр.`}
           </AppText>
         </View>
         {mode === 'demo' && isSupabaseConfigured ? (
           <AppButton title="Нэвтрэх / Бүртгүүлэх" onPress={openSignIn} style={styles.signInButton} />
         ) : null}
-        <AppButton title="Демо төлөвийг шинэчлэх" variant="secondary" onPress={resetAll} />
+        {mode === 'demo' ? <AppButton title="Демо төлөвийг шинэчлэх" variant="secondary" onPress={resetAll} /> : null}
       </ScreenContainer>
-      <BottomNav />
     </View>
   );
 }

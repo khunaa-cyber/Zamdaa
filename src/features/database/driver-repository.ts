@@ -12,7 +12,8 @@ import { supabase } from './supabase';
  */
 
 export type RouteStatus = 'draft' | 'published' | 'cancelled' | 'completed';
-export type BookingStatus = 'REQUESTED' | 'ACCEPTED' | 'IN_PROGRESS' | 'COMPLETED' | 'CANCELLED';
+export type BookingStatus = 'REQUESTED' | 'ACCEPTED' | 'IN_PROGRESS' | 'COMPLETED' | 'CANCELLED' | 'REJECTED' | 'EXPIRED';
+export const BOOKING_STATUSES = ['REQUESTED', 'ACCEPTED', 'IN_PROGRESS', 'COMPLETED', 'CANCELLED', 'REJECTED', 'EXPIRED'] as const;
 
 const numeric = z.union([z.number(), z.string()]).transform((value) => Number(value));
 const nullableNumeric = z.union([z.number(), z.string(), z.null()]).transform((value) => (value === null ? null : Number(value)));
@@ -45,9 +46,10 @@ const bookingRowSchema = z.object({
   shared_km: nullableNumeric,
   detour_km: nullableNumeric,
   pin_code: z.string().nullable(),
-  status: z.enum(['REQUESTED', 'ACCEPTED', 'IN_PROGRESS', 'COMPLETED', 'CANCELLED']),
+  status: z.enum(BOOKING_STATUSES),
   created_at: z.string(),
   updated_at: z.string(),
+  expires_at: z.string().nullable().optional(),
   profiles: z.union([passengerSchema, z.array(passengerSchema)]).nullable(),
 });
 
@@ -79,6 +81,8 @@ export type RemoteBooking = {
   status: BookingStatus;
   createdAt: string;
   updatedAt: string;
+  /** Until when the driver can answer a REQUESTED booking (null on older rows). */
+  expiresAt: string | null;
 };
 
 export type DriverSnapshot = { routes: RemoteRoute[]; bookings: RemoteBooking[] };
@@ -141,17 +145,26 @@ export function mapBookingRow(row: z.infer<typeof bookingRowSchema>): RemoteBook
     status: row.status,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
+    expiresAt: row.expires_at ?? null,
   };
 }
 
 const ROUTE_COLUMNS = 'id, origin, destination, departure_time, is_recurring, total_seats, available_seats, max_detour_km, female_only, status';
-const BOOKING_COLUMNS = 'id, route_id, passenger_id, pickup, dropoff, shared_km, detour_km, pin_code, status, created_at, updated_at, profiles!bookings_passenger_id_fkey(full_name, gender, rating_avg)';
+const BOOKING_COLUMNS = 'id, route_id, passenger_id, pickup, dropoff, shared_km, detour_km, pin_code, status, created_at, updated_at, expires_at, profiles!bookings_passenger_id_fkey(full_name, gender, rating_avg)';
 const HISTORY_DAYS = 7;
 
 function client() {
   if (!supabase) throw new Error('Supabase тохируулаагүй байна.');
   return supabase;
 }
+
+/** Messages raised by the database triggers (supabase/migrations/20261215065650_ride_request_flow.sql). */
+const bookingErrors: Record<string, string> = {
+  'Request expired': 'Хүсэлтийн хугацаа дууссан байна.',
+  'No available seats': 'Сул суудал үлдээгүй байна.',
+  'Invalid booking transition': 'Захиалгын төлөв аль хэдийн өөрчлөгдсөн байна.',
+  'Seats below booked': 'Суудлын тоо авсан зорчигчдоос цөөн байж болохгүй.',
+};
 
 function fail(action: string, message: string): never {
   throw new Error(`${action}: ${message}`);
@@ -218,8 +231,9 @@ export const supabaseDriverRemote: DriverRemote = {
   },
 
   async setBookingStatus(bookingId, status) {
-    const { error } = await client().from('bookings').update({ status, updated_at: new Date().toISOString() }).eq('id', bookingId);
-    if (error) fail('Захиалгын төлөв өөрчилж чадсангүй', error.message);
+    // The database checks the transition, the deadline and the seats (bookings_guard).
+    const { error } = await client().from('bookings').update({ status }).eq('id', bookingId);
+    if (error) fail('Захиалгын төлөв өөрчилж чадсангүй', bookingErrors[error.message] ?? error.message);
   },
 };
 

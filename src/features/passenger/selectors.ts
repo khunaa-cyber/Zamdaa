@@ -4,7 +4,7 @@ import { distanceBetweenPointsKm } from '../database/postgis';
 import type { GeoPoint, PlaceSuggestion } from '../maps/types';
 import type { DepartureOption } from './fixtures';
 
-export const rideSteps = ['Хайж байна', 'Жолооч олдлоо', 'Вэн ойртож', 'Суулаа', 'Хүрлээ'] as const;
+export const rideSteps = ['Хайж байна', 'Жолооч олдлоо', 'Ойртож байна', 'Суулаа', 'Хүрлээ'] as const;
 
 /** Maps the booking state machine onto the 5-step tracker shown to the passenger. */
 export function rideStepIndex(status: BookingStatus): number {
