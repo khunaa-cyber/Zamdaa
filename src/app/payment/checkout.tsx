@@ -9,7 +9,7 @@ import { FareBreakdown } from '@/components/ui/FareBreakdown';
 import { ScreenContainer } from '@/components/ui/ScreenContainer';
 import { ScreenHeader } from '@/components/ui/ScreenHeader';
 import type { DemoPaymentMethod } from '@/features/demo/fixtures';
-import { DEMO_PASSENGER_COUNT, findDemoDriver, quoteTrip } from '@/features/demo/selectors';
+import { findDemoDriver, quoteTrip } from '@/features/demo/selectors';
 import { useDemoStore } from '@/features/demo/store';
 import { confirmAction } from '@/features/ui/dialogs';
 import { colors, radii, spacing } from '@/theme/tokens';
@@ -47,7 +47,7 @@ export default function PaymentScreen() {
       <ScreenHeader eyebrow="Аялал дууслаа" title="Төлбөр" back backFallback="/passenger/active" />
       <FareBreakdown
         rows={[
-          { label: `Аялал · ${quote.distanceKm.toFixed(1)} км · ${DEMO_PASSENGER_COUNT} зорчигч хуваасан`, value: mnt(quote.farePerPassenger), emphasized: true },
+          { label: `Аялал · ${quote.distanceKm.toFixed(1)} км · ${quote.passengerCount} зорчигч`, value: mnt(quote.farePerPassenger), emphasized: true },
           { label: 'Үүнээс жолоочид (90%)', value: mnt(quote.driverSharePerPassenger) },
           { label: 'Үүнээс Замдаа үйлчилгээ (10%)', value: mnt(quote.platformFeePerPassenger) },
           { label: `Такси ≈ ${mnt(quote.taxiMnt)}-тай харьцуулахад хэмнэсэн`, value: mnt(quote.passengerSavings), positive: true },

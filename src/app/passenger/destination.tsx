@@ -1,30 +1,41 @@
-import { router } from 'expo-router';
-import { useEffect, useMemo, useState } from 'react';
+import { router, useLocalSearchParams } from 'expo-router';
+import { useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
 import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, StyleSheet, TextInput, View } from 'react-native';
 
 import { GoogleRouteMap } from '@/components/maps/GoogleRouteMap';
-import { Chip, LimeButton, Sheet, TopBar } from '@/components/passenger/PassengerUI';
+import { Chip, CircleButton, LimeButton, Sheet, TopBar } from '@/components/passenger/PassengerUI';
+import { AppIcon } from '@/components/ui/AppIcon';
 import { AppText } from '@/components/ui/AppText';
 import { calculateDemoFare } from '@/features/demo/selectors';
+import { isSupabaseConfigured } from '@/features/database/supabase';
 import { useDemoStore } from '@/features/demo/store';
 import { getCurrentPlace, hasGoogleMapsApiKey, searchGooglePlaces } from '@/features/maps/google-maps-service';
 import type { GeoPoint, PlaceSuggestion } from '@/features/maps/types';
 import { useGoogleRoute } from '@/features/maps/use-google-route';
-import { demoCurrentPlace, demoSearchablePlaces, departureOptions } from '@/features/passenger/fixtures';
+import { demoCurrentPlace, demoSearchablePlaces, departureOptions, popularPlaces, savedPlaces } from '@/features/passenger/fixtures';
 import { departureTimeFor, formatMnt, placeFromPoint } from '@/features/passenger/selectors';
+import { showNotice } from '@/features/ui/dialogs';
 import { colors, radii, shadows, spacing } from '@/theme/tokens';
 
 type Field = 'destination' | 'pickup';
 
+// "Гэр" and "Ажил" are sample addresses, so real users get well-known places instead.
+const shortcuts = isSupabaseConfigured ? popularPlaces : savedPlaces;
+
 export default function DestinationScreen() {
+  const params = useLocalSearchParams<{ field?: string }>();
+  const searchRef = useRef<ComponentRef<typeof TextInput>>(null);
   const initial = useDemoStore.getState();
   const setRoute = useDemoStore((state) => state.setRoute);
   const resetTrip = useDemoStore((state) => state.resetTrip);
   const womenOnly = useDemoStore((state) => state.womenOnly);
   const setWomenOnly = useDemoStore((state) => state.setWomenOnly);
 
-  const [field, setField] = useState<Field>('destination');
-  const [pickup, setPickup] = useState<PlaceSuggestion | null>(initial.pickupPlace ?? demoCurrentPlace);
+  const [field, setField] = useState<Field>(params.field === 'pickup' ? 'pickup' : 'destination');
+  const [chosenPickup, setPickup] = useState<PlaceSuggestion | null>(initial.pickupPlace ?? (isSupabaseConfigured ? null : demoCurrentPlace));
+  // The home screen may still be waiting for GPS when this screen opens.
+  const locatedPickup = useDemoStore((state) => state.pickupPlace);
+  const pickup = chosenPickup ?? locatedPickup;
   const [destination, setDestination] = useState<PlaceSuggestion | null>(initial.destinationPlace);
   const [note, setNote] = useState('');
   const [fixedPrice, setFixedPrice] = useState(false);
@@ -98,7 +109,8 @@ export default function DestinationScreen() {
     try {
       setPickup(await getCurrentPlace());
     } catch {
-      setPickup(demoCurrentPlace);
+      if (isSupabaseConfigured) void showNotice('Байршил тогтоогдсонгүй', 'Байршлын зөвшөөрөл өгөх, эсвэл авах цэгээ хайж, газрын зураг дээр дарж сонгоно уу.');
+      else setPickup(demoCurrentPlace);
     } finally {
       setLocating(false);
     }
@@ -114,11 +126,26 @@ export default function DestinationScreen() {
     router.push('/passenger/matches');
   }
 
-  const cta = !destination ? 'Очих газраа сонгоно уу' : !pickup ? 'Авах цэгээ сонгоно уу' : 'Жолооч хайх';
+  // Until both points are known the button leads to the search field instead of the results.
+  function onPressCta() {
+    if (pickup && destination) {
+      findDrivers();
+      return;
+    }
+    setField(destination ? 'pickup' : 'destination');
+    searchRef.current?.focus();
+  }
+
+  function clearDestination() {
+    setDestination(null);
+    setField('destination');
+  }
+
+  const cta = !destination ? 'Очих газраа сонгоно уу' : !pickup ? 'Авах цэгээ сонгоно уу' : 'Такси хайх';
 
   return (
     <KeyboardAvoidingView style={styles.page} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-      <TopBar title="Явах газар сонгох" />
+      <TopBar title="Явах газар сонгох" softBack />
 
       <View style={styles.segment} accessibilityRole="tablist">
         <SegmentButton label="Очих цэг" dotColor={colors.danger} active={field === 'destination'} onPress={() => setField('destination')} />
@@ -137,13 +164,14 @@ export default function DestinationScreen() {
 
         <View style={styles.searchWrap}>
           <View style={styles.search}>
-            <AppText size={16} tone="secondary">⌕</AppText>
+            <AppIcon name="search" color={colors.textSecondary} />
             <TextInput
+              ref={searchRef}
               accessibilityLabel="Хаяг хайх"
               autoCorrect={false}
               value={query}
               onChangeText={onQueryChange}
-              placeholder={field === 'destination' ? 'Очих газраа хайна уу' : 'Авах газраа хайна уу'}
+              placeholder="Хайх эсвэл зурагт дарна уу"
               placeholderTextColor={colors.textSecondary}
               returnKeyType="search"
               onSubmitEditing={() => { if (shownResults[0]) assign(shownResults[0]); }}
@@ -151,7 +179,7 @@ export default function DestinationScreen() {
             />
             {searching ? <ActivityIndicator color={colors.indigo} size="small" /> : null}
             <Pressable accessibilityRole="button" accessibilityLabel="Цэгүүдийг солих" hitSlop={8} onPress={swap} style={styles.swap}>
-              <AppText size={16} weight="800">⇄</AppText>
+              <AppIcon name="swap" color={colors.textSecondary} />
             </Pressable>
           </View>
           {searchError ? <AppText size={11} style={styles.error}>{searchError}</AppText> : null}
@@ -159,7 +187,7 @@ export default function DestinationScreen() {
             <View style={styles.results}>
               {shownResults.map((place) => (
                 <Pressable key={place.id} accessibilityRole="button" onPress={() => assign(place)} style={({ pressed }) => [styles.result, pressed && styles.pressed]}>
-                  <AppText size={15}>📍</AppText>
+                  <AppIcon name="pin" color={colors.danger} />
                   <View style={styles.grow}>
                     <AppText weight="800">{place.name}</AppText>
                     <AppText size={11} tone="secondary" numberOfLines={1}>{place.address}</AppText>
@@ -170,60 +198,82 @@ export default function DestinationScreen() {
           ) : null}
         </View>
 
-        <Pressable accessibilityRole="button" accessibilityLabel="Одоогийн байршил" onPress={locate} style={({ pressed }) => [styles.locate, pressed && styles.pressed]}>
-          {locating ? <ActivityIndicator color={colors.indigo} /> : <AppText size={20} weight="800" style={styles.indigo}>◎</AppText>}
-        </Pressable>
+        <View style={styles.locate}>
+          {locating ? <ActivityIndicator color={colors.indigo} /> : <CircleButton icon="locate" label="Одоогийн байршил" onPress={() => void locate()} />}
+        </View>
       </View>
 
       <Sheet>
-        <View style={styles.fields}>
-          <PointRow
-            glyph="📍"
-            glyphBackground={colors.dangerSoft}
-            label="Очих цэг"
-            value={destination?.name ?? 'Газрын зурагт дарна уу'}
-            active={field === 'destination'}
-            onPress={() => setField('destination')}
-          />
-          <PointRow
-            glyph="◉"
-            glyphBackground={colors.indigoSoft}
-            label="Авах цэг"
-            value={pickup?.name ?? 'Газрын зурагт дарна уу'}
-            active={field === 'pickup'}
-            onPress={() => setField('pickup')}
-            editable
-          />
-        </View>
+        {destination ? (
+          <>
+            <View style={styles.fields}>
+              <PointRow
+                dotColor={colors.danger}
+                iconBackground={colors.dangerSoft}
+                label="Очих цэг"
+                value={destination.name}
+                active={field === 'destination'}
+                onPress={() => setField('destination')}
+                onClear={clearDestination}
+              />
+              <PointRow
+                dotColor={colors.indigoBright}
+                iconBackground={colors.surface}
+                label="Авах цэг"
+                value={pickup?.name ?? 'Газрын зурагт дарна уу'}
+                active={field === 'pickup'}
+                onPress={() => setField('pickup')}
+              />
+            </View>
 
-        <View style={styles.note}>
-          <AppText size={16} tone="secondary">≡</AppText>
-          <TextInput
-            accessibilityLabel="Авах цэгийн тэмдэглэл"
-            value={note}
-            onChangeText={setNote}
-            placeholder="Авах цэгийн тэмдэглэл (хашаа, заавар…)"
-            placeholderTextColor={colors.textSecondary}
-            style={styles.noteInput}
-          />
-        </View>
+            <View style={styles.note}>
+              <TextInput
+                accessibilityLabel="Авах цэгийн тэмдэглэл"
+                value={note}
+                onChangeText={setNote}
+                placeholder="Авах цэгийн тэмдэглэл (хашаа, заавар…)"
+                placeholderTextColor={colors.textSecondary}
+                style={styles.noteInput}
+              />
+            </View>
 
-        <View style={styles.chips}>
-          <Chip glyph="♀" label="Эмэгтэй жолооч" active={womenOnly} onPress={() => setWomenOnly(!womenOnly)} />
-          <Chip glyph="⇄" label="Тогтмол үнэ" active={fixedPrice} onPress={() => setFixedPrice((value) => !value)} />
-          <Chip glyph="◷" label={departureLabel} onPress={() => setTimeIndex((index) => (index + 1) % departureOptions.length)} />
-        </View>
+            <View style={styles.chips}>
+              <Chip label="♀ Эмэгтэй жолооч" active={womenOnly} onPress={() => setWomenOnly(!womenOnly)} />
+              <Chip label="Тогтмол үнэ" active={fixedPrice} onPress={() => setFixedPrice((value) => !value)} />
+              <Chip label={`◷ ${departureLabel}`} onPress={() => setTimeIndex((index) => (index + 1) % departureOptions.length)} />
+            </View>
 
-        {fixedPrice ? (
-          <AppText size={12} tone="secondary">
-            {fare != null && routeQuery.data
-              ? `Тогтмол үнэ: ${formatMnt(fare)} · ${routeQuery.data.distanceKm.toFixed(1)} км · ~${routeQuery.data.durationMinutes} мин`
-              : 'Тогтмол үнэ замаа сонгосны дараа тооцогдоно.'}
-          </AppText>
-        ) : null}
+            {fixedPrice ? (
+              <AppText size={12} tone="secondary">
+                {fare != null && routeQuery.data
+                  ? `Тогтмол үнэ: ${formatMnt(fare)} · ${routeQuery.data.distanceKm.toFixed(1)} км · ~${routeQuery.data.durationMinutes} мин`
+                  : 'Тогтмол үнэ замаа сонгосны дараа тооцогдоно.'}
+              </AppText>
+            ) : null}
+          </>
+        ) : (
+          <>
+            <View style={styles.savedHead}>
+              <AppText size={14} weight="800">{isSupabaseConfigured ? 'Түгээмэл газрууд' : 'Хадгалсан газрууд'}</AppText>
+              <AppText size={13} weight="700" style={styles.indigo}>{shortcuts.length} байршил</AppText>
+            </View>
+            <View style={styles.saved}>
+              {shortcuts.map(({ icon, place }, index) => (
+                <Pressable key={place.id} accessibilityRole="button" accessibilityLabel={`${place.name}, ${place.address}`} onPress={() => assign(place)} style={({ pressed }) => [styles.savedRow, index > 0 && styles.savedBorder, pressed && styles.pressed]}>
+                  <View style={styles.savedIcon}><AppIcon name={icon} size={18} color={colors.indigoBright} /></View>
+                  <View style={styles.grow}>
+                    <AppText size={14} weight="800">{place.name}</AppText>
+                    <AppText size={12} tone="secondary" numberOfLines={1}>{place.address}</AppText>
+                  </View>
+                  <AppIcon name="forward" size={18} color={colors.textSecondary} />
+                </Pressable>
+              ))}
+            </View>
+          </>
+        )}
         {routeQuery.isError ? <AppText size={11} style={styles.error}>{routeQuery.error.message}</AppText> : null}
 
-        <LimeButton title={cta} disabled={!routeQuery.data || routeQuery.isFetching} onPress={findDrivers} />
+        <LimeButton title={cta} disabled={Boolean(pickup && destination) && (!routeQuery.data || routeQuery.isFetching)} onPress={onPressCta} />
       </Sheet>
     </KeyboardAvoidingView>
   );
@@ -238,20 +288,26 @@ function SegmentButton({ label, dotColor, active, onPress }: { label: string; do
   );
 }
 
-type PointRowProps = { glyph: string; glyphBackground: string; label: string; value: string; active: boolean; onPress: () => void; editable?: boolean };
+type PointRowProps = { dotColor: string; iconBackground: string; label: string; value: string; active: boolean; onPress: () => void; onClear?: () => void };
 
-function PointRow({ glyph, glyphBackground, label, value, active, onPress, editable = false }: PointRowProps) {
+function PointRow({ dotColor, iconBackground, label, value, active, onPress, onClear }: PointRowProps) {
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={`${label}: ${value}`} onPress={onPress} style={[styles.pointRow, active && styles.pointRowActive]}>
-      <View style={[styles.pointIcon, { backgroundColor: glyphBackground }]}>
-        <AppText size={14}>{glyph}</AppText>
-      </View>
-      <View style={styles.grow}>
-        <AppText size={11} tone="secondary">{label}</AppText>
-        <AppText size={15} weight="800" numberOfLines={1}>{value}</AppText>
-      </View>
-      {editable ? <AppText size={15} tone="secondary">✎</AppText> : null}
-    </Pressable>
+    <View style={[styles.pointRow, active && styles.pointRowActive]}>
+      <Pressable accessibilityRole="button" accessibilityLabel={`${label}: ${value}`} onPress={onPress} style={styles.pointMain}>
+        <View style={[styles.pointIcon, { backgroundColor: iconBackground }]}>
+          <View style={[styles.pointDot, { backgroundColor: dotColor }]} />
+        </View>
+        <View style={styles.grow}>
+          <AppText size={11} tone="secondary">{label}</AppText>
+          <AppText size={15} weight="800" numberOfLines={1}>{value}</AppText>
+        </View>
+      </Pressable>
+      {onClear ? (
+        <Pressable accessibilityRole="button" accessibilityLabel={`${label} арилгах`} onPress={onClear} style={styles.clear}>
+          <AppIcon name="close" size={18} color={colors.textSecondary} />
+        </Pressable>
+      ) : null}
+    </View>
   );
 }
 
@@ -269,17 +325,26 @@ const styles = StyleSheet.create({
 
   mapArea: { flex: 1 },
   searchWrap: { position: 'absolute', top: spacing.md, left: spacing.lg, right: spacing.lg, gap: 6 },
-  search: { minHeight: 52, flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingLeft: spacing.md, paddingRight: 6, borderRadius: radii.md, backgroundColor: colors.surface, ...shadows.card },
+  search: { minHeight: 52, flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingLeft: spacing.md, paddingRight: 6, borderRadius: radii.pill, backgroundColor: colors.surface, ...shadows.card },
   searchInput: { flex: 1, paddingVertical: spacing.md, color: colors.textPrimary, fontSize: 15, fontWeight: '600' },
-  swap: { width: 40, height: 40, borderRadius: 10, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.chipMuted },
+  swap: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   results: { borderRadius: radii.md, backgroundColor: colors.surface, ...shadows.card },
   result: { minHeight: 54, flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingHorizontal: spacing.md, borderBottomWidth: 1, borderBottomColor: colors.border },
-  locate: { position: 'absolute', right: spacing.lg, bottom: radii.xl + spacing.md, width: 48, height: 48, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surface, ...shadows.card },
+  locate: { position: 'absolute', right: spacing.lg, bottom: radii.xl + spacing.md, width: 44, height: 44, justifyContent: 'center' },
 
   fields: { gap: spacing.sm },
   pointRow: { minHeight: 56, flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingHorizontal: spacing.md, paddingVertical: 10, borderRadius: radii.md, borderWidth: 1.5, borderColor: colors.transparent, backgroundColor: colors.surfaceMuted },
   pointRowActive: { borderColor: colors.indigoLine, backgroundColor: colors.surface },
-  pointIcon: { width: 34, height: 34, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
+  pointMain: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: spacing.md },
+  pointIcon: { width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center' },
+  pointDot: { width: 12, height: 12, borderRadius: 6 },
+  clear: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
+
+  savedHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  saved: { borderRadius: radii.lg, borderWidth: 1.5, borderColor: colors.border },
+  savedRow: { minHeight: 60, flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingHorizontal: spacing.md },
+  savedBorder: { borderTopWidth: 1, borderTopColor: colors.border },
+  savedIcon: { width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.indigoSoft },
 
   note: { minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: spacing.md, borderRadius: radii.md, backgroundColor: colors.surfaceMuted },
   noteInput: { flex: 1, paddingVertical: spacing.sm, color: colors.textPrimary, fontSize: 14 },

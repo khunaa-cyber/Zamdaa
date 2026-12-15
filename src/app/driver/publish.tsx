@@ -5,8 +5,9 @@ import { Pressable, StyleSheet, Text, TextInput, View, type GestureResponderEven
 import { z } from 'zod';
 
 import { hasRealDriverMap } from '@/components/driver/DriverGeoMap';
-import { DriverMap, MapPill } from '@/components/driver/DriverMap';
-import { Card, Chip, DriverScreen, LimeButton, Row, SectionTitle, ToggleRow, TopBar, driverText, mnt } from '@/components/driver/DriverUi';
+import { DriverMap } from '@/components/driver/DriverMap';
+import { Card, Chip, DriverScreen, LimeButton, Row, SectionTitle, ToggleRow, TopBar, driverText, mnt, useDriverLocation } from '@/components/driver/DriverUi';
+import { AppIcon, type IconName } from '@/components/ui/AppIcon';
 import { estimateDriverRoute } from '@/features/demo/selectors';
 import { driverStartXY, weekdayLabels, type MapXY, type RecurringRoute, type Weekday } from '@/features/driver/fixtures';
 import { DEFAULT_ORIGIN, knownPlaces, publishOffer as publishOfferAction, saveRecurringRoute } from '@/features/driver/actions';
@@ -19,6 +20,7 @@ import { driverColors as c } from '@/theme/tokens';
 const DEFAULT_ROUTE_KM = 12;
 const TYPICAL_SHARED_KM = 6;
 const MAX_DESTINATION = 30;
+const MAX_QUICK_SEATS = 3;
 const waitOptions = [5, 10, 15] as const;
 const moreWaitOptions = [20, 30, 45] as const;
 const timeOptions = ['06:30', '07:00', '07:30', '08:00', '08:30', '12:30', '17:30', '18:10', '18:40'] as const;
@@ -59,13 +61,13 @@ function PreferencesCard() {
   );
 }
 
-function Field({ label, value, onChange, placeholder, error, icon, helper, max }: { label: string; value: string; onChange: (value: string) => void; placeholder: string; error?: string; icon: string; helper?: string; max?: number }) {
+function Field({ label, value, onChange, placeholder, error, icon, helper, max }: { label: string; value: string; onChange: (value: string) => void; placeholder: string; error?: string; icon: IconName; helper?: string; max?: number }) {
   const [focused, setFocused] = useState(false);
   return (
     <View style={styles.field}>
       <Text style={styles.label}>{label} <Text style={styles.required}>*</Text></Text>
       <View style={[styles.inputBox, focused && styles.inputFocused, error ? styles.inputError : null]}>
-        <Text style={styles.inputIcon}>{icon}</Text>
+        <AppIcon name={icon} color={c.indigoBright} />
         <TextInput
           accessibilityLabel={label}
           value={value}
@@ -88,14 +90,15 @@ function Field({ label, value, onChange, placeholder, error, icon, helper, max }
 
 function QuickOfferEditor() {
   const offer = useDriverStore((state) => state.offer);
+  const driverLocation = useDriverLocation();
   const [destination, setDestination] = useState(offer?.destination ?? '');
   const [waitMinutes, setWaitMinutes] = useState<number>(offer?.waitMinutes ?? 5);
   const [showMoreWait, setShowMoreWait] = useState(false);
-  const [seats, setSeats] = useState(offer?.seats ?? 3);
+  const [seats, setSeats] = useState(Math.min(offer?.seats ?? MAX_QUICK_SEATS, MAX_QUICK_SEATS));
   const [error, setError] = useState<string | undefined>();
   const [saving, setSaving] = useState(false);
   const [mapWidth, setMapWidth] = useState(0);
-  const MAP_HEIGHT = 300;
+  const MAP_HEIGHT = 250;
 
   const picked = mapDestinations.find((item) => item.name === destination.trim());
   const fullFare = calculatePassengerFare({ passengerCount: seats, sharedDistanceKm: TYPICAL_SHARED_KM, additionalDetourKm: 1.5 }).farePerPassenger;
@@ -136,43 +139,44 @@ function QuickOfferEditor() {
   return (
     <DriverScreen
       top={<TopBar title="Хурдан санал" onBack={() => goBack('/driver')} />}
-      footer={<LimeButton title={offer ? 'Санал шинэчлэх' : 'Санал илгээх'} loading={saving} disabled={destination.trim().length < 2} onPress={() => void submit()} />}>
+      footer={<LimeButton title={offer ? 'Санал шинэчлэх' : 'Санал нийтлэх'} loading={saving} disabled={destination.trim().length < 2} onPress={() => void submit()} />}>
       <View onLayout={(event: LayoutChangeEvent) => setMapWidth(event.nativeEvent.layout.width)}>
         <DriverMap
           height={MAP_HEIGHT}
           car={driverStartXY}
-          radius={{ ...driverStartXY, size: 150 }}
+          radius={{ ...driverStartXY, size: 110 }}
+          radiusTone="lime"
           route={picked ? [driverStartXY, picked.xy] : []}
           geo={{
             stops: mapDestinations.map((item) => ({ id: item.name, label: item.name, location: knownPlaces[item.name] ?? DEFAULT_ORIGIN, tone: item.name === picked?.name ? 'dropoff' : 'stop' })),
-            car: DEFAULT_ORIGIN,
-            route: picked && knownPlaces[picked.name] ? [DEFAULT_ORIGIN, knownPlaces[picked.name]] : [],
+            car: driverLocation,
+            radiusMeters: 700,
+            route: picked && knownPlaces[picked.name] ? [driverLocation, knownPlaces[picked.name]] : [],
             onPress: pickNearest,
           }}
           stops={mapDestinations.map((item) => ({ id: item.name, label: item.name, x: item.xy.x, y: item.xy.y, tone: item.name === picked?.name ? 'dropoff' : 'stop' }))}
           accessibilityLabel="Очих цэгээ газрын зурагт дарж сонгоно">
           {hasRealDriverMap ? null : <Pressable accessibilityRole="button" accessibilityLabel="Газрын зураг дээр дарж очих цэг сонгох" onPress={tapMap} style={StyleSheet.absoluteFill} />}
-          <View pointerEvents="none" style={styles.hint}><Text style={styles.hintIcon}>⌖</Text><Text style={styles.hintText}>Очих цэгээ газрын зурагт дарна уу</Text></View>
-          <MapPill label={`${waitMinutes} мин · ${seats} суудал`} style={styles.mapPill} />
+          <View pointerEvents="none" style={styles.hint}><AppIcon name="locate" color={c.indigoBright} /><Text style={styles.hintText}>Очих цэгээ газрын зурагт дарна уу</Text></View>
         </DriverMap>
       </View>
       <View style={styles.body}>
-        <Field label="Хаашаа явах вэ?" icon="⌾" value={destination} onChange={(value) => { setDestination(value); setError(undefined); }} placeholder="Жишээ нь: Зайсан" helper="Хаашаа явахаа цөөн үгээр тодорхойлно уу" error={error} max={MAX_DESTINATION} />
+        <Field label="Хаашаа явах вэ?" icon="pin" value={destination} onChange={(value) => { setDestination(value); setError(undefined); }} placeholder="Жишээ нь: Зайсан" helper="Хаашаа явахаа цөөн үгээр тодорхойлно уу" error={error} max={MAX_DESTINATION} />
 
         <Text style={styles.label}>Хүлээх хугацаа</Text>
         <View style={styles.wrap}>
-          {waitOptions.map((minutes) => <Chip key={minutes} label={`${minutes} мин`} selected={waitMinutes === minutes} onPress={() => { setWaitMinutes(minutes); setShowMoreWait(false); }} />)}
-          <Chip role="button" label={waitOptions.some((m) => m === waitMinutes) ? '✎ Бусад' : `✎ ${waitMinutes} мин`} selected={!waitOptions.some((m) => m === waitMinutes)} accessibilityLabel="Бусад хугацаа" onPress={() => setShowMoreWait((value) => !value)} />
+          {waitOptions.map((minutes) => <Chip key={minutes} grow label={`${minutes} мин`} selected={waitMinutes === minutes} onPress={() => { setWaitMinutes(minutes); setShowMoreWait(false); }} />)}
+          <Chip role="button" grow label={waitOptions.some((m) => m === waitMinutes) ? 'Бусад' : `${waitMinutes} мин`} selected={!waitOptions.some((m) => m === waitMinutes)} accessibilityLabel="Бусад хугацаа" onPress={() => setShowMoreWait((value) => !value)} />
         </View>
         {showMoreWait ? <View style={[styles.wrap, styles.more]}>{moreWaitOptions.map((minutes) => <Chip key={minutes} label={`${minutes} мин`} selected={waitMinutes === minutes} onPress={() => { setWaitMinutes(minutes); setShowMoreWait(false); }} />)}</View> : null}
 
         <Text style={styles.label}>Суудлын тоо</Text>
-        <View style={styles.wrap}>{[1, 2, 3, 4].map((value) => <Chip key={value} grow label={`${value}`} accessibilityLabel={`${value} суудал`} selected={seats === value} onPress={() => setSeats(value)} />)}</View>
+        <View style={styles.wrap}>{Array.from({ length: MAX_QUICK_SEATS }, (_, index) => index + 1).map((value) => <Chip key={value} grow label={`${value}`} accessibilityLabel={`${value} суудал`} selected={seats === value} onPress={() => setSeats(value)} />)}</View>
 
-        <Card tone="lime" style={styles.estimate}>
+        <Card tone="lavender" style={styles.estimate}>
           <View style={styles.rowBetween}>
-            <Text style={driverText.small}>Зорчигч нэг бүрийн үнэ</Text>
-            <Text style={driverText.priceBig}>{range(fullFare, soloFare, mnt)}<Text style={driverText.small}> /суудал</Text></Text>
+            <Text style={driverText.small}>Нэг суудал</Text>
+            <Text style={driverText.priceBig}>{range(fullFare, soloFare, mnt)}</Text>
           </View>
           <Row label="Бүтэн дүүрвэл танд (10% хассан)" value={`≈ ${mnt(estimate.maxRevenueMnt)}`} />
           <Row label="Шатахууны нөхөлт" value={range(estimate.minCoveragePercent, estimate.maxCoveragePercent, (value) => `${value}%`)} valueTone="success" />
@@ -227,8 +231,8 @@ function RecurringRouteEditor({ id }: { id?: string }) {
       top={<TopBar title={existing ? 'Маршрут засах' : 'Давтагдах маршрут'} onBack={() => goBack('/driver')} />}
       footer={<LimeButton title={existing ? 'Хадгалах' : 'Маршрут нэмэх'} loading={saving} onPress={() => void save()} />}>
       <View style={styles.body}>
-        <Field label="Хаанаас" icon="◉" value={from} onChange={(value) => { setFrom(value); setErrors((e) => ({ ...e, from: undefined })); }} placeholder="Гэр" error={errors.from} />
-        <Field label="Хаашаа" icon="⌾" value={to} onChange={(value) => { setTo(value); setErrors((e) => ({ ...e, to: undefined })); }} placeholder="Ажил" error={errors.to} />
+        <Field label="Хаанаас" icon="locate" value={from} onChange={(value) => { setFrom(value); setErrors((e) => ({ ...e, from: undefined })); }} placeholder="Гэр" error={errors.from} />
+        <Field label="Хаашаа" icon="pin" value={to} onChange={(value) => { setTo(value); setErrors((e) => ({ ...e, to: undefined })); }} placeholder="Ажил" error={errors.to} />
         <Text style={styles.label}>Хөдлөх цаг</Text>
         <View style={styles.wrap}>{timeOptions.map((time) => <Chip key={time} label={time} selected={departureTime === time} onPress={() => setDepartureTime(time)} />)}</View>
         <Text style={styles.label}>Давтагдах өдрүүд</Text>
@@ -241,7 +245,7 @@ function RecurringRouteEditor({ id }: { id?: string }) {
         <Text style={styles.label}>Зөвшөөрөх тойруу зам</Text>
         <View style={styles.wrap}>{[0.5, 1.5, 3].map((value) => <Chip key={value} grow label={`${value} км`} selected={maxDetourKm === value} onPress={() => setMaxDetourKm(value)} />)}</View>
         {saveError ? <Text style={[styles.helper, styles.errorText]}>{saveError}</Text> : null}
-        <Card tone="lime" style={styles.estimate}>
+        <Card tone="lavender" style={styles.estimate}>
           <Row label={`Нэг аялал · ~${routeKm} км`} value={`${range(estimate.minPassengers, estimate.maxPassengers, String)} зорчигч`} />
           <Row label="Танд орох (10% хассан)" value={range(estimate.minRevenueMnt, estimate.maxRevenueMnt, mnt)} valueTone="indigo" />
           <Row label="Шатахууны нөхөлт" value={range(estimate.minCoveragePercent, estimate.maxCoveragePercent, (value) => `${value}%`)} valueTone="success" />
@@ -260,18 +264,15 @@ export default function DriverPublishScreen() {
 
 const styles = StyleSheet.create({
   body: { paddingHorizontal: 16, paddingTop: 16 },
-  hint: { position: 'absolute', top: 12, left: 12, right: 12, flexDirection: 'row', alignItems: 'center', gap: 10, height: 46, paddingHorizontal: 14, borderRadius: 14, backgroundColor: '#FFFFFF', shadowColor: '#000', shadowOpacity: 0.08, shadowRadius: 8, shadowOffset: { width: 0, height: 2 }, elevation: 2 },
-  hintIcon: { fontSize: 18, color: c.indigo },
+  hint: { position: 'absolute', top: 12, left: 12, right: 12, flexDirection: 'row', alignItems: 'center', gap: 10, height: 46, paddingHorizontal: 14, borderRadius: 23, backgroundColor: '#FFFFFF', shadowColor: '#000', shadowOpacity: 0.08, shadowRadius: 8, shadowOffset: { width: 0, height: 2 }, elevation: 2 },
   hintText: { fontSize: 14, color: c.text },
-  mapPill: { left: 12, top: 120 },
   field: { marginBottom: 8 },
   label: { fontSize: 15, fontWeight: '800', color: c.text, marginBottom: 8, marginTop: 6 },
   required: { color: c.danger },
-  inputBox: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 60, paddingHorizontal: 16, borderRadius: 16, borderWidth: 1.5, borderColor: c.line, backgroundColor: '#FFFFFF' },
-  inputFocused: { borderColor: c.indigo },
+  inputBox: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 56, paddingHorizontal: 16, borderRadius: 6, borderWidth: 2, borderColor: c.indigoBorder, backgroundColor: '#FFFFFF' },
+  inputFocused: { borderColor: c.indigoBright },
   inputError: { borderColor: c.danger },
-  inputIcon: { fontSize: 18, color: c.indigo },
-  input: { flex: 1, minHeight: 56, fontSize: 18, fontWeight: '800', color: c.text },
+  input: { flex: 1, minHeight: 52, fontSize: 16, fontWeight: '600', color: c.text },
   helperRow: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 6 },
   helper: { fontSize: 12, color: c.muted },
   errorText: { color: c.danger },

@@ -1,4 +1,3 @@
-import { router } from 'expo-router';
 import { StyleSheet, Text, View } from 'react-native';
 
 import { Card, DriverScreen, LimeButton, Meter, Row, SectionTitle, TopBar, driverText, mnt } from '@/components/driver/DriverUi';
@@ -6,7 +5,7 @@ import { weekdayLabels, type Weekday } from '@/features/driver/fixtures';
 import { summarizeWeek } from '@/features/driver/logic';
 import { useDriverStore } from '@/features/driver/store';
 import { showNotice } from '@/features/ui/dialogs';
-import { goBack } from '@/features/ui/navigation';
+import { finishFlow, goBack } from '@/features/ui/navigation';
 import { driverColors as c } from '@/theme/tokens';
 
 const WEEKS_PER_MONTH = 52 / 12;
@@ -89,7 +88,7 @@ export default function EarningsScreen() {
           </View>
         ))}
 
-        <LimeButton title="Нүүр рүү буцах" tone="outline" onPress={() => router.replace('/driver')} />
+        <LimeButton title="Нүүр рүү буцах" tone="outline" onPress={() => finishFlow('/driver')} />
         <Text style={styles.footnote}>{source === 'supabase' ? 'Сүүлийн 7 хоногийн дууссан маршрут, захиалгаас тооцов. Төлбөрийн бодит дүн серверээс ирнэ.' : 'Бүх дүн синтетик демо өгөгдөл.'}</Text>
       </View>
     </DriverScreen>

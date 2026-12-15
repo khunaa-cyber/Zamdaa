@@ -4,7 +4,7 @@ import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { GoogleRouteMap, type MapMarkerSpec } from '@/components/maps/GoogleRouteMap';
-import { InkBadge, LimeButton, OfferCard, TopBar } from '@/components/passenger/PassengerUI';
+import { LimeButton, OfferCard, TopBar } from '@/components/passenger/PassengerUI';
 import { AppText } from '@/components/ui/AppText';
 import { calculateDemoFare } from '@/features/demo/selectors';
 import { useDemoStore } from '@/features/demo/store';
@@ -45,18 +45,18 @@ export default function HitchScreen() {
     return [...priced].sort(compare);
   }, [priced, sort]);
   const selected = priced.find((offer) => offer.id === selectedId) ?? null;
-  const cheapest = Math.min(...priced.map((offer) => offer.fareMnt));
   const here = pickupPlace ?? demoCurrentPlace;
 
   const markers = useMemo<MapMarkerSpec[]>(
     () => [
-      { id: 'me', coordinate: here.location, title: 'Та энд байна', color: colors.indigo, glyph: '●' },
+      { id: 'me', coordinate: here.location, title: 'Та энд байна', color: colors.indigoBright, variant: 'dot' },
       ...priced.map((offer) => ({
         id: offer.id,
         coordinate: offer.carLocation,
         title: `→ ${offer.destination.name} · ${formatMnt(offer.fareMnt)}`,
         color: offer.id === selectedId ? colors.ink : colors.indigo,
-        glyph: '🚗',
+        glyph: `→ ${offer.destination.name}`,
+        variant: 'label' as const,
         onPress: () => setSelectedId(offer.id),
       })),
     ],
@@ -78,7 +78,6 @@ export default function HitchScreen() {
 
       <View style={styles.map}>
         <GoogleRouteMap fill markers={markers} />
-        <InkBadge label={`${formatMnt(cheapest)}-аас`} style={styles.badge} />
       </View>
 
       <View style={styles.toolbar}>
@@ -90,6 +89,7 @@ export default function HitchScreen() {
               key={item.key}
               accessibilityRole="button"
               accessibilityState={{ selected: active }}
+              hitSlop={{ top: 6, bottom: 6 }}
               onPress={() => setSort(item.key)}
               style={[styles.sort, active && styles.sortActive]}>
               <AppText size={13} weight={active ? '800' : '500'} style={active && styles.indigo}>{item.label}</AppText>
@@ -110,11 +110,9 @@ export default function HitchScreen() {
               departsInMin: offer.driver.arrivalMinutes,
               walkMeters: offer.walkMeters,
               seatsLeft: offer.driver.availableSeats,
-              seatsTotal: offer.seatsTotal,
               driverName: offer.driver.name,
               rating: offer.driver.rating,
               vehicle: offer.driver.vehicle,
-              verified: offer.driver.verified,
             }}
           />
         ))}
@@ -135,12 +133,11 @@ const styles = StyleSheet.create({
   grow: { flex: 1 },
   center: { textAlign: 'center' },
   indigo: { color: colors.indigo },
-  map: { height: 290 },
-  badge: { position: 'absolute', left: spacing.md, bottom: spacing.md },
+  map: { height: 250 },
 
-  toolbar: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: spacing.lg, paddingTop: spacing.lg, paddingBottom: spacing.md },
-  sort: { minHeight: 36, paddingHorizontal: spacing.md, borderRadius: radii.sm, borderWidth: 1, borderColor: colors.border, alignItems: 'center', justifyContent: 'center' },
-  sortActive: { borderColor: colors.indigo, backgroundColor: colors.indigoSoft },
+  toolbar: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: spacing.lg, paddingTop: spacing.lg, paddingBottom: spacing.md, marginTop: -radii.xl, borderTopLeftRadius: radii.xl, borderTopRightRadius: radii.xl, backgroundColor: colors.surface },
+  sort: { minHeight: 36, paddingHorizontal: 14, borderRadius: radii.pill, borderWidth: 1.5, borderColor: colors.border, alignItems: 'center', justifyContent: 'center' },
+  sortActive: { borderColor: colors.indigoBright, backgroundColor: colors.indigoSoft },
 
   list: { paddingHorizontal: spacing.lg, gap: spacing.md },
   footer: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingHorizontal: spacing.lg, paddingTop: spacing.md, borderTopWidth: 1, borderTopColor: colors.border, backgroundColor: colors.surface },

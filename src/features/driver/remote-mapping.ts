@@ -64,6 +64,8 @@ export function toLocalStatus(status: BookingStatus): RequestStatusLocal {
     case 'IN_PROGRESS': return 'in_trip';
     case 'COMPLETED': return 'done';
     case 'CANCELLED': return 'declined';
+    case 'REJECTED': return 'declined';
+    case 'EXPIRED': return 'expired';
   }
 }
 

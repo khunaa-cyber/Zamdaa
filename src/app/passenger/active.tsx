@@ -1,11 +1,13 @@
 import { canTransitionBooking } from '@domain/state-machines/booking';
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { GoogleRouteMap, type MapMarkerSpec } from '@/components/maps/GoogleRouteMap';
-import { Avatar, InkBadge, LimeButton, PillButton, StatusStepper, TopBar } from '@/components/passenger/PassengerUI';
+import { LiveRide } from '@/components/passenger/LiveRide';
+import { Avatar, CircleButton, LimeButton, PillButton, StatusStepper, TopBar } from '@/components/passenger/PassengerUI';
+import { AppIcon } from '@/components/ui/AppIcon';
 import { AppText } from '@/components/ui/AppText';
 import { SOSButton } from '@/components/ui/SOSButton';
 import { demoRoute, selectedDemoDriver } from '@/features/demo/fixtures';
@@ -20,6 +22,12 @@ import { colors, radii, spacing } from '@/theme/tokens';
 const ARRIVAL_SECONDS = 240;
 
 export default function ActiveRideScreen() {
+  const { booking } = useLocalSearchParams<{ booking?: string }>();
+  return booking ? <LiveRide bookingId={booking} /> : <DemoRide />;
+}
+
+/** Simulated ride, used only when no Supabase project is configured. */
+function DemoRide() {
   const insets = useSafeAreaInsets();
   const seconds = useCountdown(ARRIVAL_SECONDS);
   const [bookedAt] = useState(() => new Date());
@@ -48,8 +56,18 @@ export default function ActiveRideScreen() {
   const carPoint = arriving ? pointAlongPath(approachPath, 1 - seconds / ARRIVAL_SECONDS) : null;
 
   const markers = useMemo<MapMarkerSpec[]>(
-    () => (carPoint ? [{ id: 'car', coordinate: carPoint, title: driver.name, color: colors.indigo, glyph: '🚐', fit: false }] : []),
-    [carPoint, driver.name],
+    () => [
+      { id: 'pickup', coordinate: pickupPoint, title: 'Авах цэг', color: colors.highlight, variant: 'dot' },
+      ...(destinationPlace ? [{ id: 'destination', coordinate: destinationPlace.location, title: 'Очих цэг', color: colors.danger, variant: 'dot' as const }] : []),
+      ...(carPoint ? [{ id: 'car', coordinate: carPoint, title: driver.name, color: colors.indigoBright, variant: 'dot' as const, fit: false }] : []),
+    ],
+    [carPoint, destinationPlace, driver.name, pickupPoint],
+  );
+
+  // The driver's approach, then the ride itself (a straight line when no route was calculated).
+  const trackedPath = useMemo(
+    () => [...approachPath, ...(routeDetails?.coordinates ?? (destinationPlace ? [destinationPlace.location] : []))],
+    [approachPath, destinationPlace, routeDetails],
   );
 
   const minutes = Math.floor(seconds / 60);
@@ -78,13 +96,11 @@ export default function ActiveRideScreen() {
       <View style={styles.map}>
         <GoogleRouteMap
           fill
-          origin={pickupPoint}
-          destination={destinationPlace?.location}
-          routeCoordinates={routeDetails?.coordinates}
-          routeColor={colors.indigoLine}
+          dashed
+          routeCoordinates={trackedPath}
+          routeColor={colors.indigoBright}
           markers={markers}
         />
-        <InkBadge label={arriving ? `🚐 ${minutes}:${remainder}-д ирнэ` : `🔒 Код: ${demoRoute.ridePin}`} style={styles.badge} />
       </View>
 
       <ScrollView style={styles.sheet} contentContainerStyle={[styles.sheetContent, { paddingBottom: insets.bottom + spacing.xl }]}>
@@ -94,48 +110,46 @@ export default function ActiveRideScreen() {
             <AppText size={18} weight="800">{driver.name}</AppText>
             <AppText size={13} tone="secondary" numberOfLines={1}>{driver.vehicle} · {driver.plateNumber}</AppText>
           </View>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Жолоочийн мэдээлэл"
-            hitSlop={10}
+          <CircleButton
+            icon="info"
+            label="Жолоочийн мэдээлэл"
             onPress={() => void showNotice(driver.name, `★ ${driver.rating.toFixed(1)} · ${driver.completedTrips} аялал${driver.verified ? ' · Баталгаажсан' : ''}\nМашины улсын дугаар болон жолоочийн мэдээллийг тулгаж шалгаарай.`)}
-            style={styles.info}>
-            <AppText size={16} weight="800" tone="secondary">i</AppText>
-          </Pressable>
+          />
         </View>
 
         <View style={styles.codeBox} accessibilityLabel={`Жолоочид үзүүлэх код ${demoRoute.ridePin}`}>
-          <View style={styles.codeIcon}><AppText size={10} weight="900" style={styles.indigo}>123</AppText></View>
+          <AppIcon name="code" size={22} color={colors.indigoBright} />
           <AppText size={14} tone="secondary" style={styles.grow}>Жолоочид үзүүлэх код</AppText>
-          <AppText size={34} weight="900" style={[styles.indigo, styles.code]}>{demoRoute.ridePin}</AppText>
+          <AppText size={26} weight="900" style={[styles.indigo, styles.code]}>{demoRoute.ridePin}</AppText>
         </View>
 
         <View style={styles.metaRow}>
           <View style={styles.statusPill}>
-            <AppText size={12} weight="800" style={styles.indigo}>{rideStatusLabel(bookingStatus)}</AppText>
+            <AppText size={12} weight="800" style={styles.indigo}>{rideStatusLabel(bookingStatus)}{arriving ? ` · ${minutes}:${remainder}` : ''}</AppText>
           </View>
           <AppText size={13} tone="secondary">{formatBookingTime(bookedAt)}</AppText>
         </View>
 
         <View style={styles.tripInfo}>
-          <AppText size={20} weight="800">{pickup} → {destination}</AppText>
-          <AppText size={16} weight="600">{formatMnt(fare.farePerPassenger)}</AppText>
+          <AppText size={18} weight="800">{pickup} → {destination}</AppText>
+          <AppText size={18} weight="800">{formatMnt(fare.farePerPassenger)}</AppText>
         </View>
 
-        <View style={styles.actions}>
-          <PillButton glyph="✆" title="Залгах" style={styles.grow} onPress={() => void showNotice('Демо дуудлага', 'Бодит утасны дуудлага хийхгүй.')} />
-          <PillButton glyph="✉" title="Мессеж" style={styles.grow} onPress={() => void showNotice('Демо мессеж', 'Бодит SMS илгээхгүй.')} />
-          <PillButton glyph="↗" title="Хуваалцах" style={styles.grow} onPress={() => void showNotice('Демо холбоос', 'Хугацаатай демо хуваалцах холбоос үүсгэлээ.')} />
-        </View>
-
-        <SOSButton />
-        <LimeButton title="Аялал дуусгах · Төлбөр" onPress={completeRide} />
         <PillButton
-          glyph="✕"
+          icon="close"
           tone="danger"
           title={confirmCancel ? 'Дахин дарж цуцлахаа баталгаажуулна уу' : 'Захиалгаа цуцлах'}
           onPress={cancelRide}
         />
+
+        <View style={styles.actions}>
+          <PillButton icon="phone" title="Залгах" style={styles.grow} onPress={() => void showNotice('Демо дуудлага', 'Бодит утасны дуудлага хийхгүй.')} />
+          <PillButton title="Мессеж" style={styles.grow} onPress={() => void showNotice('Демо мессеж', 'Бодит SMS илгээхгүй.')} />
+          <PillButton title="Хуваалцах" style={styles.grow} onPress={() => void showNotice('Демо холбоос', 'Хугацаатай демо хуваалцах холбоос үүсгэлээ.')} />
+        </View>
+
+        <SOSButton />
+        <LimeButton title="Аялал дуусгах · Төлбөр" onPress={completeRide} />
       </ScrollView>
     </View>
   );
@@ -145,16 +159,13 @@ const styles = StyleSheet.create({
   page: { flex: 1, backgroundColor: colors.surface },
   grow: { flex: 1 },
   indigo: { color: colors.indigo },
-  map: { height: 300 },
-  badge: { position: 'absolute', top: spacing.md, right: spacing.lg },
+  map: { flex: 1, minHeight: 200 },
 
-  sheet: { flex: 1, marginTop: -radii.xl, borderTopLeftRadius: radii.xl, borderTopRightRadius: radii.xl, backgroundColor: colors.surface },
+  sheet: { flexGrow: 0, flexShrink: 0, height: 380, marginTop: -radii.xl, borderTopLeftRadius: radii.xl, borderTopRightRadius: radii.xl, backgroundColor: colors.surface },
   sheetContent: { width: '100%', maxWidth: 560, alignSelf: 'center', gap: 14, padding: spacing.lg },
-  driverRow: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingBottom: 14, borderBottomWidth: 1, borderBottomColor: colors.border },
-  info: { width: 32, height: 32, borderRadius: 16, borderWidth: 1.5, borderColor: colors.textSecondary, alignItems: 'center', justifyContent: 'center' },
+  driverRow: { flexDirection: 'row', alignItems: 'center', gap: 14, },
 
-  codeBox: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingHorizontal: spacing.lg, paddingVertical: 14, borderRadius: radii.lg, borderWidth: 1.5, borderColor: colors.indigoLine, backgroundColor: colors.indigoTint },
-  codeIcon: { paddingHorizontal: 4, paddingVertical: 3, borderRadius: 4, borderWidth: 1.5, borderColor: colors.indigo },
+  codeBox: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingHorizontal: spacing.lg, paddingVertical: 14, borderRadius: radii.lg, borderWidth: 1.5, borderColor: colors.border, backgroundColor: colors.indigoTint },
   code: { letterSpacing: 4 },
 
   metaRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },

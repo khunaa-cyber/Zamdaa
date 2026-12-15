@@ -2,13 +2,18 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { bookingFromRow, toEwkt, type DriverRemote, type DriverSnapshot, type RemoteBooking, type RemoteRoute } from '@/features/database/driver-repository';
 
+import { getCurrentPoint } from '@/features/maps/google-maps-service';
+
 import * as actions from '../actions';
 import { placeLabel, projectToMap, toHistory, toLocalRoute, toLocalStatus, toRequestTemplate } from '../remote-mapping';
 import { useDriverStore } from '../store';
 
 // Hoisted by Vitest above the imports.
 vi.mock('@/features/database/supabase', () => ({ supabase: null, isSupabaseConfigured: false }));
-vi.mock('@/features/maps/google-maps-service', () => ({ searchPlaces: vi.fn(async () => []) }));
+vi.mock('@/features/maps/google-maps-service', () => ({
+  searchPlaces: vi.fn(async () => []),
+  getCurrentPoint: vi.fn(async () => ({ latitude: 47.9, longitude: 106.9 })),
+}));
 
 /** EWKB hex with SRID, as PostgREST returns geography columns. */
 function ewkb(longitude: number, latitude: number): string {
@@ -32,7 +37,7 @@ const route = (patch: Partial<RemoteRoute> = {}): RemoteRoute => ({
 const booking = (patch: Partial<RemoteBooking> = {}): RemoteBooking => ({
   id: 'b-1', routeId: 'route-1', passengerId: 'p-1', passengerName: 'Сараа Зорчигч', passengerGender: 'female', passengerRating: 4.7,
   pickup: { latitude: 47.918, longitude: 106.912 }, dropoff: { latitude: 47.915, longitude: 106.93 }, sharedKm: 2.3, detourKm: 0.4,
-  pin: '1234', status: 'REQUESTED', createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(), ...patch,
+  pin: '1234', status: 'REQUESTED', createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(), expiresAt: null, ...patch,
 });
 
 describe('database ↔ driver mapping', () => {
@@ -59,6 +64,8 @@ describe('database ↔ driver mapping', () => {
   it('maps statuses, routes, requests and history', () => {
     expect(['REQUESTED', 'ACCEPTED', 'IN_PROGRESS', 'COMPLETED', 'CANCELLED'].map((status) => toLocalStatus(status as RemoteBooking['status'])))
       .toEqual(['pending', 'accepted', 'in_trip', 'done', 'declined']);
+    expect(toLocalStatus('REJECTED')).toBe('declined');
+    expect(toLocalStatus('EXPIRED')).toBe('expired');
     const local = toLocalRoute(route({ isRecurring: true }));
     expect(local.days).toEqual([1, 2, 3, 4, 5]);
     expect(local.oneOff).toBe(false);
@@ -115,8 +122,9 @@ describe('driver actions against a fake database', () => {
     expect(await actions.acceptRequests(['b-1'])).toBe(1);
     await actions.declineRequests(['b-2']);
     expect(calls).toContain('booking:b-1:ACCEPTED');
-    expect(calls).toContain('booking:b-2:CANCELLED');
-    expect(calls).toContain('route:route-1:{"availableSeats":2}');
+    expect(calls).toContain('booking:b-2:REJECTED');
+    // Seats are the database's job now: the app never writes available_seats.
+    expect(calls.some((call) => call.includes('availableSeats'))).toBe(false);
     expect(actions.startTrip()).toBe(true);
     useDriverStore.getState().arriveAtStop('b-1:pickup');
     expect((await actions.verifyPickupPin('b-1:pickup', '1234')).ok).toBe(true);
@@ -126,7 +134,7 @@ describe('driver actions against a fake database', () => {
     const entry = await actions.finishTrip();
     expect(entry?.passengers).toBe(1);
     expect(calls).toContain('route:route-1:{"status":"completed"}');
-    expect(calls.filter((call) => call === 'booking:b-2:CANCELLED')).toHaveLength(1);
+    expect(calls.filter((call) => call.startsWith('booking:b-2:'))).toEqual(['booking:b-2:REJECTED']);
   });
 
   it('publishes a quick offer as a new database route', async () => {
@@ -134,6 +142,42 @@ describe('driver actions against a fake database', () => {
     expect(result.ok).toBe(true);
     expect(calls[0]).toBe('create:offer:2');
     expect(useDriverStore.getState().offer?.routeId).toBe('route-new');
+  });
+
+  it('publishes from the real GPS position and refuses without one', async () => {
+    await actions.publishOffer({ destination: 'Зайсан', waitMinutes: 10, seats: 2 });
+    expect(vi.mocked(fake.createRoute).mock.lastCall?.[1].origin).toEqual({ latitude: 47.9, longitude: 106.9 });
+    vi.mocked(getCurrentPoint).mockRejectedValueOnce(new Error('denied'));
+    calls.length = 0;
+    expect((await actions.publishOffer({ destination: 'Зайсан', waitMinutes: 10, seats: 2 })).ok).toBe(false);
+    expect(calls).toEqual([]);
+  });
+
+  it('ignores passengers of an old offer that was never closed', async () => {
+    snapshot.routes = [route({ departureTime: new Date(Date.now() - 6 * 24 * 3600_000).toISOString() })];
+    await actions.refreshDriverData();
+    expect(useDriverStore.getState().requests).toEqual([]);
+  });
+
+  it('leaves seat counts to the database when a passenger cancels', async () => {
+    snapshot.bookings[1].status = 'CANCELLED';
+    await actions.refreshDriverData();
+    expect(calls).toEqual([]);
+    expect(useDriverStore.getState().requests.map((request) => request.status)).toEqual(['pending', 'declined']);
+  });
+
+  it('uses the server deadline for a request', async () => {
+    const deadline = new Date(Date.now() + 90_000).toISOString();
+    snapshot.bookings[0].expiresAt = deadline;
+    await actions.refreshDriverData();
+    expect(useDriverStore.getState().requests[0].expiresAt).toBe(Date.parse(deadline));
+  });
+
+  it('counts only the requests the server accepted', async () => {
+    await actions.refreshDriverData();
+    vi.mocked(fake.setBookingStatus).mockRejectedValueOnce(new Error('Захиалгын төлөв өөрчилж чадсангүй: Сул суудал үлдээгүй байна.'));
+    expect(await actions.acceptRequests(['b-1'])).toBe(0);
+    expect(useDriverStore.getState().syncError).toMatch(/Сул суудал/);
   });
 
   it('shows the database error instead of failing silently', async () => {

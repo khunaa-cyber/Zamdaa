@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
-import { Platform, StyleSheet, Text, View } from 'react-native';
+import { Platform, StyleSheet, View } from 'react-native';
 import MapView, { Marker, Polyline, PROVIDER_GOOGLE } from 'react-native-maps';
 
 import type { GeoPoint } from '@/features/maps/types';
 import { colors, radii } from '@/theme/tokens';
 import { mapFitKey, pointsFromFitKey } from '@/features/maps/map-fit';
 import type { GoogleRouteMapProps, MapMarkerSpec } from './GoogleRouteMap';
+import { MapMarkerView } from './IllustratedRouteMap';
 
 const ULAANBAATAR_REGION = {
   latitude: 47.9184,
@@ -18,7 +19,7 @@ const ULAANBAATAR_REGION = {
 const EMPTY_ROUTE: readonly GeoPoint[] = [];
 const EMPTY_MARKERS: readonly MapMarkerSpec[] = [];
 
-export function GoogleRouteMap({ origin, destination, routeCoordinates = EMPTY_ROUTE, compact = false, fill = false, routeColor = colors.primary, markers = EMPTY_MARKERS, onPressMap }: GoogleRouteMapProps) {
+export function GoogleRouteMap({ origin, destination, routeCoordinates = EMPTY_ROUTE, compact = false, fill = false, routeColor = colors.indigo, dashed = false, markers = EMPTY_MARKERS, onPressMap }: GoogleRouteMapProps) {
   const mapRef = useRef<MapView>(null);
   const [mapReady, setMapReady] = useState(false);
 
@@ -44,20 +45,18 @@ export function GoogleRouteMap({ origin, destination, routeCoordinates = EMPTY_R
         onMapReady={() => setMapReady(true)}
         mapType="standard"
         showsCompass={false}
-        showsPointsOfInterests
+        showsPointsOfInterests={false}
         toolbarEnabled={false}
         onPress={onPressMap ? (event) => onPressMap(event.nativeEvent.coordinate) : undefined}
         style={StyleSheet.absoluteFill}>
-        {origin ? <Marker coordinate={origin} pinColor={colors.primary} title="Эхлэх газар" /> : null}
-        {destination ? <Marker coordinate={destination} pinColor={colors.accent} title="Очих газар" /> : null}
+        {origin ? <Marker coordinate={origin} pinColor={colors.indigo} title="Эхлэх газар" /> : null}
+        {destination ? <Marker coordinate={destination} pinColor={colors.danger} title="Очих газар" /> : null}
         {routeCoordinates.length > 1 ? (
-          <Polyline coordinates={[...routeCoordinates]} strokeColor={routeColor} strokeWidth={5} />
+          <Polyline coordinates={[...routeCoordinates]} strokeColor={routeColor} strokeWidth={5} lineDashPattern={dashed ? [2, 9] : undefined} />
         ) : null}
         {markers.map((marker) => (
-          <Marker key={marker.id} coordinate={marker.coordinate} title={marker.title} onPress={marker.onPress}>
-            <View style={[styles.badge, { backgroundColor: marker.color }]}>
-              <Text style={styles.badgeText}>{marker.glyph ?? '•'}</Text>
-            </View>
+          <Marker key={marker.id} coordinate={marker.coordinate} anchor={{ x: 0.5, y: 0.5 }} title={marker.title} onPress={marker.onPress}>
+            <MapMarkerView marker={marker} />
           </Marker>
         ))}
       </MapView>
@@ -69,6 +68,4 @@ const styles = StyleSheet.create({
   wrapper: { height: 250, overflow: 'hidden', borderRadius: radii.xl, backgroundColor: colors.mapBackground },
   compact: { height: 190 },
   fill: { flex: 1, height: undefined, borderRadius: 0 },
-  badge: { minWidth: 30, height: 30, paddingHorizontal: 6, borderRadius: 15, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: colors.surface },
-  badgeText: { color: colors.surface, fontSize: 13, fontWeight: '900' },
 });

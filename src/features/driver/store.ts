@@ -57,6 +57,8 @@ type DriverState = {
   reset: () => void;
 };
 
+const STALE_OFFER_MS = 12 * 3600_000;
+
 const initial = () => ({
   source: 'demo' as DataSource,
   driverId: null as string | null,
@@ -247,7 +249,7 @@ export const useDriverStore = create<DriverState>((set, get) => ({
   ratePassenger: (requestId, stars) => set((state) => ({ ratings: { ...state.ratings, [requestId]: Math.max(1, Math.min(5, Math.round(stars))) } })),
 
   connectRemote: (driverId) =>
-    set({ ...initial(), source: 'supabase', driverId, routes: [], history: [], requests: [], syncing: true }),
+    set({ ...initial(), source: 'supabase', driverId, routes: [], history: [], requests: [], documents: [], syncing: true }),
 
   hydrate: (snapshot, now = Date.now()) =>
     set((state) => {
@@ -257,9 +259,13 @@ export const useDriverStore = create<DriverState>((set, get) => ({
       const requests: DriverRequest[] = snapshot.bookings.flatMap((booking) => {
         const route = byId.get(booking.routeId);
         if (!route || (route.status !== 'draft' && route.status !== 'published')) return [];
+        // An old one-off offer nobody closed must not mix with today's passengers.
+        if (!route.isRecurring && !tripIds.has(booking.id) && Date.parse(route.departureTime) < now - STALE_OFFER_MS) return [];
         const local = toLocalStatus(booking.status);
         const status: RequestStatus = tripIds.has(booking.id) && (local === 'accepted' || local === 'in_trip') ? 'in_trip' : local;
-        return [{ ...toRequestTemplate(booking, route), status, routeId: route.id, expiresAt: Date.parse(route.departureTime) }];
+        // The server sets the answer deadline; older rows fall back to the departure time.
+        const expiresAt = booking.expiresAt ? Date.parse(booking.expiresAt) : Date.parse(route.departureTime);
+        return [{ ...toRequestTemplate(booking, route), status, routeId: route.id, expiresAt }];
       });
       const offerRoute = live.filter((route) => !route.isRecurring && route.status === 'published' && Date.parse(route.departureTime) > now).at(-1);
       const offer: QuickOffer | null = offerRoute

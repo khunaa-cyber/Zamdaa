@@ -57,14 +57,14 @@ function stopElement(stop: GeoStop): HTMLElement {
 
 function carElement(): HTMLElement {
   const halo = document.createElement('div');
-  halo.style.cssText = 'width:44px;height:44px;border-radius:22px;display:flex;align-items:center;justify-content:center;background:rgba(91,76,230,.18);transform:translateY(22px)';
+  halo.style.cssText = 'width:44px;height:44px;border-radius:22px;display:flex;align-items:center;justify-content:center;background:rgba(53,37,205,.14);transform:translateY(22px)';
   const car = document.createElement('div');
   car.style.cssText = `width:28px;height:28px;border-radius:14px;background:${c.indigo};border:3px solid #fff;box-sizing:border-box`;
   halo.appendChild(car);
   return halo;
 }
 
-export function DriverGeoMap({ height, stops, car, route = EMPTY, radiusMeters, onPress, children, accessibilityLabel = 'Газрын зураг' }: DriverGeoMapProps) {
+export function DriverGeoMap({ height, stops, car, route = EMPTY, radiusMeters, radiusTone = 'indigo', onPress, children, accessibilityLabel = 'Газрын зураг' }: DriverGeoMapProps) {
   const element = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<google.maps.Map | null>(null);
   const libsRef = useRef<Libs | null>(null);
@@ -118,7 +118,7 @@ export function DriverGeoMap({ height, stops, car, route = EMPTY, radiusMeters, 
     const markers = stops.map((stop) => new libs.AdvancedMarkerElement({ map, position: toLatLng(stop.location), title: stop.label, content: stopElement(stop) }));
     const carMarker = car ? new libs.AdvancedMarkerElement({ map, position: toLatLng(car), title: 'Таны машин', content: carElement() }) : null;
     const line = route.length > 1 ? new libs.Polyline({ map, path: route.map(toLatLng), strokeColor: c.indigo, strokeOpacity: 1, strokeWeight: 5 }) : null;
-    const circle = car && radiusMeters ? new libs.Circle({ map, center: toLatLng(car), radius: radiusMeters, strokeColor: '#9BC23C', strokeWeight: 1.5, fillColor: c.lime, fillOpacity: 0.18 }) : null;
+    const circle = car && radiusMeters ? new libs.Circle({ map, center: toLatLng(car), radius: radiusMeters, strokeColor: radiusTone === 'lime' ? c.limePressed : c.indigoBorder, strokeWeight: 1.5, fillColor: radiusTone === 'lime' ? c.lime : c.indigo, fillOpacity: radiusTone === 'lime' ? 0.24 : 0.06 }) : null;
     const points = [...(car ? [car] : []), ...stops.map((stop) => stop.location), ...route];
     if (points.length === 1) {
       map.setCenter(toLatLng(points[0]));
@@ -155,7 +155,7 @@ export function DriverGeoMap({ height, stops, car, route = EMPTY, radiusMeters, 
 
 const styles = StyleSheet.create({
   wrap: { width: '100%', overflow: 'hidden', backgroundColor: c.mapLand, position: 'relative' },
-  overlay: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, alignItems: 'center', justifyContent: 'center', gap: 6, padding: 24, backgroundColor: 'rgba(243,238,229,0.85)' },
+  overlay: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, alignItems: 'center', justifyContent: 'center', gap: 6, padding: 24, backgroundColor: 'rgba(244,243,237,0.85)' },
   errorTitle: { fontSize: 14, fontWeight: '800', color: c.text },
   errorText: { fontSize: 12, color: c.muted, textAlign: 'center' },
 });

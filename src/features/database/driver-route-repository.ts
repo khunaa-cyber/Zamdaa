@@ -25,6 +25,7 @@ const routeSchema = z.object({
   origin: z.string(),
   destination: z.string(),
   departure_time: z.string(),
+  total_seats: z.number().int().positive(),
   available_seats: z.number().int().nonnegative(),
   max_detour_km: numericValueSchema,
   female_only: z.boolean(),
@@ -49,14 +50,9 @@ function minutesUntil(departureTime: string): number {
   return Number.isFinite(difference) ? Math.max(1, difference) : 1;
 }
 
-function routeDistanceKm(originHex: string, destinationHex: string): number {
-  const origin = decodePostgisPoint(originHex);
-  const destination = decodePostgisPoint(destinationHex);
-  if (!origin || !destination) return 1;
-  return Math.max(0.1, distanceBetweenPointsKm(origin, destination));
-}
 
-export async function listPublishedDrivers(womenOnly: boolean): Promise<readonly DriverSummary[]> {
+/** Open offers that have not departed yet; a driver never sees their own route. */
+export async function listPublishedDrivers(womenOnly: boolean, userId: string | null = null): Promise<readonly DriverSummary[]> {
   if (!supabase || !isSupabaseConfigured) {
     throw new Error('Supabase тохиргоо дутуу байна.');
   }
@@ -69,6 +65,7 @@ export async function listPublishedDrivers(womenOnly: boolean): Promise<readonly
       origin,
       destination,
       departure_time,
+      total_seats,
       available_seats,
       max_detour_km,
       female_only,
@@ -76,9 +73,11 @@ export async function listPublishedDrivers(womenOnly: boolean): Promise<readonly
     `)
     .eq('status', 'published')
     .gt('available_seats', 0)
+    .gt('departure_time', new Date().toISOString())
     .order('departure_time', { ascending: true })
     .limit(20);
 
+  if (userId) query = query.neq('driver_id', userId);
   if (womenOnly) query = query.eq('female_only', true);
 
   const { data, error } = await query;
@@ -93,18 +92,23 @@ export async function listPublishedDrivers(womenOnly: boolean): Promise<readonly
 
   return parsed.data.map((route) => {
     const profile = routeProfile(route.profiles);
+    const origin = decodePostgisPoint(route.origin);
+    const destination = decodePostgisPoint(route.destination);
     return {
       id: route.id,
       name: profile?.full_name?.trim() || 'Жолооч',
       rating: profile?.rating_avg ?? 0,
-      vehicle: 'Supabase-д бүртгэлтэй тээврийн хэрэгсэл',
-      plateNumber: '—',
+      vehicle: '',
+      plateNumber: '',
       availableSeats: route.available_seats,
       arrivalMinutes: minutesUntil(route.departure_time),
-      sharedDistanceKm: routeDistanceKm(route.origin, route.destination),
+      sharedDistanceKm: origin && destination ? Math.max(0.1, distanceBetweenPointsKm(origin, destination)) : 1,
       additionalDetourKm: route.max_detour_km,
+      maxDetourKm: route.max_detour_km,
       completedTrips: 0,
       verified: profile?.is_verified ?? false,
+      sharedBy: route.total_seats - route.available_seats + 1,
+      route: origin && destination ? { origin, destination } : undefined,
     } satisfies DriverSummary;
   });
 }
