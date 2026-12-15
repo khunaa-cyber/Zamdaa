@@ -1,0 +1,40 @@
+flowchart TB
+    subgraph Clients ["1. Хэрэглэгчийн давхарга (Clients)"]
+        PWA["Next.js PWA<br/>(Зорчигч ба Жолооч UI)"]
+        Dash["Impact Dashboard<br/>(SDG 11-12-13 KPI)"]
+        SMS["SMS / Хорооны суваг<br/>(Ухаалаг утасгүй үед)"]
+    end
+
+    subgraph App ["2. Апп логик ба API давхарга (Next.js API / Node.js)"]
+        Match["Matching Engine<br/>(Чиглэл, тойруу зам, цаг)"]
+        Price["Pricing & CO2 Core<br/>(Зардал хуваах & Net CO2)"]
+        State["Ride State Machine<br/>(Хүсэлт -> PIN -> Аялал)"]
+        Auth["Auth & KYC Guard<br/>(5 шаттай шалгалт)"]
+        Pay["Payment & Refund<br/>(QPay, Карт, Буцаан олголт)"]
+        Safety["Safety & SOS Hub<br/>(102, Шууд байршил)"]
+    end
+
+    subgraph Data ["3. Өгөгдлийн сан ба Realtime (Supabase)"]
+        PG[("PostgreSQL + PostGIS<br/>(Гео-өгөгдөл & Бичлэг)")]
+        RT(("Supabase Realtime<br/>(WebSocket суваг)"))
+        ST[("Supabase Storage<br/>(KYC баримтын зураг)")]
+        CRON["pg_cron Job<br/>(30 хоногт GPS устгах)"]
+    end
+
+    subgraph External ["4. Гадаад үйлчилгээнүүд (Adapters)"]
+        Map["Mapbox / Leaflet + OSRM<br/>(Газрын зураг & Чиглэл)"]
+        QPay["QPay Merchant API<br/>(QR төлбөр)"]
+        Notify["SMS / Push Gateway<br/>(Мэдэгдэл & SOS)"]
+    end
+
+    PWA --> Match & Price & State & Auth & Pay & Safety
+    Dash --> PG
+    SMS --> Match
+
+    Match --> PG & Map
+    Price --> PG
+    State --> PG & RT
+    Auth --> PG & ST
+    Pay --> PG & QPay
+    Safety --> PG & RT & Notify
+    CRON -.-> PG

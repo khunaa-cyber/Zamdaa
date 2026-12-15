@@ -1,0 +1,275 @@
+<!DOCTYPE html>
+<html lang="mn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Замдаа технологийн стек</title>
+<meta name="claude:search" content="Замдаа мобайл аппын технологийн стек ба тэдгээрийн хоорондын холбоо. Дэлгэц, төлөв, адаптер, гадаад үйлчилгээ гэсэн давхаргуудаар өгөгдөл хэрхэн урсдагийг эгнээ бүхий архитектурын диаграмаар харуулна. Технологи бүрийн үүрэг, хувилбар, кодын байршлыг хүснэгтээр тайлбарлана. Architecture diagram, tech stack overview.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: an engineering reference for the capstone team, calm and exact
+   IDEA the app's own route map: each data flow is a lane running left to right through the layers
+   PICTURE lane diagram, six flows across four layers, labelled arrows, planned parts dashed
+   COLOUR Zamdaa tokens: deep green ground for the head band, cream page, green #159A55 for Supabase/app, amber #F4B41A for Google
+   TYPE Inter Tight 800 titles + Inter text (both cover Cyrillic)
+   LAYOUT title band across the top, full-width diagram beneath; then flow steps beside the summary, then the full table */
+:root{color-scheme:light dark;--bg:light-dark(#F3F0E7,#0f1a16);--ink:light-dark(#12251E,#e9efe9);--mute:light-dark(#5d6a63,#9fb0a7);--card:light-dark(#ffffff,#16241f);--line:light-dark(#dcdcd3,#2a3b34);--green:light-dark(#159A55,#3fc27f);--deep:#0C2C21;--amber:light-dark(#c98a00,#F4B41A);--amberSoft:light-dark(#fff3ce,#3a2f10);--mint:light-dark(#e8f6ed,#16362a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:24px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2{font-family:"Inter Tight",Inter,sans-serif;letter-spacing:-.02em;line-height:1.05;text-wrap:balance;margin:0}
+h1{font-size:clamp(32px,5vw,50px);font-weight:800}
+h2{font-size:clamp(22px,2.6vw,28px);font-weight:700;margin-bottom:14px}
+p{margin:0 0 12px;max-width:68ch}
+code{font:13px/1.4 ui-monospace,Menlo,monospace;overflow-wrap:anywhere;background:var(--mint);padding:1px 5px;border-radius:5px}
+.band{padding-block:clamp(28px,4vw,56px);padding-left:max(5vw,16px);padding-right:max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+.head{background:var(--deep);color:#eef6f0}
+.head p{color:#bcd5c6;font-size:17px;margin-top:14px}
+.head code{background:#1d4434;color:#eef6f0}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:18px}
+.chip{border:1px solid #2f5a48;border-radius:999px;padding:5px 12px;font-size:14px;color:#dbeee2}
+.chip b{color:#F4B41A;font-weight:600}
+.diagram{background:var(--card);border-bottom:1px solid var(--line)}
+.scroll{overflow-x:auto}
+figure{margin:0}
+#lanes{display:block;width:100%;min-width:980px;height:auto}
+figcaption{color:var(--mute);font-size:14px;margin-top:12px;max-width:none}
+.key{display:flex;flex-wrap:wrap;gap:18px;font-size:14px;color:var(--mute);margin-top:10px}
+.key span{display:inline-flex;align-items:center;gap:7px}
+.sw{width:22px;height:14px;border-radius:4px;border:2px solid}
+.grid{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:clamp(24px,4vw,56px)}
+ol.steps{list-style:none;margin:0;padding:0;counter-reset:s}
+ol.steps li{counter-increment:s;position:relative;padding:0 0 16px 46px}
+ol.steps li::before{content:counter(s);position:absolute;left:0;top:-2px;width:30px;height:30px;border-radius:50%;background:var(--green);color:#fff;font-weight:700;display:grid;place-items:center;font-size:14px}
+ol.steps li:not(:last-child)::after{content:"";position:absolute;left:14px;top:30px;bottom:2px;width:2px;background:var(--line)}
+ol.steps b{display:block}
+ol.steps span{color:var(--mute);font-size:15px}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:20px}
+.panel h3{margin:0 0 8px;font:700 17px/1.3 "Inter Tight",Inter,sans-serif}
+.panel ul{margin:0 0 16px;padding-left:20px}
+.panel li{margin-bottom:6px}
+.warn{background:var(--amberSoft);border-color:color-mix(in srgb,var(--amber) 45%,transparent)}
+table{width:100%;border-collapse:collapse;font-size:15px;background:var(--card)}
+th,td{text-align:left;padding:10px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-weight:600;color:var(--mute);font-size:14px}
+td.v{white-space:nowrap;font-variant-numeric:tabular-nums}
+tr.grp td{background:var(--mint);font-weight:700;font-family:"Inter Tight",Inter,sans-serif}
+@media(max-width:860px){.grid{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){table{font-size:13px}th,td{padding:6px 4px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flex;justify-content:space-between;gap:12px;border:0;text-align:right}.stack td::before{content:attr(data-l);color:var(--mute);text-align:left;flex:none}.stack tr.grp td{display:block;text-align:left}.stack tr.grp td::before{content:none}}
+</style>
+</head>
+<body>
+
+<header class="band head">
+  <div class="wrap">
+    <h1>Замдаа: технологийн стек ба тэдгээрийн холбоо</h1>
+    <p>Нэг TypeScript код Expo-гоор iOS, Android, вэб дээр ажилладаг. Дэлгэцүүд өгөгдлөө шууд татдаггүй: төлөв ба хүсэлтийн давхаргаар дамжиж, <code>src/features</code> доторх адаптерууд Supabase болон Google руу хандана. Хөлс, CO₂, захиалгын төлөвийн дүрэм <code>packages/domain</code>-д тусдаа байна.</p>
+    <div class="chips">
+      <span class="chip">Expo SDK <b>58</b></span>
+      <span class="chip">React Native <b>0.88</b></span>
+      <span class="chip">React <b>19.3</b></span>
+      <span class="chip">TypeScript <b>6.0</b> strict</span>
+      <span class="chip">Supabase · PostGIS</span>
+      <span class="chip">Google Places · Routes</span>
+    </div>
+  </div>
+</header>
+
+<section class="band diagram">
+  <div class="wrap">
+    <h2>Өгөгдөл давхаргуудаар хэрхэн урсдаг вэ</h2>
+    <figure>
+      <div class="scroll"><svg id="lanes" role="img" aria-label="Зургаан урсгал: жолооч хайх, газар хайх, зам тооцоолох, газрын зураг харуулах, хөлс ба CO2 тооцох, одоогийн байршил. Урсгал бүр дэлгэцээс төлөв, адаптераар дамжин гадаад үйлчилгээ рүү очно."></svg></div>
+      <figcaption>Мөр бүр нэг урсгал, багана бүр нэг давхарга. Сум дээрх бичиг юу дамжихыг заана. Хариу нь ижил замаар буцна: жишээ нь Routes API-ийн polyline TanStack Query-д хадгалагдаж, газрын зураг дээр зурагдана. Тасархай хүрээ: production-д серверт шилжих хэсэг.</figcaption>
+      <div class="key">
+        <span><i class="sw" style="border-color:var(--green);background:var(--card)"></i>Апп доторх код</span>
+        <span><i class="sw" style="border-color:var(--green);background:var(--mint)"></i>Supabase</span>
+        <span><i class="sw" style="border-color:var(--amber);background:var(--amberSoft)"></i>Google / утасны үйлчилгээ</span>
+        <span><i class="sw" style="border-color:var(--mute);border-style:dashed"></i>Төлөвлөсөн</span>
+      </div>
+    </figure>
+  </div>
+</section>
+
+<section class="band">
+  <div class="wrap grid">
+    <div>
+      <h2>Зорчигч нэг аялал хайхад</h2>
+      <ol class="steps">
+        <li><b>Газраа бичнэ</b><span>PlaceSearchField 0.5 секунд хүлээгээд Google Places API (New) руу хүсэлт илгээнэ. Хайлт Улаанбаатарын 45 км радиуст чиглэгдэж, 5 хүртэл үр дүн буцна.</span></li>
+        <li><b>Эхлэх, очих газраа сонгоно</b><span>Сонгосон газрын координат нүүр дэлгэцийн төлөвт хадгалагдана. Эсвэл expo-location-оор одоогийн байршлыг авна.</span></li>
+        <li><b>Зам тооцоологдоно</b><span>useGoogleRoute (TanStack Query) Routes API-аас замын түгжрэлийг тооцсон зай, хугацаа, кодлогдсон polyline авна. 5 минут кэшлэнэ.</span></li>
+        <li><b>Газрын зураг дээр зурна</b><span>polyline-ийг тайлж, утсан дээр react-native-maps, вэб дээр Maps JavaScript API-аар маршрутыг зурна.</span></li>
+        <li><b>Хөлсийг тооцно</b><span>Бодит зайг packages/domain-ийн pricing руу өгч, зорчигч бүрийн хөлсийг гаргана.</span></li>
+        <li><b>Жолооч хайна</b><span>Маршрут Zustand store-д орж, Тохирох жолоочид дэлгэц Supabase-ийн driver_routes хүснэгтээс published, сул суудалтай маршрутуудыг уншина.</span></li>
+        <li><b>Аялал явагдана</b><span>Захиалгын төлөвийн шилжилтийг domain-ийн booking state machine шалгана. Одоохондоо төлөв зөвхөн тухайн төхөөрөмж дээр хадгалагдана.</span></li>
+      </ol>
+    </div>
+    <div>
+      <div class="panel">
+        <h3>Дүрмүүд хаана байх ёстой вэ</h3>
+        <ul>
+          <li>Дэлгэцүүд (<code>src/app</code>) зөвхөн угсарна; бизнесийн дүрэм <code>packages/domain</code>-д.</li>
+          <li>Гадаад үйлчилгээг зөвхөн адаптер дуудна: <code>supabase.ts</code>, <code>google-maps-service.ts</code>.</li>
+          <li>Демо өгөгдөл <code>src/features/demo</code>-д, дэлгэц дотор биш.</li>
+          <li>Production-д хөлс, төлбөр, захиалгын шилжилтийг сервер шийднэ.</li>
+        </ul>
+        <h3>Түлхүүрүүд (.env)</h3>
+        <ul>
+          <li><code>EXPO_PUBLIC_SUPABASE_URL</code>, <code>…_PUBLISHABLE_KEY</code></li>
+          <li><code>EXPO_PUBLIC_GOOGLE_MAPS_API_KEY</code>: Places, Routes, Maps JS</li>
+          <li><code>GOOGLE_MAPS_NATIVE_API_KEY</code>: custom build-ийн Google газрын зураг</li>
+        </ul>
+        <p style="margin:0;color:var(--mute);font-size:14px">EXPO_PUBLIC_ түлхүүр аппын кодонд орж ил харагддаг тул Google Cloud дээр API болон квотоор хязгаарлана.</p>
+      </div>
+      <div class="panel warn" style="margin-top:16px">
+        <h3>Анхаар: branch-ууд ялгаатай</h3>
+        <p style="margin:0">Энэ зураг <code>main</code> branch-ийг харуулж байна. <code>badrakh</code> branch нь Supabase болон Google Maps-ийн commit-уудаас өмнө салсан тул тэнд эдгээр урсгал байхгүй.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="band" style="padding-top:0">
+  <div class="wrap">
+    <h2>Технологи бүрийн үүрэг</h2>
+    <div class="scroll">
+      <table class="stack">
+        <thead><tr><th>Технологи</th><th>Хувилбар</th><th>Үүрэг</th><th>Кодын байршил</th></tr></thead>
+        <tbody id="rows"></tbody>
+      </table>
+    </div>
+  </div>
+</section>
+
+<section class="band" style="padding-top:0">
+  <div class="wrap grid">
+    <div class="panel">
+      <h3>Суулгасан ч одоогоор ашиглагдаагүй</h3>
+      <ul>
+        <li><code>expo-sqlite</code>, <code>expo-secure-store</code>, <code>expo-notifications</code>, <code>@expo/ui</code>: package.json-д байгаа ч кодоос дуудагдаагүй.</li>
+        <li><code>packages/domain</code>-ийн matcher engine: тестлэгдсэн ч дэлгэцэд холбогдоогүй. Жолоочийг одоохондоо Supabase-ийн дарааллаар харуулна.</li>
+        <li>Supabase-ийн 10 хүснэгтээс апп зөвхөн <code>driver_routes</code> болон <code>profiles</code>-ийг уншдаг.</li>
+      </ul>
+    </div>
+    <div class="panel">
+      <h3>Production-д нэмэгдэх</h3>
+      <ul>
+        <li>Next.js Route Handlers сервер: Places/Routes хүсэлтийг нууц түлхүүрээр дамжуулах, хөлс ба төлбөрийг баталгаажуулах.</li>
+        <li>Supabase Auth: одоо session хадгалахгүй, нэвтрэлтгүй ажиллаж байна.</li>
+        <li>Supabase Realtime: захиалга, GPS байршлыг төхөөрөмж хооронд синк хийх.</li>
+        <li>QPay, SMS, KYC: демо горимд зөвхөн дуурайлга.</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<script>
+{
+  const NS = 'http://www.w3.org/2000/svg';
+  const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+  // Layer columns: x position of each box column.
+  const cols = [{ x: 170, h: 'Дэлгэц ба компонент' }, { x: 440, h: 'Төлөв ба хүсэлт' }, { x: 710, h: 'Адаптер · src/features' }, { x: 980, h: 'Гадаад үйлчилгээ' }];
+  const BW = 180, BH = 54, TOP = 78, STEP = 82;
+
+  // kind: app | sb (Supabase) | ext (Google/device) | plan (dashed)
+  const lanes = [
+    { name: 'Жолооч хайх', boxes: [['Тохирох жолоочид', 'passenger/matches', 'app'], ['TanStack Query', 'getAvailableDrivers', 'app'], ['supabase-js', 'driver-route-repository', 'app'], ['Supabase', 'Postgres · PostGIS · RLS', 'sb']], arrows: ['асууна', 'дуудна', 'SELECT'] },
+    { name: 'Газар хайх', boxes: [['Хайлтын талбар', 'PlaceSearchField', 'app'], ['0.5с хүлээлт', 'debounce · abort', 'app'], ['google-maps-service', 'searchGooglePlaces', 'app'], ['Places API (New)', 'searchText', 'ext']], arrows: ['текст', 'хайх', 'POST'] },
+    { name: 'Зам тооцоолох', boxes: [['Нүүр · Маршрут', 'index · driver/publish', 'app'], ['TanStack Query', 'useGoogleRoute', 'app'], ['google-maps-service', 'computeGoogleRoute', 'app'], ['Routes API', 'computeRoutes', 'ext']], arrows: ['2 газар', 'дуудна', 'POST'] },
+    { name: 'Зураг харуулах', boxes: [['GoogleRouteMap', 'TripMap', 'app'], null, ['react-native-maps', 'вэб: js-api-loader', 'app'], ['Apple / Google Maps', 'Maps JavaScript API', 'ext']], arrows: ['цэг · polyline', null, 'tile'] },
+    { name: 'Хөлс · CO₂ · төлөв', boxes: [['Бүх дэлгэц', 'selectors', 'app'], ['Zustand', 'demo store', 'app'], ['packages/domain', 'pricing · co2 · booking', 'app'], ['Сервер (Next.js)', 'production-д', 'plan']], arrows: ['маршрут', 'тооцоолно', 'шилжинэ'] },
+    { name: 'Одоогийн байршил', boxes: [['Хайлтын талбар', 'PlaceSearchField', 'app'], null, ['expo-location', 'getCurrentPlace', 'app'], ['Утасны GPS', 'зөвшөөрөлтэй', 'ext']], arrows: ['товч', null, 'байршил'] },
+  ];
+
+  const W = 1170, H = TOP + lanes.length * STEP + 8;
+  const fill = { app: 'var(--card)', sb: 'var(--mint)', ext: 'var(--amberSoft)', plan: 'none' };
+  const stroke = { app: 'var(--green)', sb: 'var(--green)', ext: 'var(--amber)', plan: 'var(--mute)' };
+
+  let out = `<defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="var(--mute)"/></marker></defs>`;
+
+  cols.forEach((c) => {
+    out += `<text x="${c.x + BW / 2}" y="34" text-anchor="middle" font-size="14" font-weight="700" fill="var(--ink)">${esc(c.h)}</text>`;
+    out += `<line x1="${c.x}" y1="46" x2="${c.x + BW}" y2="46" stroke="var(--line)" stroke-width="2"/>`;
+  });
+
+  lanes.forEach((lane, i) => {
+    const y = TOP + i * STEP;
+    const mid = y + BH / 2;
+    if (i % 2 === 0) out += `<rect x="0" y="${y - 12}" width="${W}" height="${STEP - 4}" fill="var(--bg)" opacity=".55" rx="10"/>`;
+    out += `<text x="12" y="${mid + 5}" font-size="14" font-weight="700" fill="var(--ink)">${esc(lane.name)}</text>`;
+
+    // Arrows: from each box to the next present box.
+    const present = lane.boxes.map((b, j) => (b ? j : -1)).filter((j) => j >= 0);
+    for (let k = 0; k < present.length - 1; k++) {
+      const a = present[k], b = present[k + 1];
+      const x1 = cols[a].x + BW, x2 = cols[b].x - 4;
+      const label = lane.arrows[a] ?? lane.arrows[b - 1];
+      out += `<line x1="${x1}" y1="${mid}" x2="${x2}" y2="${mid}" stroke="var(--mute)" stroke-width="1.6" marker-end="url(#ah)"${lane.boxes[b][2] === 'plan' ? ' stroke-dasharray="5 4"' : ''}/>`;
+      const lx = b - a > 1 ? cols[a + 1].x + BW / 2 : (x1 + x2) / 2;
+      if (label) out += `<text x="${lx}" y="${mid - 8}" text-anchor="middle" font-size="12" fill="var(--mute)" style="paint-order:stroke;stroke:var(--card);stroke-width:4px">${esc(label)}</text>`;
+    }
+
+    lane.boxes.forEach((b, j) => {
+      if (!b) return;
+      const [t, s, kind] = b;
+      const x = cols[j].x;
+      out += `<rect x="${x}" y="${y}" width="${BW}" height="${BH}" rx="10" fill="${fill[kind]}" stroke="${stroke[kind]}" stroke-width="2"${kind === 'plan' ? ' stroke-dasharray="6 5"' : ''}/>`;
+      out += `<text x="${x + 14}" y="${y + 23}" font-size="14" font-weight="700" fill="var(--ink)">${esc(t)}</text>`;
+      out += `<text x="${x + 14}" y="${y + 42}" font-size="12" fill="var(--mute)">${esc(s)}</text>`;
+    });
+  });
+
+  const svg = document.getElementById('lanes');
+  svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+  svg.setAttribute('xmlns', NS);
+  svg.innerHTML = out;
+
+  const groups = [
+    ['Платформ', [
+      ['Expo', '~58.1', 'iOS, Android (Expo Go), вэбийг нэг кодоор ажиллуулна', 'app.json · app.config.ts'],
+      ['React Native · React', '0.88 · 19.3', 'UI компонент, React Compiler идэвхтэй', 'src/components'],
+      ['react-native-web', '~0.21', 'Ижил компонентыг хөтөч дээр харуулна', '*.web.tsx'],
+      ['TypeScript (strict)', '~6.0', 'Төрөл шалгалт, any хориотой', 'tsconfig.json'],
+    ]],
+    ['Навигаци ба UI', [
+      ['Expo Router', '~58.0', 'Файлд суурилсан дэлгэцүүд, Stack навигаци', 'src/app'],
+      ['Safe area · gesture · screens', '5.11 · 3.3 · 4.30', 'Дэлгэцийн ирмэг, шилжилт, мэдрэгч', 'src/app/_layout.tsx'],
+      ['Reanimated · expo-image', '4.7 · ~58.0', 'Хөдөлгөөнт дүрс, зураг', 'src/components/animated-icon.tsx'],
+      ['Design tokens', '—', 'Өнгө, зай, радиус нэг газарт', 'src/theme/tokens.ts'],
+    ]],
+    ['Төлөв ба өгөгдөл', [
+      ['Zustand', '^5.1', 'Аяллын төлөв: маршрут, жолооч, захиалга, төлбөр', 'src/features/demo/store.ts'],
+      ['TanStack Query', '^5.108', 'Async хүсэлт, кэш, loading/error төлөв', 'passenger/matches · use-google-route.ts'],
+      ['react-hook-form + Zod', '^7.92 · ^4.6', 'Маягтын утга ба хариуг шалгах', 'index.tsx · driver/publish.tsx · repository'],
+      ['packages/domain', 'дотоод', 'Хөлс, CO₂, захиалгын state machine (Vitest тесттэй)', 'packages/domain/src'],
+    ]],
+    ['Backend', [
+      ['Supabase (supabase-js)', '^2.119', 'Нийтлэгдсэн маршрут, жолоочийн профайл унших', 'src/features/database'],
+      ['PostgreSQL + PostGIS', 'migration', '10 хүснэгт, RLS бодлого, байршлын цэг', 'supabase/migrations'],
+    ]],
+    ['Газрын зураг', [
+      ['Google Places API (New)', 'REST', 'Газар хайх, УБ-д чиглэсэн', 'google-maps-service.ts'],
+      ['Google Routes API', 'REST', 'Түгжрэлийг тооцсон зай, хугацаа, polyline', 'google-maps-service.ts'],
+      ['react-native-maps', '1.29', 'Утсан дээрх зураг: Android Google, iOS Apple', 'GoogleRouteMap.native.tsx'],
+      ['@googlemaps/js-api-loader', '^2.1', 'Вэб дээрх интерактив Google Map', 'GoogleRouteMap.web.tsx'],
+      ['expo-location', '~58.0', 'Одоогийн байршил, хаяг', 'google-maps-service.ts'],
+    ]],
+    ['Чанар', [
+      ['Vitest', '^5.1', 'Domain, polyline, PostGIS тест (35 тест)', 'npm test'],
+      ['ESLint (eslint-config-expo)', '^9', 'Кодын дүрэм шалгах', 'npm run lint'],
+    ]],
+  ];
+
+  document.getElementById('rows').innerHTML = groups.map(([g, items]) =>
+    `<tr class="grp"><td colspan="4">${esc(g)}</td></tr>` +
+    items.map(([n, v, r, w]) => `<tr><td data-l="Технологи"><b>${esc(n)}</b></td><td class="v" data-l="Хувилбар">${esc(v)}</td><td data-l="Үүрэг">${esc(r)}</td><td data-l="Код"><code>${esc(w)}</code></td></tr>`).join('')
+  ).join('');
+}
+</script>
+</body>
+</html>

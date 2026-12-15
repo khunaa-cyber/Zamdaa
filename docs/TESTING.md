@@ -15,9 +15,9 @@ Domain tests cover one/multiple passengers, fare rounding and cap, waiting fees,
 ## Manual Expo Go smoke test
 
 1. Open the QR code and confirm the home screen appears after the splash.
-2. Enter text locations, open `Нүүр → Жолооч хайх`, and confirm the published Supabase route appears with the `Supabase live data` label.
+2. Enter text locations, open `Нүүр → Такси хайх`, and confirm the published Supabase route appears with the `Supabase live data` label.
 3. Complete `Хүсэлт илгээх → Аялал дуусгах → Төлбөр → Баримт`. Confirm these remain visibly marked as demo operations.
-4. From bottom navigation open `Жолооч`, complete all five demo checks, publish a route, accept the request, advance through PIN and completion, then inspect earnings.
+4. Tap the top-right profile icon, choose `Жолооч болох`, complete all five demo checks, publish a route, accept the request, advance through PIN and completion, then inspect earnings.
 5. Switch roles and reset the demo in `Профайл`.
 6. Repeat at narrow and large phone sizes, with a screen reader if available.
 

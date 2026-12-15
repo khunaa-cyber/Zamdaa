@@ -1,0 +1,139 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 916" width="1600" height="916" font-family="Inter, 'Helvetica Neue', Arial, sans-serif" role="img" aria-label="Замдаа аппын архитектурын диаграм">
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#0C2C21"/></marker></defs>
+<rect width="1600" height="916" fill="#F3F0E7"/>
+<text x="24" y="52" font-size="32" fill="#0C2C21" font-weight="800" text-anchor="start">Замдаа: системийн архитектур</text>
+<text x="24" y="82" font-size="16" fill="#56625B" font-weight="400" text-anchor="start">Нэг TypeScript код iOS, Android, вэб дээр ажиллана. Сум нь дуудах чиглэлийг заана.</text>
+<rect x="985" y="38" width="18" height="18" rx="4" fill="#FFFFFF" stroke="#159A55" stroke-width="1.5"/>
+<text x="1010" y="52" font-size="14" fill="#12251E" font-weight="400" text-anchor="start">Аппын код</text>
+<rect x="1107" y="38" width="18" height="18" rx="4" fill="#DDF3E6" stroke="#159A55" stroke-width="1.5"/>
+<text x="1132" y="52" font-size="14" fill="#12251E" font-weight="400" text-anchor="start">Supabase</text>
+<rect x="1221" y="38" width="18" height="18" rx="4" fill="#FFF3CE" stroke="#C98A00" stroke-width="1.5"/>
+<text x="1246" y="52" font-size="14" fill="#12251E" font-weight="400" text-anchor="start">Гадаад үйлчилгээ, төхөөрөмж</text>
+<rect x="1471" y="38" width="18" height="18" rx="4" fill="#FFFFFF" stroke="#8A958F" stroke-width="1.5" stroke-dasharray="4 3"/>
+<text x="1496" y="52" font-size="14" fill="#12251E" font-weight="400" text-anchor="start">Хийгдээгүй</text>
+<rect x="24" y="108" width="1552" height="116" rx="18" fill="#E9E5D8" stroke="none" stroke-width="1.5"/>
+<text x="44" y="162.0" font-size="17" fill="#12251E" font-weight="700" text-anchor="start">Дэлгэц</text>
+<text x="44" y="184.0" font-size="13" fill="#56625B" font-weight="400" text-anchor="start">src/app</text>
+<text x="44" y="202.0" font-size="13" fill="#56625B" font-weight="400" text-anchor="start">src/components</text>
+<rect x="24" y="276" width="1552" height="96" rx="18" fill="#E9E5D8" stroke="none" stroke-width="1.5"/>
+<text x="44" y="320.0" font-size="17" fill="#12251E" font-weight="700" text-anchor="start">Төлөв, хүсэлт</text>
+<text x="44" y="342.0" font-size="13" fill="#56625B" font-weight="400" text-anchor="start">src/features</text>
+<rect x="24" y="424" width="1552" height="140" rx="18" fill="#E9E5D8" stroke="none" stroke-width="1.5"/>
+<text x="44" y="490.0" font-size="17" fill="#12251E" font-weight="700" text-anchor="start">Дүрэм, адаптер</text>
+<text x="44" y="512.0" font-size="13" fill="#56625B" font-weight="400" text-anchor="start">packages/domain</text>
+<text x="44" y="530.0" font-size="13" fill="#56625B" font-weight="400" text-anchor="start">src/features</text>
+<rect x="24" y="616" width="1552" height="116" rx="18" fill="#E9E5D8" stroke="none" stroke-width="1.5"/>
+<text x="44" y="670.0" font-size="17" fill="#12251E" font-weight="700" text-anchor="start">Үйлчилгээ</text>
+<text x="44" y="692.0" font-size="13" fill="#56625B" font-weight="400" text-anchor="start">аппын гадна</text>
+<rect x="24" y="784" width="1552" height="108" rx="18" fill="#F8F6F0" stroke="#8A958F" stroke-width="1.5" stroke-dasharray="7 6"/>
+<text x="44" y="834.0" font-size="17" fill="#12251E" font-weight="700" text-anchor="start">Төлөвлөсөн</text>
+<text x="44" y="856.0" font-size="13" fill="#56625B" font-weight="400" text-anchor="start">хараахан байхгүй</text>
+<rect x="220" y="128" width="200" height="76" rx="12" fill="#FFFFFF" stroke="#159A55" stroke-width="1.5"/>
+<text x="320.0" y="162.0" font-size="17" fill="#12251E" font-weight="700" text-anchor="middle">Нэвтрэлт</text>
+<text x="320.0" y="184.0" font-size="14" fill="#56625B" font-weight="400" text-anchor="middle">нэвтрэх, бүртгүүлэх</text>
+<rect x="448" y="128" width="200" height="76" rx="12" fill="#FFFFFF" stroke="#159A55" stroke-width="1.5"/>
+<text x="548.0" y="162.0" font-size="17" fill="#12251E" font-weight="700" text-anchor="middle">Зорчигч</text>
+<text x="548.0" y="184.0" font-size="14" fill="#56625B" font-weight="400" text-anchor="middle">хайх, сонгох, аялах</text>
+<rect x="676" y="128" width="200" height="76" rx="12" fill="#FFFFFF" stroke="#159A55" stroke-width="1.5"/>
+<text x="776.0" y="162.0" font-size="17" fill="#12251E" font-weight="700" text-anchor="middle">Төлбөр</text>
+<text x="776.0" y="184.0" font-size="14" fill="#56625B" font-weight="400" text-anchor="middle">демо QR, баримт, CO₂</text>
+<rect x="904" y="128" width="200" height="76" rx="12" fill="#FFFFFF" stroke="#159A55" stroke-width="1.5"/>
+<text x="1004.0" y="162.0" font-size="17" fill="#12251E" font-weight="700" text-anchor="middle">Профайл</text>
+<text x="1004.0" y="184.0" font-size="14" fill="#56625B" font-weight="400" text-anchor="middle">засвар, аяллын түүх</text>
+<rect x="1132" y="128" width="200" height="76" rx="12" fill="#FFFFFF" stroke="#159A55" stroke-width="1.5"/>
+<text x="1232.0" y="162.0" font-size="17" fill="#12251E" font-weight="700" text-anchor="middle">Жолооч</text>
+<text x="1232.0" y="184.0" font-size="14" fill="#56625B" font-weight="400" text-anchor="middle">чиглэл, хүсэлт, орлого</text>
+<rect x="1360" y="128" width="200" height="76" rx="12" fill="#FFFFFF" stroke="#159A55" stroke-width="1.5"/>
+<text x="1460.0" y="162.0" font-size="17" fill="#12251E" font-weight="700" text-anchor="middle">Газрын зургийн UI</text>
+<text x="1460.0" y="184.0" font-size="14" fill="#56625B" font-weight="400" text-anchor="middle">хайлт, маршрут</text>
+<rect x="220" y="290" width="428" height="68" rx="12" fill="#FFFFFF" stroke="#159A55" stroke-width="1.5"/>
+<text x="434.0" y="320.0" font-size="17" fill="#12251E" font-weight="700" text-anchor="middle">Zustand</text>
+<text x="434.0" y="342.0" font-size="14" fill="#56625B" font-weight="400" text-anchor="middle">нэвтрэлт, зорчигч, жолооч, профайлын төлөв</text>
+<rect x="676" y="290" width="586" height="68" rx="12" fill="#FFFFFF" stroke="#159A55" stroke-width="1.5"/>
+<text x="969.0" y="320.0" font-size="17" fill="#12251E" font-weight="700" text-anchor="middle">TanStack Query</text>
+<text x="969.0" y="342.0" font-size="14" fill="#56625B" font-weight="400" text-anchor="middle">жолооч, профайл, маршрутын хүсэлт ба кэш</text>
+<rect x="220" y="440" width="200" height="108" rx="12" fill="#FFFFFF" stroke="#159A55" stroke-width="1.5"/>
+<text x="320.0" y="470.0" font-size="17" fill="#12251E" font-weight="700" text-anchor="middle">Бизнес дүрэм</text>
+<text x="320.0" y="492.0" font-size="14" fill="#56625B" font-weight="400" text-anchor="middle">үнэ, CO₂</text>
+<text x="320.0" y="512.0" font-size="14" fill="#56625B" font-weight="400" text-anchor="middle">тааруулалт, захиалга:</text>
+<text x="320.0" y="532.0" font-size="14" fill="#56625B" font-weight="400" text-anchor="middle">тесттэй, холбоогүй</text>
+<rect x="448" y="440" width="200" height="108" rx="12" fill="#FFFFFF" stroke="#159A55" stroke-width="1.5"/>
+<text x="548.0" y="480.0" font-size="17" fill="#12251E" font-weight="700" text-anchor="middle">Нэвтрэлт</text>
+<text x="548.0" y="502.0" font-size="14" fill="#56625B" font-weight="400" text-anchor="middle">auth/service</text>
+<text x="548.0" y="522.0" font-size="14" fill="#56625B" font-weight="400" text-anchor="middle">supabase клиент</text>
+<rect x="676" y="440" width="200" height="108" rx="12" fill="#FFFFFF" stroke="#159A55" stroke-width="1.5"/>
+<text x="776.0" y="480.0" font-size="17" fill="#12251E" font-weight="700" text-anchor="middle">Өгөгдлийн хүсэлт</text>
+<text x="776.0" y="502.0" font-size="14" fill="#56625B" font-weight="400" text-anchor="middle">profile-repository</text>
+<text x="776.0" y="522.0" font-size="14" fill="#56625B" font-weight="400" text-anchor="middle">driver-route-repository</text>
+<rect x="904" y="440" width="200" height="108" rx="12" fill="#FFFFFF" stroke="#56625B" stroke-width="1.5"/>
+<text x="1004.0" y="480.0" font-size="17" fill="#12251E" font-weight="700" text-anchor="middle">Демо өгөгдөл</text>
+<text x="1004.0" y="502.0" font-size="14" fill="#56625B" font-weight="400" text-anchor="middle">түлхүүргүй үед;</text>
+<text x="1004.0" y="522.0" font-size="14" fill="#56625B" font-weight="400" text-anchor="middle">жолоочийн талд үргэлж</text>
+<rect x="1132" y="440" width="200" height="108" rx="12" fill="#FFFFFF" stroke="#159A55" stroke-width="1.5"/>
+<text x="1232.0" y="490.0" font-size="17" fill="#12251E" font-weight="700" text-anchor="middle">Байршил, маршрут</text>
+<text x="1232.0" y="512.0" font-size="14" fill="#56625B" font-weight="400" text-anchor="middle">google-maps-service</text>
+<rect x="1360" y="440" width="200" height="108" rx="12" fill="#FFFFFF" stroke="#159A55" stroke-width="1.5"/>
+<text x="1460.0" y="480.0" font-size="17" fill="#12251E" font-weight="700" text-anchor="middle">Зураг харуулах</text>
+<text x="1460.0" y="502.0" font-size="14" fill="#56625B" font-weight="400" text-anchor="middle">react-native-maps</text>
+<text x="1460.0" y="522.0" font-size="14" fill="#56625B" font-weight="400" text-anchor="middle">вэб: Maps JS loader</text>
+<rect x="448" y="636" width="200" height="76" rx="12" fill="#DDF3E6" stroke="#159A55" stroke-width="1.5"/>
+<text x="548.0" y="670.0" font-size="17" fill="#12251E" font-weight="700" text-anchor="middle">Supabase Auth</text>
+<text x="548.0" y="692.0" font-size="14" fill="#56625B" font-weight="400" text-anchor="middle">и-мэйл, нууц үг</text>
+<rect x="676" y="636" width="200" height="76" rx="12" fill="#DDF3E6" stroke="#159A55" stroke-width="1.5"/>
+<text x="776.0" y="670.0" font-size="17" fill="#12251E" font-weight="700" text-anchor="middle">Supabase Database</text>
+<text x="776.0" y="692.0" font-size="14" fill="#56625B" font-weight="400" text-anchor="middle">PostgreSQL, PostGIS</text>
+<rect x="904" y="636" width="200" height="76" rx="12" fill="#FFF3CE" stroke="#C98A00" stroke-width="1.5"/>
+<text x="1004.0" y="670.0" font-size="17" fill="#12251E" font-weight="700" text-anchor="middle">Утасны GPS</text>
+<text x="1004.0" y="692.0" font-size="14" fill="#56625B" font-weight="400" text-anchor="middle">зөвшөөрөл авсны дараа</text>
+<rect x="1132" y="636" width="200" height="76" rx="12" fill="#FFF3CE" stroke="#C98A00" stroke-width="1.5"/>
+<text x="1232.0" y="670.0" font-size="17" fill="#12251E" font-weight="700" text-anchor="middle">Google API</text>
+<text x="1232.0" y="692.0" font-size="14" fill="#56625B" font-weight="400" text-anchor="middle">Places, Routes</text>
+<rect x="1360" y="636" width="200" height="76" rx="12" fill="#FFF3CE" stroke="#C98A00" stroke-width="1.5"/>
+<text x="1460.0" y="670.0" font-size="17" fill="#12251E" font-weight="700" text-anchor="middle">Газрын зураг</text>
+<text x="1460.0" y="692.0" font-size="14" fill="#56625B" font-weight="400" text-anchor="middle">Apple Maps, Google Maps</text>
+<rect x="220" y="802" width="200" height="72" rx="12" fill="#FFFFFF" stroke="#8A958F" stroke-width="1.5" stroke-dasharray="6 5"/>
+<text x="320.0" y="834.0" font-size="17" fill="#12251E" font-weight="700" text-anchor="middle">Next.js сервер</text>
+<text x="320.0" y="856.0" font-size="14" fill="#56625B" font-weight="400" text-anchor="middle">үнэ, төлбөрийг батлах</text>
+<rect x="448" y="802" width="200" height="72" rx="12" fill="#FFFFFF" stroke="#8A958F" stroke-width="1.5" stroke-dasharray="6 5"/>
+<text x="548.0" y="834.0" font-size="17" fill="#12251E" font-weight="700" text-anchor="middle">Realtime</text>
+<text x="548.0" y="856.0" font-size="14" fill="#56625B" font-weight="400" text-anchor="middle">захиалга, байршил</text>
+<rect x="676" y="802" width="200" height="72" rx="12" fill="#FFFFFF" stroke="#8A958F" stroke-width="1.5" stroke-dasharray="6 5"/>
+<text x="776.0" y="834.0" font-size="17" fill="#12251E" font-weight="700" text-anchor="middle">Чиглэл тааруулах</text>
+<text x="776.0" y="856.0" font-size="14" fill="#56625B" font-weight="400" text-anchor="middle">PostGIS-ээр</text>
+<rect x="904" y="802" width="200" height="72" rx="12" fill="#FFFFFF" stroke="#8A958F" stroke-width="1.5" stroke-dasharray="6 5"/>
+<text x="1004.0" y="834.0" font-size="17" fill="#12251E" font-weight="700" text-anchor="middle">QPay</text>
+<text x="1004.0" y="856.0" font-size="14" fill="#56625B" font-weight="400" text-anchor="middle">бодит төлбөр</text>
+<rect x="1132" y="802" width="200" height="72" rx="12" fill="#FFFFFF" stroke="#8A958F" stroke-width="1.5" stroke-dasharray="6 5"/>
+<text x="1232.0" y="834.0" font-size="17" fill="#12251E" font-weight="700" text-anchor="middle">KYC</text>
+<text x="1232.0" y="856.0" font-size="14" fill="#56625B" font-weight="400" text-anchor="middle">жолооч баталгаажуулах</text>
+<rect x="1360" y="802" width="200" height="72" rx="12" fill="#FFFFFF" stroke="#8A958F" stroke-width="1.5" stroke-dasharray="6 5"/>
+<text x="1460.0" y="834.0" font-size="17" fill="#12251E" font-weight="700" text-anchor="middle">SMS, дуудлага, SOS</text>
+<text x="1460.0" y="856.0" font-size="14" fill="#56625B" font-weight="400" text-anchor="middle">бодит холболт</text>
+<path d="M434 224V288" fill="none" stroke="#0C2C21" stroke-width="2" marker-end="url(#a)"/>
+<path d="M969 224V288" fill="none" stroke="#0C2C21" stroke-width="2" marker-end="url(#a)"/>
+<text x="446" y="252" font-size="13" fill="#12251E" font-weight="400" text-anchor="start">унших, өөрчлөх</text>
+<text x="981" y="252" font-size="13" fill="#12251E" font-weight="400" text-anchor="start">өгөгдөл авах</text>
+<path d="M320 358V438" fill="none" stroke="#0C2C21" stroke-width="2" marker-end="url(#a)"/>
+<text x="332" y="394" font-size="13" fill="#12251E" font-weight="400" text-anchor="start">тооцоолох</text>
+<path d="M548 361V437" fill="none" stroke="#0C2C21" stroke-width="2" marker-end="url(#a)" marker-start="url(#a)"/>
+<text x="560" y="394" font-size="13" fill="#12251E" font-weight="400" text-anchor="start">session</text>
+<path d="M776 358V438" fill="none" stroke="#0C2C21" stroke-width="2" marker-end="url(#a)"/>
+<text x="788" y="394" font-size="13" fill="#12251E" font-weight="400" text-anchor="start">жолооч, профайл</text>
+<path d="M1190 358V438" fill="none" stroke="#0C2C21" stroke-width="2" marker-end="url(#a)"/>
+<text x="1180" y="394" font-size="13" fill="#12251E" font-weight="400" text-anchor="end">зам тооцох</text>
+<path d="M1400 204V250H1300V438" fill="none" stroke="#0C2C21" stroke-width="2" marker-end="url(#a)"/>
+<text x="1308" y="394" font-size="13" fill="#12251E" font-weight="400" text-anchor="start">газар хайх</text>
+<path d="M1480 204V438" fill="none" stroke="#0C2C21" stroke-width="2" marker-end="url(#a)"/>
+<text x="1490" y="394" font-size="13" fill="#12251E" font-weight="400" text-anchor="start">зурах</text>
+<path d="M876 494.0H902" fill="none" stroke="#0C2C21" stroke-width="2" marker-end="url(#a)" stroke-dasharray="5 4"/>
+<path d="M1132 494.0H1106" fill="none" stroke="#0C2C21" stroke-width="2" marker-end="url(#a)" stroke-dasharray="5 4"/>
+<path d="M548 548V634" fill="none" stroke="#0C2C21" stroke-width="2" marker-end="url(#a)"/>
+<path d="M776 548V634" fill="none" stroke="#0C2C21" stroke-width="2" marker-end="url(#a)"/>
+<path d="M1250 548V634" fill="none" stroke="#0C2C21" stroke-width="2" marker-end="url(#a)"/>
+<path d="M1460 548V634" fill="none" stroke="#0C2C21" stroke-width="2" marker-end="url(#a)"/>
+<path d="M1170 548V590H1004V634" fill="none" stroke="#0C2C21" stroke-width="2" marker-end="url(#a)"/>
+<text x="560" y="596" font-size="13" fill="#12251E" font-weight="400" text-anchor="start">нэвтрэх</text>
+<text x="788" y="596" font-size="13" fill="#12251E" font-weight="400" text-anchor="start">profiles, driver_routes</text>
+<text x="1014" y="608" font-size="13" fill="#12251E" font-weight="400" text-anchor="start">expo-location</text>
+<text x="1262" y="596" font-size="13" fill="#12251E" font-weight="400" text-anchor="start">HTTPS</text>
+</svg>
