@@ -36,7 +36,7 @@ type DemoStore = {
   setPaymentMethod: (method: DemoPaymentMethod) => void;
   completePayment: () => void;
   setImpactAnswer: (answer: ImpactAnswer) => void;
-  approveDriver: () => void;
+  setDriverApproved: (approved: boolean) => void;
   /** Clears the finished booking so the next search starts clean. */
   resetTrip: () => void;
   resetDemo: () => void;
@@ -68,7 +68,7 @@ export const useDemoStore = create<DemoStore>((set) => ({
   setPaymentMethod: (paymentMethod) => set({ paymentMethod }),
   completePayment: () => set({ paymentCompleted: true, bookingStatus: 'COMPLETED' }),
   setImpactAnswer: (impactAnswer) => set({ impactAnswer }),
-  approveDriver: () => set({ driverApproved: true }),
+  setDriverApproved: (driverApproved) => set({ driverApproved }),
   resetTrip: () =>
     set({
       selectedDriver: null,

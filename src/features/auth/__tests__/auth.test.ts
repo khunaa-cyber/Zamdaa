@@ -44,6 +44,13 @@ describe('toAuthMessage', () => {
     expect(toAuthMessage({ code: '23505' })).toContain('утасны дугаар');
   });
 
+  it('explains a temporary server outage', () => {
+    const outage = 'Сервер түр ажиллахгүй байна. Хэдэн минутын дараа дахин оролдоно уу.';
+    expect(toAuthMessage({ message: 'server error', status: 526 })).toBe(outage);
+    expect(toAuthMessage({ message: '{}', status: 503 })).toBe(outage);
+    expect(toAuthMessage({ message: 'Database error saving new user', status: 500 })).toBe('Алдаа гарлаа. Дахин оролдоно уу.');
+  });
+
   it('falls back to a generic message', () => {
     expect(toAuthMessage({ message: 'something odd' })).toBe('Алдаа гарлаа. Дахин оролдоно уу.');
     expect(toAuthMessage(null)).toBe('Тодорхойгүй алдаа гарлаа. Дахин оролдоно уу.');

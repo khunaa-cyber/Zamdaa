@@ -15,6 +15,7 @@ import { StatusBadge } from '@/components/ui/StatusBadge';
 import { signOut } from '@/features/auth/service';
 import { useAuthStore } from '@/features/auth/store';
 import { isSupabaseConfigured } from '@/features/database/supabase';
+import { forgetDriverApproval } from '@/features/demo/driver-approval';
 import { useDemoStore } from '@/features/demo/store';
 import { useDriverStore } from '@/features/driver/store';
 import { demoDriverVehicle, demoTripHistory } from '@/features/profile/fixtures';
@@ -53,6 +54,7 @@ export default function ProfileScreen() {
   }
 
   function resetAll() {
+    forgetDriverApproval();
     resetDemo();
     resetProfile();
     useDriverStore.getState().reset();

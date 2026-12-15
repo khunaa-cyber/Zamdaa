@@ -7,6 +7,7 @@ import { AppText } from '@/components/ui/AppText';
 import { BottomNav } from '@/components/ui/BottomNav';
 import { ScreenContainer } from '@/components/ui/ScreenContainer';
 import { ScreenHeader } from '@/components/ui/ScreenHeader';
+import { approveCurrentDriver } from '@/features/demo/driver-approval';
 import { demoVerificationSteps } from '@/features/demo/fixtures';
 import { useDemoStore } from '@/features/demo/store';
 import { goBack } from '@/features/ui/navigation';
@@ -14,14 +15,13 @@ import { colors, radii, spacing } from '@/theme/tokens';
 
 export default function DriverOnboardingScreen() {
   const [step, setStep] = useState(0);
-  const approveDriver = useDemoStore((state) => state.approveDriver);
   const setRole = useDemoStore((state) => state.setRole);
   const item = demoVerificationSteps[step];
   const lastStep = step === demoVerificationSteps.length - 1;
 
   function next() {
     if (lastStep) {
-      approveDriver();
+      approveCurrentDriver();
       setRole('driver');
       router.replace('/driver');
       return;
