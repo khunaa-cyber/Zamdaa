@@ -9,6 +9,7 @@ The schema lives in `supabase/migrations/`, applied in this order:
 | `202612020001_initial_zamdaa_schema.sql` | Profiles, KYC, routes, bookings, payments, impact, safety, GPS, notifications and audit tables; PostGIS, row-level security, spatial indexes, and `cleanup_expired_gps` for 30-day retention |
 | `20261215065039_booking_request_statuses.sql` | Adds the booking statuses `REJECTED` and `EXPIRED` |
 | `20261215065650_ride_request_flow.sql` | Adds `request_ride`, booking transition checks, automatic seat counts, request expiry, notification rows and Realtime for `bookings`; removes `reserve_seat` |
+| `20261215070539_protect_profile_columns.sql` | Limits which `profiles` columns each role may read or change; adds `my_profile()` |
 
 ## Deploy the migrations
 
@@ -31,6 +32,15 @@ A scheduled job should call `public.cleanup_expired_gps()` at least once daily. 
 The app does not write payments or final fares; those remain demo-only until server endpoints enforce the production rules. Booking changes go to the database, which checks them (see [Ride request flow](#ride-request-flow)). If Supabase is not configured, the route list uses the existing demo fixture as an Expo Go-compatible fallback.
 
 The current public route query intentionally selects only the driver's display name, rating, and verification flag. Phone numbers, bank accounts, KYC documents, payments, and audit logs are not selected by the app.
+
+## Profile access
+
+| Who | May read | May change |
+| --- | --- | --- |
+| Not signed in | `id`, `full_name`, `rating_avg`, `is_verified` | Nothing |
+| Signed in | The same plus `gender` | Own `full_name`, `phone`, `gender` |
+
+The phone number is readable only by its owner, through `my_profile()`. `role`, `is_verified` and `rating_avg` can be changed only by the service role or in the SQL Editor. New `profiles` columns are private until a migration grants access to them, and `select *` on the table is refused.
 
 ## Ride request flow
 
