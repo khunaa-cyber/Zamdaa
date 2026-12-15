@@ -158,7 +158,7 @@ function client() {
   return supabase;
 }
 
-/** Messages raised by the database triggers (supabase/migrations/202612150002_ride_request_flow.sql). */
+/** Messages raised by the database triggers (supabase/migrations/20261215065650_ride_request_flow.sql). */
 const bookingErrors: Record<string, string> = {
   'Request expired': 'Хүсэлтийн хугацаа дууссан байна.',
   'No available seats': 'Сул суудал үлдээгүй байна.',

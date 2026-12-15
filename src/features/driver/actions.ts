@@ -13,7 +13,7 @@ import { useDriverStore, type OfferInput } from './store';
  *
  * Booking transitions are written by the client, but the database checks each
  * one (who, from which state, before the deadline, seats left) and keeps
- * `available_seats` itself: see supabase/migrations/202612150002_ride_request_flow.sql.
+ * `available_seats` itself: see supabase/migrations/20261215065650_ride_request_flow.sql.
  */
 
 let remote: DriverRemote = supabaseDriverRemote;
