@@ -6,6 +6,13 @@ export function toAuthMessage(error: AuthErrorLike | null | undefined): string {
   const code = error.code ?? '';
   const message = (error.message ?? '').toLowerCase();
 
+  if (code === 'otp_expired' || code === 'invalid_confirmation' || code === 'otp_disabled' || code === 'flow_state_not_found' || code === 'flow_state_expired' || code === 'bad_code_verifier') {
+    return 'Баталгаажуулах холбоос хүчингүй эсвэл хугацаа нь дууссан байна. Нэвтрэх хуудсаас шинэ холбоос авна уу.';
+  }
+  if (code === 'email_address_not_authorized' || message.includes('error sending confirmation email') || message.includes('error sending email')) {
+    return 'Баталгаажуулах захидал илгээж чадсангүй. Түр хүлээгээд дахин хүснэ үү. Давтагдвал тусламж авна уу.';
+  }
+
   if (code === 'invalid_credentials' || message.includes('invalid login credentials')) {
     return 'И-мэйл эсвэл нууц үг буруу байна.';
   }

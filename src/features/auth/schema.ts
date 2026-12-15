@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
 const email = z.string().trim().toLowerCase().email('И-мэйл хаяг буруу байна.');
+export const confirmationEmailSchema = email;
 
 export const signInSchema = z.object({
   email,

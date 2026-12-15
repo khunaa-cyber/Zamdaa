@@ -1,7 +1,11 @@
 import { supabase } from '@/features/database/supabase';
+import { parseEmailConfirmationUrl } from './email-confirmation';
+import { getEmailRedirectUrl } from './email-redirect';
 import { toAuthMessage } from './errors';
+import { confirmationEmailSchema } from './schema';
+import { useAuthStore } from './store';
 
-export type AuthResult = { ok: true } | { ok: false; message: string };
+export type AuthResult = { ok: true } | { ok: false; message: string; needsEmailConfirmation?: boolean };
 export type SignUpResult = { ok: true; needsEmailConfirmation: boolean } | { ok: false; message: string };
 
 const notConfigured = { ok: false, message: 'Supabase тохиргоо дутуу байна. Демо горимоор үргэлжлүүлнэ үү.' } as const;
@@ -9,8 +13,15 @@ const notConfigured = { ok: false, message: 'Supabase тохиргоо дуту�
 export async function signInWithEmail(email: string, password: string): Promise<AuthResult> {
   if (!supabase) return notConfigured;
   try {
-    const { error } = await supabase.auth.signInWithPassword({ email, password });
-    return error ? { ok: false, message: toAuthMessage(error) } : { ok: true };
+    const { data, error } = await supabase.auth.signInWithPassword({ email, password });
+    if (error) return {
+      ok: false,
+      message: toAuthMessage(error),
+      needsEmailConfirmation: error.code === 'email_not_confirmed' || (error.message ?? '').toLowerCase().includes('email not confirmed'),
+    };
+    if (!data.session) return { ok: false, message: 'Нэвтрэх эрх үүссэнгүй. Дахин оролдоно уу.' };
+    useAuthStore.getState().setSession(data.session);
+    return { ok: true };
   } catch (error) {
     return { ok: false, message: toAuthMessage(error instanceof Error ? error : null) };
   }
@@ -23,14 +34,64 @@ export async function signUpWithEmail(fullName: string, email: string, password:
       email,
       password,
       // Read by the public.handle_new_user trigger to fill profiles.full_name.
-      options: { data: { full_name: fullName } },
+      options: { data: { full_name: fullName }, emailRedirectTo: getEmailRedirectUrl() },
     });
     if (error) return { ok: false, message: toAuthMessage(error) };
     // Supabase returns a user without identities when the e-mail is already registered.
     if (data.user && data.user.identities?.length === 0) {
       return { ok: false, message: toAuthMessage({ code: 'user_already_exists' }) };
     }
+    if (!data.user) return { ok: false, message: 'Бүртгэл үүссэнгүй. Дахин оролдоно уу.' };
+    if (data.session) useAuthStore.getState().setSession(data.session);
     return { ok: true, needsEmailConfirmation: data.session === null };
+  } catch (error) {
+    return { ok: false, message: toAuthMessage(error instanceof Error ? error : null) };
+  }
+}
+
+export async function resendConfirmationEmail(email: string): Promise<AuthResult> {
+  if (!supabase) return notConfigured;
+  const parsed = confirmationEmailSchema.safeParse(email);
+  if (!parsed.success) return { ok: false, message: 'И-мэйл хаягаа зөв оруулна уу.' };
+  try {
+    const { error } = await supabase.auth.resend({
+      type: 'signup',
+      email: parsed.data,
+      options: { emailRedirectTo: getEmailRedirectUrl() },
+    });
+    return error ? { ok: false, message: toAuthMessage(error) } : { ok: true };
+  } catch (error) {
+    return { ok: false, message: toAuthMessage(error instanceof Error ? error : null) };
+  }
+}
+
+// A cold start and a deep-link event can report the same one-time link together.
+let pendingConfirmation: { url: string; request: Promise<AuthResult> } | null = null;
+
+export function completeEmailConfirmation(url: string): Promise<AuthResult> {
+  if (pendingConfirmation?.url === url) return pendingConfirmation.request;
+  const request = verifyEmailConfirmation(url);
+  pendingConfirmation = { url, request };
+  void request.finally(() => {
+    if (pendingConfirmation?.request === request) pendingConfirmation = null;
+  });
+  return request;
+}
+
+async function verifyEmailConfirmation(url: string): Promise<AuthResult> {
+  if (!supabase) return notConfigured;
+  const payload = parseEmailConfirmationUrl(url);
+  if (payload.kind === 'error') return { ok: false, message: toAuthMessage({ code: payload.code }) };
+  try {
+    const { data, error } = payload.kind === 'code'
+      ? await supabase.auth.exchangeCodeForSession(payload.code)
+      : payload.kind === 'tokenHash'
+        ? await supabase.auth.verifyOtp({ token_hash: payload.tokenHash, type: payload.type })
+        : await supabase.auth.setSession({ access_token: payload.accessToken, refresh_token: payload.refreshToken });
+    if (error) return { ok: false, message: toAuthMessage(error) };
+    if (!data.session) return { ok: false, message: 'И-мэйл баталгаажсан бол нууц үгээрээ нэвтэрнэ үү.' };
+    useAuthStore.getState().setSession(data.session);
+    return { ok: true };
   } catch (error) {
     return { ok: false, message: toAuthMessage(error instanceof Error ? error : null) };
   }
