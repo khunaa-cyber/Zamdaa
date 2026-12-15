@@ -17,6 +17,7 @@ import { isSupabaseConfigured } from '@/features/database/supabase';
 import { forgetDriverApproval } from '@/features/demo/driver-approval';
 import { useDemoStore } from '@/features/demo/store';
 import { useDriverStore } from '@/features/driver/store';
+import { useDriverAccess } from '@/features/driver/use-driver-access';
 import { demoDriverVehicle } from '@/features/profile/fixtures';
 import { calculateProfileStats, formatMnt, initialsOf, maskPhone } from '@/features/profile/selectors';
 import { useProfileStore } from '@/features/profile/store';
@@ -33,7 +34,6 @@ const roleOptions = [
 
 export default function ProfileScreen() {
   const role = useDemoStore((state) => state.role);
-  const driverApproved = useDemoStore((state) => state.driverApproved);
   const womenOnly = useDemoStore((state) => state.womenOnly);
   const setRole = useDemoStore((state) => state.setRole);
   const setWomenOnly = useDemoStore((state) => state.setWomenOnly);
@@ -47,6 +47,10 @@ export default function ProfileScreen() {
   const setNotificationsEnabled = useProfileStore((state) => state.setNotificationsEnabled);
   const resetProfile = useProfileStore((state) => state.resetProfile);
 
+  const driverAccess = useDriverAccess();
+  // Only a real driver profile (or the finished demo checklist in guest mode) opens the driver section.
+  const driverApproved = driverAccess.status === 'registered';
+  const driverProfile = driverAccess.profile;
   const { trips } = useTripHistory();
   const isDriver = role === 'driver';
   const [initialRole] = useState(role);
@@ -54,6 +58,11 @@ export default function ProfileScreen() {
 
   function openDriverFlow() {
     router.push(driverApproved ? '/driver' : '/driver/onboarding');
+  }
+
+  function enterDriverSection() {
+    setRole('driver');
+    finishFlow('/driver');
   }
 
   // After a role switch the previous screen belongs to the other mode, so open the new role's home.
@@ -112,7 +121,7 @@ export default function ProfileScreen() {
             initials={initialsOf(profile.fullName)}
             subtitle={profile.phone ? maskPhone(profile.phone) : email ?? maskPhone(profile.phone)}
             rating={profile.rating}
-            verified={isDriver ? driverApproved : profile.isVerified}
+            verified={isDriver ? driverAccess.verified : profile.isVerified}
             onEdit={() => router.push('/profile/edit')}
           />
         )}
@@ -136,15 +145,38 @@ export default function ProfileScreen() {
 
         {isDriver ? (
           <SectionCard title="Миний машин">
+            {driverApproved ? <AppButton title="Жолоочийн хэсэг рүү орох" onPress={enterDriverSection} style={styles.enterDriverButton} /> : null}
             <View style={styles.vehicle}>
               <View style={styles.flex}>
-                <AppText weight="900">{mode === 'account' ? 'Машины мэдээлэл оруулаагүй' : demoDriverVehicle.model}</AppText>
-                {mode === 'account' ? null : <AppText size={12} tone="secondary">{demoDriverVehicle.plateNumber} · {demoDriverVehicle.seats} суудал</AppText>}
+                {mode === 'account' ? (
+                  <>
+                    <AppText weight="900">{driverProfile?.vehicleModel ?? 'Жолоочоор бүртгүүлээгүй'}</AppText>
+                    <AppText size={12} tone="secondary">
+                      {driverApproved && driverProfile
+                        ? `${driverProfile.vehiclePlate}${driverProfile.seats ? ` · ${driverProfile.seats} суудал` : ''}`
+                        : 'Жолоочийн хэсэг рүү орохын өмнө машинаа бүртгүүлнэ үү'}
+                    </AppText>
+                  </>
+                ) : driverApproved ? (
+                  <>
+                    <AppText weight="900">{demoDriverVehicle.model}</AppText>
+                    <AppText size={12} tone="secondary">{demoDriverVehicle.plateNumber} · {demoDriverVehicle.seats} суудал</AppText>
+                  </>
+                ) : (
+                  <AppText weight="900">Демо баталгаажуулалт хийгээгүй</AppText>
+                )}
               </View>
-              <StatusBadge label={driverApproved ? 'Зөвшөөрөгдсөн' : 'Хүлээгдэж байна'} tone={driverApproved ? 'positive' : 'warning'} />
+              <StatusBadge
+                label={!driverApproved ? 'Бүртгэлгүй' : driverAccess.verified ? 'Зөвшөөрөгдсөн' : 'Шалгагдаж байна'}
+                tone={!driverApproved ? 'warning' : driverAccess.verified ? 'positive' : 'warning'}
+              />
             </View>
-            <MenuRow icon="🪪" title="Баталгаажуулалт" detail={driverApproved ? '5/5 алхам дууссан' : 'Бичиг баримтаа илгээнэ үү'} onPress={() => router.push('/driver/onboarding')} />
-            <MenuRow icon="₮" title="Орлогын тайлан" detail="7 хоногийн орлого, зардал" onPress={() => router.push('/driver/earnings')} last />
+            {mode === 'account' ? (
+              <MenuRow icon="🚗" title={driverApproved ? 'Машины мэдээлэл' : 'Жолоочоор бүртгүүлэх'} detail={driverApproved ? 'Марк, улсын дугаар, суудал' : 'Нэр, утас, машинаа оруулна'} onPress={() => router.push('/driver/onboarding')} last={!driverApproved} />
+            ) : (
+              <MenuRow icon="🪪" title="Баталгаажуулалт" detail={driverApproved ? '5/5 алхам дууссан' : 'Демо баримтаа илгээнэ үү'} onPress={() => router.push('/driver/onboarding')} last={!driverApproved} />
+            )}
+            {driverApproved ? <MenuRow icon="₮" title="Орлогын тайлан" detail="7 хоногийн орлого, зардал" onPress={() => router.push('/driver/earnings')} last /> : null}
           </SectionCard>
         ) : null}
 
@@ -193,6 +225,7 @@ const styles = StyleSheet.create({
   errorCard: { gap: spacing.sm, padding: spacing.lg, borderRadius: 18, backgroundColor: colors.dangerSoft, marginBottom: spacing.md },
   errorText: { color: colors.danger },
   stats: { flexDirection: 'row', gap: spacing.sm, marginBottom: spacing.md },
+  enterDriverButton: { marginVertical: spacing.sm },
   vehicle: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingVertical: spacing.sm, borderBottomWidth: 1, borderBottomColor: colors.border },
   flex: { flex: 1 },
   account: { gap: 2, paddingVertical: spacing.sm },

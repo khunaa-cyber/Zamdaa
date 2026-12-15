@@ -4,10 +4,14 @@ import { useAuthStore } from '@/features/auth/store';
 import { useDemoStore } from './store';
 
 /**
- * Remembers the demo driver approval on this device, separately for each account
- * and for guest demo mode. It is not a real verification, so it never goes to `driver_kyc`.
+ * Guest demo mode only: remembers on this device that the demo checklist was finished.
+ * A signed-in account never uses this flag; it needs a real driver profile
+ * (features/driver/use-driver-access.ts), so the checklist cannot open the driver section for it.
  */
-const storageKey = () => `zamdaa.demo-driver-approved.${useAuthStore.getState().session?.user.id ?? 'guest'}`;
+const GUEST_KEY = 'zamdaa.demo-driver-approved.guest';
+const ACCOUNT_KEY_PREFIX = 'zamdaa.demo-driver-approved.';
+
+const isGuest = () => useAuthStore.getState().status !== 'signedIn';
 
 // Storage can be missing (server rendering) or blocked (private browsing); approval then lasts for the session only.
 function withStorage<T>(action: (storage: Storage) => T, fallback: T): T {
@@ -19,16 +23,23 @@ function withStorage<T>(action: (storage: Storage) => T, fallback: T): T {
 }
 
 export function approveCurrentDriver(): void {
+  if (!isGuest()) return;
   useDemoStore.getState().setDriverApproved(true);
-  withStorage((storage) => storage.setItem(storageKey(), '1'), undefined);
+  withStorage((storage) => storage.setItem(GUEST_KEY, '1'), undefined);
 }
 
-/** Loads the approval of whoever is using the app now. Call after the session is restored or changes. */
+/** Loads the guest approval. For a signed-in account it clears the flag an older build left behind. */
 export function restoreDriverApproval(): void {
-  useDemoStore.getState().setDriverApproved(withStorage((storage) => storage.getItem(storageKey()) === '1', false));
+  if (!isGuest()) {
+    useDemoStore.getState().setDriverApproved(false);
+    const userId = useAuthStore.getState().session?.user.id;
+    if (userId) withStorage((storage) => storage.removeItem(`${ACCOUNT_KEY_PREFIX}${userId}`), undefined);
+    return;
+  }
+  useDemoStore.getState().setDriverApproved(withStorage((storage) => storage.getItem(GUEST_KEY) === '1', false));
 }
 
 export function forgetDriverApproval(): void {
   useDemoStore.getState().setDriverApproved(false);
-  withStorage((storage) => storage.removeItem(storageKey()), undefined);
+  withStorage((storage) => storage.removeItem(GUEST_KEY), undefined);
 }

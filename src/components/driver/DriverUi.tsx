@@ -1,13 +1,16 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
+import { Redirect } from 'expo-router';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AppIcon, type IconName } from '@/components/ui/AppIcon';
+import { ErrorState, LoadingState } from '@/components/ui/StateView';
 import { useAuthStore } from '@/features/auth/store';
 import { subscribeToBookings } from '@/features/database/realtime';
 import { refreshDriverData } from '@/features/driver/actions';
 import { driverStartGeo } from '@/features/driver/fixtures';
 import { useDriverStore } from '@/features/driver/store';
+import { useDriverAccess } from '@/features/driver/use-driver-access';
 import { getCurrentPoint } from '@/features/maps/google-maps-service';
 import type { GeoPoint } from '@/features/maps/types';
 import { driverColors as c } from '@/theme/tokens';
@@ -89,10 +92,36 @@ function SyncBanner() {
   );
 }
 
-/** Page shell for driver screens: safe area, scroll, optional action footer, Supabase sync. */
-export function DriverScreen({ children, top, footer }: { children: ReactNode; top?: ReactNode; footer?: ReactNode }) {
+type DriverScreenProps = { children: ReactNode; top?: ReactNode; footer?: ReactNode };
+
+/**
+ * Page shell for driver screens. Only a user with a driver profile gets in:
+ * anyone else is sent to registration, and a signed-in user never sees the demo fixtures.
+ */
+export function DriverScreen(props: DriverScreenProps) {
+  const access = useDriverAccess();
+  const source = useDriverStore((state) => state.source);
+  if (access.status === 'none') return <Redirect href="/driver/onboarding" />;
+  if (access.status === 'error') {
+    return (
+      <SafeAreaView style={[styles.page, styles.gate]}>
+        <ErrorState title="Жолоочийн мэдээлэл уншиж чадсангүй" description={access.errorMessage ?? ''} actionLabel="Дахин оролдох" onAction={access.retry} />
+      </SafeAreaView>
+    );
+  }
+  if (access.status === 'loading') {
+    return <SafeAreaView style={[styles.page, styles.gate]}><LoadingState label="Жолоочийн бүртгэл шалгаж байна…" /></SafeAreaView>;
+  }
+  return <DriverScreenBody {...props} hideUntilRemote={access.mode === 'account' && source !== 'supabase'} />;
+}
+
+function DriverScreenBody({ children, top, footer, hideUntilRemote }: DriverScreenProps & { hideUntilRemote: boolean }) {
   useDriverSync();
   const insets = useSafeAreaInsets();
+  if (hideUntilRemote) {
+    // The store still holds demo fixtures until useDriverSync switches it to this account.
+    return <SafeAreaView style={[styles.page, styles.gate]}><LoadingState label="Таны маршрутуудыг уншиж байна…" /></SafeAreaView>;
+  }
   return (
     <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.page}>
       <SafeAreaView edges={['top', 'left', 'right']} style={styles.safe}>
@@ -246,6 +275,7 @@ export const driverText = StyleSheet.create({
 const styles = StyleSheet.create({
   sync: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 16, paddingVertical: 5, backgroundColor: c.successSoft, width: '100%', maxWidth: 560, alignSelf: 'center' },
   syncError: { backgroundColor: c.amberSoft, minHeight: 36 },
+  gate: { justifyContent: 'center', padding: 20 },
   syncDot: { width: 7, height: 7, borderRadius: 4, backgroundColor: c.success },
   syncDotBusy: { backgroundColor: c.amber },
   syncText: { fontSize: 11, fontWeight: '700', color: c.success },

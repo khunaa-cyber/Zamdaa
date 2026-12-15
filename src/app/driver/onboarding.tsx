@@ -6,13 +6,19 @@ import { AppButton } from '@/components/ui/AppButton';
 import { AppText } from '@/components/ui/AppText';
 import { ScreenContainer } from '@/components/ui/ScreenContainer';
 import { ScreenHeader } from '@/components/ui/ScreenHeader';
+import { FormMessage } from '@/components/auth/AuthShell';
+import { AppInput } from '@/components/ui/AppInput';
+import { ErrorState, LoadingState } from '@/components/ui/StateView';
 import { approveCurrentDriver } from '@/features/demo/driver-approval';
 import { demoVerificationSteps } from '@/features/demo/fixtures';
 import { useDemoStore } from '@/features/demo/store';
+import { MAX_SEATS, validateDriverRegistration, type DriverProfile, type DriverRegistrationErrors } from '@/features/driver/registration';
+import { useDriverAccess, useSaveDriverProfile } from '@/features/driver/use-driver-access';
+import { useProfile } from '@/features/profile/use-profile';
 import { finishFlow, goBack } from '@/features/ui/navigation';
 import { colors, radii, spacing } from '@/theme/tokens';
 
-export default function DriverOnboardingScreen() {
+function DemoChecklist() {
   const [step, setStep] = useState(0);
   const setRole = useDemoStore((state) => state.setRole);
   const item = demoVerificationSteps[step];
@@ -64,7 +70,102 @@ export default function DriverOnboardingScreen() {
   );
 }
 
+/**
+ * Gate in front of the driver section. A signed-in user registers their car here
+ * (saved to driver_kyc); guest demo mode keeps the synthetic checklist.
+ */
+export default function DriverOnboardingScreen() {
+  const access = useDriverAccess();
+  const { profile, isLoading } = useProfile();
+  const setRole = useDemoStore((state) => state.setRole);
+
+  if (access.mode === 'demo') return <DemoChecklist />;
+
+  function leave() {
+    setRole('passenger');
+    goBack('/');
+  }
+
+  if (access.status === 'loading' || isLoading) {
+    return (
+      <ScreenContainer bottomInset={false}>
+        <ScreenHeader eyebrow="Жолооч болох" title="Жолоочийн бүртгэл" back onBack={leave} />
+        <LoadingState label="Бүртгэл шалгаж байна…" />
+      </ScreenContainer>
+    );
+  }
+  if (access.status === 'error') {
+    return (
+      <ScreenContainer bottomInset={false}>
+        <ScreenHeader eyebrow="Жолооч болох" title="Жолоочийн бүртгэл" back onBack={leave} />
+        <ErrorState title="Жолоочийн мэдээлэл уншиж чадсангүй" description={access.errorMessage ?? ''} actionLabel="Дахин оролдох" onAction={access.retry} />
+      </ScreenContainer>
+    );
+  }
+  return (
+    <DriverRegistrationForm
+      key={`${profile.id}:${access.profile?.vehiclePlate ?? ''}`}
+      fullName={profile.fullName}
+      phone={profile.phone}
+      existing={access.status === 'registered' ? access.profile : null}
+      onLeave={leave}
+    />
+  );
+}
+
+function DriverRegistrationForm({ fullName: initialName, phone: initialPhone, existing, onLeave }: { fullName: string; phone: string; existing: DriverProfile | null; onLeave: () => void }) {
+  const { save, saving } = useSaveDriverProfile();
+  const setRole = useDemoStore((state) => state.setRole);
+  const [fullName, setFullName] = useState(initialName);
+  const [phone, setPhone] = useState(initialPhone);
+  const [vehicleModel, setVehicleModel] = useState(existing?.vehicleModel ?? '');
+  const [vehiclePlate, setVehiclePlate] = useState(existing?.vehiclePlate ?? '');
+  const [seats, setSeats] = useState(existing?.seats ? String(existing.seats) : '');
+  const [errors, setErrors] = useState<DriverRegistrationErrors>({});
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const clear = (field: keyof DriverRegistrationErrors) => setErrors((prev) => ({ ...prev, [field]: undefined }));
+
+  async function submit() {
+    setSaveError(null);
+    const result = validateDriverRegistration({ fullName, phone, vehicleModel, vehiclePlate, seats });
+    if (!result.ok) {
+      setErrors(result.errors);
+      return;
+    }
+    const response = await save(result.value);
+    if (!response.ok) {
+      setSaveError(response.message);
+      return;
+    }
+    setRole('driver');
+    router.replace('/driver');
+  }
+
+  return (
+    <View style={styles.page}>
+      <ScreenContainer bottomInset={false}>
+        <ScreenHeader eyebrow="Жолооч болох" title={existing ? 'Машины мэдээлэл' : 'Жолоочийн бүртгэл'} back onBack={onLeave} />
+        <View style={styles.notice}>
+          <AppText weight="900">{existing ? 'Мэдээллээ шинэчлэх' : 'Жолоочийн хэсэг рүү орохын өмнө'}</AppText>
+          <AppText size={12} tone="secondary">Нэр, утас, машины мэдээллээ оруулна уу. Зорчигчид таны машиныг эдгээрээр таньна.</AppText>
+        </View>
+        <View style={styles.form}>
+          {saveError ? <FormMessage tone="error" message={saveError} /> : null}
+          <AppInput label="Овог нэр" value={fullName} onChangeText={(value) => { setFullName(value); clear('fullName'); }} autoCapitalize="words" maxLength={40} error={errors.fullName} />
+          <AppInput label="Утасны дугаар" value={phone} onChangeText={(value) => { setPhone(value); clear('phone'); }} placeholder="9911 2233" keyboardType="phone-pad" maxLength={13} error={errors.phone} />
+          <AppInput label="Машины марк, загвар" value={vehicleModel} onChangeText={(value) => { setVehicleModel(value); clear('vehicleModel'); }} placeholder="Жишээ: Toyota Prius 30 · Цагаан" maxLength={60} error={errors.vehicleModel} />
+          <AppInput label="Улсын дугаар" value={vehiclePlate} onChangeText={(value) => { setVehiclePlate(value); clear('vehiclePlate'); }} placeholder="1234УБА" autoCapitalize="characters" maxLength={10} error={errors.vehiclePlate} />
+          <AppInput label={`Зорчигчийн суудал (1–${MAX_SEATS})`} value={seats} onChangeText={(value) => { setSeats(value); clear('seats'); }} placeholder="3" keyboardType="number-pad" maxLength={1} error={errors.seats} />
+        </View>
+        <AppButton title={existing ? 'Хадгалах' : 'Бүртгүүлээд жолооч болох'} onPress={() => void submit()} loading={saving} />
+        <AppButton title="Дараа нь · Зорчигч руу буцах" variant="ghost" onPress={() => { setRole('passenger'); finishFlow('/'); }} />
+      </ScreenContainer>
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
+  form: { gap: spacing.md, marginVertical: spacing.lg },
   page: { flex: 1, backgroundColor: colors.background },
   notice: { backgroundColor: colors.warningSoft, borderRadius: radii.lg, padding: spacing.md, gap: spacing.xs },
   progress: { flexDirection: 'row', gap: spacing.xs, marginVertical: spacing.lg },

@@ -11,6 +11,7 @@ The schema lives in `supabase/migrations/`, applied in this order:
 | `20261215065650_ride_request_flow.sql` | Adds `request_ride`, booking transition checks, automatic seat counts, request expiry, notification rows and Realtime for `bookings`; removes `reserve_seat` |
 | `20261215070539_protect_profile_columns.sql` | Limits which `profiles` columns each role may read or change; adds `my_profile()` |
 | `20261215072020_release_abandoned_bookings.sql` | `expire_stale_requests()` also cancels abandoned rides |
+| `20261215074554_driver_vehicle_seats.sql` | Adds `driver_kyc.vehicle_seats` (1–8) |
 
 ## Deploy the migrations
 
@@ -88,9 +89,9 @@ Drivers use the app-wide Supabase sign-in (`/auth/sign-in`, `features/auth`). Af
 
 Reads (`driver_routes` of the driver plus `bookings` on them with the passenger's name, gender and rating) refresh on Realtime events and every 15 seconds. Trip history and earnings are calculated from the last 7 days of completed routes with the shared cost rule; `final_price`, `wait_fee` and `payments` are not written by the app.
 
-The driver approval (5-step checklist) is a demo. It is stored only on the device, per account, and is never written to `driver_kyc`; the database does not require it to publish a route.
+A signed-in user registers before the driver section opens: name and phone go to `profiles`, car model, plate and seats to their own `driver_kyc` row. The document statuses stay `pending`, because the app does not check documents. Guest demo mode uses a 5-step demo checklist instead, stored only on the device. The app enforces registration; the database does not require it to publish a route.
 
-Limitations to close before production (D07): the driver's app checks the boarding PIN, so the database accepts `IN_PROGRESS` without proof of the PIN; recurring weekdays are not stored (the schema only has `is_recurring`, so recurring routes are treated as Monday–Friday); passenger ratings and insurance expiry have no table yet.
+Limitations to close before production (D07): the driver's app checks the boarding PIN, so the database accepts `IN_PROGRESS` without proof of the PIN; users can still change the document statuses on their own `driver_kyc` row; recurring weekdays are not stored (the schema only has `is_recurring`, so recurring routes are treated as Monday–Friday); passenger ratings and insurance expiry have no table yet.
 
 ## Имэйлээр бүртгүүлэх ба баталгаажуулах
 
