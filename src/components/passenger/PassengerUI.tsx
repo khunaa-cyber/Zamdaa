@@ -168,6 +168,85 @@ export function OfferCard({ offer, selected = false, onPress }: { offer: OfferCa
   );
 }
 
+export type RouteMatchCardData = {
+  driverName: string;
+  rating: number;
+  vehicle: string;
+  priceMnt: number;
+  seatsLeft: number;
+  /** Where the driver's route goes, for context. */
+  routeLabel: string;
+  walkToMeters: number;
+  walkToMinutes: number;
+  rideKm: number;
+  rideMinutes: number;
+  walkFromMeters: number;
+  walkFromMinutes: number;
+  carAtPickupMinutes: number;
+  leaveInMinutes: number;
+  arriveClock: string;
+};
+
+const meters = (value: number) => (value < 1000 ? `${Math.round(value / 10) * 10} м` : `${(value / 1000).toFixed(1)} км`);
+
+function WalkLeg({ meters: distance, minutes, label }: { meters: number; minutes: number; label: string }) {
+  // Under ~30 m the stop is at the door: no walk to speak of.
+  const none = distance < 30;
+  return (
+    <View style={styles.leg}>
+      <AppIcon name={none ? 'pin' : 'walk'} size={16} color={colors.textSecondary} />
+      <AppText size={12} weight="700">{none ? 'Яг дэргэд' : meters(distance)}</AppText>
+      <AppText size={11} tone="secondary">{none ? label : `${minutes} мин алхах`}</AppText>
+    </View>
+  );
+}
+
+/** One driver route the passenger can ride: walk to it, ride, walk off it. */
+export function RouteMatchCard({ match, selected = false, onPress }: { match: RouteMatchCardData; selected?: boolean; onPress: () => void }) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityState={{ selected }}
+      accessibilityLabel={`${match.driverName}: ${meters(match.walkToMeters)} алхаж суугаад ${match.rideKm.toFixed(1)} км явна, ${formatMnt(match.priceMnt)}`}
+      onPress={onPress}
+      style={({ pressed }) => [styles.offer, selected && styles.offerSelected, pressed && styles.pressed]}>
+      <View style={styles.offerHead}>
+        <AppText size={17} weight="800" numberOfLines={1} style={styles.grow}>{match.driverName}</AppText>
+        <AppText size={19} weight="900" style={styles.priceText}>{formatMnt(match.priceMnt)}</AppText>
+        <AppText size={12} tone="secondary">/суудал</AppText>
+      </View>
+      <AppText size={12} tone="secondary" numberOfLines={1}>{match.routeLabel}</AppText>
+
+      <View style={styles.journey}>
+        <WalkLeg meters={match.walkToMeters} minutes={match.walkToMinutes} label="Суух цэг" />
+        <AppIcon name="forward" size={14} color={colors.textSecondary} />
+        <View style={[styles.leg, styles.rideLeg]}>
+          <AppIcon name="car" size={16} color={colors.indigo} />
+          <AppText size={12} weight="800" style={styles.indigoText}>{match.rideKm.toFixed(1)} км</AppText>
+          <AppText size={11} style={styles.indigoText}>{match.rideMinutes} мин</AppText>
+        </View>
+        <AppIcon name="forward" size={14} color={colors.textSecondary} />
+        <WalkLeg meters={match.walkFromMeters} minutes={match.walkFromMinutes} label="Очих газар" />
+      </View>
+
+      <View style={styles.tagRow}>
+        <Tag tone="green" icon="clock" label={match.leaveInMinutes > 0 ? `${match.leaveInMinutes} мин-д алхаж гар` : 'Одоо алхаж гар'} />
+        <Tag icon="car" label={`Машин ${match.carAtPickupMinutes} мин-д ирнэ`} />
+        <Tag tone="indigo" icon="person" label={`${match.seatsLeft} сул`} />
+      </View>
+
+      <View style={styles.divider} />
+
+      <View style={styles.offerDriver}>
+        <AppIcon name="star" size={13} color={colors.accent} />
+        <AppText size={13} weight="600">{match.rating > 0 ? match.rating.toFixed(1) : 'Шинэ'}</AppText>
+        <AppText size={13} tone="secondary" numberOfLines={1} style={styles.grow}>{match.vehicle ? `· ${match.vehicle}` : ''}</AppText>
+        <AppText size={12} weight="700" tone="secondary">{match.arriveClock}-д хүрнэ</AppText>
+      </View>
+    </Pressable>
+  );
+}
+
 /** 5-step ride tracker (Хайж байна → Хүрлээ). */
 export function StatusStepper({ steps, current }: { steps: readonly string[]; current: number }) {
   return (
@@ -228,6 +307,9 @@ const styles = StyleSheet.create({
   offerHead: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   divider: { height: 1, backgroundColor: colors.border },
   offerDriver: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  journey: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  leg: { flex: 1, alignItems: 'center', gap: 2, paddingVertical: 8, borderRadius: radii.md, backgroundColor: colors.surfaceMuted },
+  rideLeg: { flex: 1.3, backgroundColor: colors.indigoSoft },
 
   stepper: { flexDirection: 'row', paddingHorizontal: spacing.xs, paddingBottom: spacing.md, backgroundColor: colors.surface },
   step: { flex: 1, alignItems: 'center', gap: 6 },

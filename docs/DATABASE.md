@@ -14,6 +14,7 @@ The schema lives in `supabase/migrations/`, applied in this order:
 | `20261215074554_driver_vehicle_seats.sql` | Adds `driver_kyc.vehicle_seats` (1–8) |
 | `20261215075249_protect_driver_kyc_columns.sql` | Lets users change only the car details on their own `driver_kyc` row |
 | `20261216020000_settle_completed_fares.sql` | Sets `bookings.final_price` when the driver drops a passenger off (same rule as `calculatePassengerFare`); trip history, driver earnings and the payment screen read it |
+| `20261216030000_ride_along_driver_route.sql` | Driver-first rides: `request_ride` accepts pickup/drop-off points only on the route's `route_polyline` (within 120 m, in driving order); detour 0, shared km measured along the path |
 
 ## Deploy the migrations
 

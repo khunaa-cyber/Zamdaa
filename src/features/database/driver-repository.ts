@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
 import type { GeoPoint } from '@/features/maps/types';
-import { decodePostgisPoint } from './postgis';
+import { decodePostgisPoint, toLineEwkt } from './postgis';
 import { supabase } from './supabase';
 
 /**
@@ -93,6 +93,8 @@ export type DriverSnapshot = { routes: RemoteRoute[]; bookings: RemoteBooking[] 
 export type NewRouteInput = {
   origin: GeoPoint;
   destination: GeoPoint;
+  /** The road path the driver will follow; passengers meet it on foot. */
+  path?: readonly GeoPoint[];
   departureTime: Date;
   isRecurring: boolean;
   seats: number;
@@ -100,7 +102,7 @@ export type NewRouteInput = {
   femaleOnly: boolean;
 };
 
-export type RoutePatch = Partial<{ status: RouteStatus; availableSeats: number; totalSeats: number; maxDetourKm: number; femaleOnly: boolean; departureTime: Date; origin: GeoPoint; destination: GeoPoint }>;
+export type RoutePatch = Partial<{ status: RouteStatus; availableSeats: number; totalSeats: number; maxDetourKm: number; femaleOnly: boolean; departureTime: Date; origin: GeoPoint; destination: GeoPoint; path: readonly GeoPoint[] }>;
 
 /** What the driver store needs from the database; tests pass a fake. */
 export type DriverRemote = {
@@ -208,6 +210,7 @@ export const supabaseDriverRemote: DriverRemote = {
         driver_id: driverId,
         origin: toEwkt(input.origin),
         destination: toEwkt(input.destination),
+        route_polyline: input.path ? toLineEwkt(input.path) : null,
         departure_time: input.departureTime.toISOString(),
         is_recurring: input.isRecurring,
         total_seats: input.seats,
@@ -232,6 +235,7 @@ export const supabaseDriverRemote: DriverRemote = {
     if (patch.departureTime) update.departure_time = patch.departureTime.toISOString();
     if (patch.origin) update.origin = toEwkt(patch.origin);
     if (patch.destination) update.destination = toEwkt(patch.destination);
+    if (patch.path) update.route_polyline = toLineEwkt(patch.path);
     const { error } = await client().from('driver_routes').update(update).eq('id', routeId);
     if (error) fail('Маршрут шинэчилж чадсангүй', error.message);
   },

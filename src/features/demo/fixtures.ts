@@ -1,6 +1,8 @@
 import { calculatePassengerFare } from '@domain/engines/pricing';
 
 import type { DriverSummary } from '@/features/drivers/types';
+import type { GeoPoint } from '@/features/maps/types';
+import { ubLandmarks as L } from '@/features/maps/ub-landmarks';
 
 /** Demo drivers carry gender for the women-only filter; Supabase routes use `female_only`. */
 export type DemoDriver = DriverSummary & { gender?: 'female' | 'male' };
@@ -14,6 +16,33 @@ export const demoPassenger = {
   rating: 4.8,
   completedTrips: 18,
 } as const;
+
+/**
+ * Demo routes through real landmarks (straight lines between them, not street
+ * geometry): passengers walk to them like a published route.
+ */
+const westToCentre: GeoPoint[] = [
+  { latitude: 47.923, longitude: 106.872 }, // 3, 4-р хороолол
+  { latitude: 47.9135, longitude: 106.883 }, // Баянгол
+  L.ubDepartmentStore.location,
+  L.stateDepartmentStore.location,
+  L.sukhbaatarSquare.location,
+  { latitude: 47.9225, longitude: 106.9215 }, // МУИС
+];
+const centreToZaisan: GeoPoint[] = [
+  L.sukhbaatarSquare.location,
+  L.shangriLa.location,
+  { latitude: 47.9, longitude: 106.918 },
+  { latitude: 47.8795, longitude: 106.915 }, // Зайсан
+];
+const eastToWest: GeoPoint[] = [
+  { latitude: 47.918, longitude: 106.975 }, // Баянзүрх товчоо
+  L.cancerCenter.location,
+  L.shangriLa.location,
+  L.stateDepartmentStore.location,
+  { latitude: 47.9135, longitude: 106.883 }, // Баянгол
+];
+const withRoute = (path: GeoPoint[], from: string, to: string) => ({ path, route: { origin: path[0], destination: path[path.length - 1] }, routeName: { from, to } });
 
 export const demoDrivers: readonly DemoDriver[] = [
   {
@@ -29,6 +58,7 @@ export const demoDrivers: readonly DemoDriver[] = [
     completedTrips: 246,
     verified: true,
     gender: 'male',
+    ...withRoute(westToCentre, '3, 4-р хороолол', 'МУИС'),
   },
   {
     id: 'driver-demo-2',
@@ -43,6 +73,7 @@ export const demoDrivers: readonly DemoDriver[] = [
     completedTrips: 184,
     verified: true,
     gender: 'male',
+    ...withRoute(centreToZaisan, 'Сүхбаатарын талбай', 'Зайсан'),
   },
   {
     id: 'driver-demo-3',
@@ -57,8 +88,9 @@ export const demoDrivers: readonly DemoDriver[] = [
     completedTrips: 97,
     verified: true,
     gender: 'female',
+    ...withRoute(eastToWest, 'Баянзүрх товчоо', 'Баянгол'),
   },
-] as const;
+];
 
 export const demoLocations = [
   'Гэр · 3-р хороолол, 14-р байр',

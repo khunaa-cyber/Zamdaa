@@ -11,7 +11,7 @@ import { AppIcon } from '@/components/ui/AppIcon';
 import { AppText } from '@/components/ui/AppText';
 import { SOSButton } from '@/components/ui/SOSButton';
 import { demoRoute, selectedDemoDriver } from '@/features/demo/fixtures';
-import { calculateDemoFare } from '@/features/demo/selectors';
+import { quoteTrip } from '@/features/demo/selectors';
 import { useDemoStore } from '@/features/demo/store';
 import { demoCurrentPlace } from '@/features/passenger/fixtures';
 import { demoApproachPath, formatBookingTime, formatMnt, pointAlongPath, rideStatusLabel, rideStepIndex, rideSteps } from '@/features/passenger/selectors';
@@ -43,7 +43,8 @@ function DemoRide() {
   const destinationPlace = useDemoStore((state) => state.destinationPlace);
 
   const driver = selectedDriver ?? selectedDemoDriver;
-  const fare = calculateDemoFare(routeDetails?.distanceKm ?? driver.sharedDistanceKm, driver.additionalDetourKm);
+  // The fare covers the part ridden with the driver, as on the matches screen.
+  const fare = quoteTrip(driver);
   const pickupPoint = pickupPlace?.location ?? demoCurrentPlace.location;
 
   // Demo: the countdown reaching zero moves the booking to "driver arrived".

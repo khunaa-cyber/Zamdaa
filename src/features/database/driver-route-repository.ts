@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
 import type { DriverSummary } from '@/features/drivers/types';
-import { decodePostgisPoint, distanceBetweenPointsKm } from './postgis';
+import { decodePostgisLine, decodePostgisPoint, distanceBetweenPointsKm } from './postgis';
 import { isSupabaseConfigured, supabase } from './supabase';
 
 const numericValueSchema = z.union([z.number(), z.string()]).transform((value, context) => {
@@ -24,6 +24,7 @@ const routeSchema = z.object({
   driver_id: z.string().uuid(),
   origin: z.string(),
   destination: z.string(),
+  route_polyline: z.string().nullable().optional(),
   departure_time: z.string(),
   total_seats: z.number().int().positive(),
   available_seats: z.number().int().nonnegative(),
@@ -64,6 +65,7 @@ export async function listPublishedDrivers(womenOnly: boolean, userId: string | 
       driver_id,
       origin,
       destination,
+      route_polyline,
       departure_time,
       total_seats,
       available_seats,
@@ -75,7 +77,7 @@ export async function listPublishedDrivers(womenOnly: boolean, userId: string | 
     .gt('available_seats', 0)
     .gt('departure_time', new Date().toISOString())
     .order('departure_time', { ascending: true })
-    .limit(20);
+    .limit(50);
 
   if (userId) query = query.neq('driver_id', userId);
   if (womenOnly) query = query.eq('female_only', true);
@@ -109,6 +111,8 @@ export async function listPublishedDrivers(womenOnly: boolean, userId: string | 
       verified: profile?.is_verified ?? false,
       sharedBy: route.total_seats - route.available_seats + 1,
       route: origin && destination ? { origin, destination } : undefined,
+      path: decodePostgisLine(route.route_polyline) ?? undefined,
+      departureIso: route.departure_time,
     } satisfies DriverSummary;
   });
 }

@@ -18,7 +18,6 @@ const mnt = (value: number) => `${value.toLocaleString('mn-MN')}₮`;
 
 export default function ReceiptScreen() {
   const answer = useDemoStore((state) => state.impactAnswer);
-  const routeDistanceKm = useDemoStore((state) => state.routeDetails?.distanceKm);
   const selectedDriver = useDemoStore((state) => state.selectedDriver);
   const paymentMethod = useDemoStore((state) => state.paymentMethod);
   const setImpactAnswer = useDemoStore((state) => state.setImpactAnswer);
@@ -27,7 +26,8 @@ export default function ReceiptScreen() {
   const driver = selectedDriver ?? findDemoDriver(null);
   const settledFareMnt = useDemoStore((state) => state.settledFareMnt);
   // A live booking pays the fare the database settled at drop-off; the demo flow keeps its estimate.
-  const estimate = quoteTrip(driver, routeDistanceKm);
+  // The driver's shared distance is the part ridden (set by the matches screen).
+  const estimate = quoteTrip(driver);
   const quote = settledFareMnt === null ? estimate : { ...estimate, farePerPassenger: settledFareMnt };
   const impact = answer ? calculateTripImpactKg(answer, quote.distanceKm, quote.detourKm) : 0;
 
