@@ -1,4 +1,6 @@
 import * as Location from 'expo-location';
+
+import { currentDevicePoint } from './device-location';
 import { z } from 'zod';
 
 import { estimateDemoRoute, searchDemoPlaces } from './demo-places';
@@ -130,10 +132,7 @@ export async function computeGoogleRoute(origin: GeoPoint, destination: GeoPoint
 }
 
 export async function getCurrentPoint(): Promise<GeoPoint> {
-  const permission = await Location.requestForegroundPermissionsAsync();
-  if (!permission.granted) throw new Error('Байршлын зөвшөөрөл олгогдоогүй байна.');
-  const position = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
-  return { latitude: position.coords.latitude, longitude: position.coords.longitude };
+  return currentDevicePoint();
 }
 
 export async function getCurrentPlace(): Promise<PlaceSuggestion> {

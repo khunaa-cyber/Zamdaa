@@ -11,30 +11,32 @@ export const hasRealDriverMap = true;
 
 const ULAANBAATAR = { latitude: 47.9184, longitude: 106.9177, latitudeDelta: 0.08, longitudeDelta: 0.08 };
 const EMPTY: readonly never[] = [];
+/** Room for the top pills, the label above each pin (~180 px wide) and the bottom pills. */
+const FIT_PADDING = { top: 120, right: 100, bottom: 70, left: 100 };
 
 function StopMarker({ stop }: { stop: GeoStop }) {
   const tone = stop.tone ?? 'stop';
   return (
     <View style={styles.markerWrap}>
-      <View style={[styles.label, tone === 'pickup' && styles.labelPickup, tone === 'dropoff' && styles.labelDropoff, tone === 'done' && styles.labelDone]}>
-        <Text numberOfLines={1} style={[styles.labelText, (tone === 'dropoff' || tone === 'done') && styles.labelTextInverse]}>{stop.label}</Text>
+      <View style={[styles.label, tone === 'pickup' && styles.labelPickup, tone === 'dropoff' && styles.labelDropoff, tone === 'done' && styles.labelDone, tone === 'route' && styles.labelRoute]}>
+        <Text numberOfLines={1} style={[styles.labelText, (tone === 'dropoff' || tone === 'done') && styles.labelTextInverse, tone === 'route' && styles.labelTextRoute]}>{stop.label}</Text>
         {stop.badge ? <View style={styles.badge}><Text style={styles.badgeText}>{stop.badge}</Text></View> : null}
       </View>
-      <View style={[styles.pin, tone === 'pickup' && styles.pinPickup, tone === 'dropoff' && styles.pinDropoff, tone === 'done' && styles.pinDone]} />
+      <View style={[styles.pin, tone === 'pickup' && styles.pinPickup, tone === 'dropoff' && styles.pinDropoff, tone === 'done' && styles.pinDone, tone === 'route' && styles.pinRoute]} />
     </View>
   );
 }
 
-export function DriverGeoMap({ height, stops, car, route = EMPTY, radiusMeters, radiusTone = 'indigo', onPress, children, accessibilityLabel = 'Газрын зураг' }: DriverGeoMapProps) {
+export function DriverGeoMap({ height, stops, car, route = EMPTY, commute = EMPTY, radiusMeters, radiusTone = 'indigo', onPress, children, accessibilityLabel = 'Газрын зураг' }: DriverGeoMapProps) {
   const mapRef = useRef<MapView>(null);
   const [ready, setReady] = useState(false);
-  const points = useMemo(() => [...(car ? [car] : []), ...stops.map((stop) => stop.location), ...route], [car, stops, route]);
+  const points = useMemo(() => [...(car ? [car] : []), ...stops.map((stop) => stop.location), ...route, ...commute], [car, stops, route, commute]);
   const fitKey = points.map((point) => `${point.latitude.toFixed(4)},${point.longitude.toFixed(4)}`).join('|');
 
   useEffect(() => {
     if (!ready || points.length === 0) return;
     if (points.length === 1) mapRef.current?.animateToRegion({ ...points[0], latitudeDelta: 0.02, longitudeDelta: 0.02 });
-    else mapRef.current?.fitToCoordinates(points, { edgePadding: { top: 90, right: 60, bottom: 70, left: 60 }, animated: true });
+    else mapRef.current?.fitToCoordinates(points, { edgePadding: FIT_PADDING, animated: true });
     // Refit only when the set of places changes, not on every render.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready, fitKey]);
@@ -52,7 +54,9 @@ export function DriverGeoMap({ height, stops, car, route = EMPTY, radiusMeters, 
         toolbarEnabled={false}
         style={StyleSheet.absoluteFill}>
         {car && radiusMeters ? <Circle center={car} radius={radiusMeters} strokeColor={radiusTone === 'lime' ? c.limePressed : c.indigoBorder} fillColor={radiusTone === 'lime' ? 'rgba(208,250,66,0.24)' : 'rgba(53,37,205,0.06)'} strokeWidth={1.5} /> : null}
-        {route.length > 1 ? <Polyline coordinates={[...route]} strokeColor={c.indigo} strokeWidth={5} /> : null}
+        {commute.length > 1 ? <Polyline coordinates={[...commute]} strokeColor={c.ink} strokeWidth={11} lineCap="round" lineJoin="round" zIndex={1} /> : null}
+        {commute.length > 1 ? <Polyline coordinates={[...commute]} strokeColor={c.lime} strokeWidth={6} lineCap="round" lineJoin="round" zIndex={2} /> : null}
+        {route.length > 1 ? <Polyline zIndex={3} coordinates={[...route]} strokeColor={c.indigo} strokeWidth={5} /> : null}
         {stops.map((stop) => (
           <Marker key={stop.id} coordinate={stop.location} anchor={{ x: 0.5, y: 1 }} title={stop.label}>
             <StopMarker stop={stop} />
@@ -76,6 +80,9 @@ const styles = StyleSheet.create({
   labelPickup: { backgroundColor: c.lime, borderColor: c.limePressed },
   labelDropoff: { backgroundColor: c.indigo, borderColor: c.indigo },
   labelDone: { backgroundColor: c.success, borderColor: c.success },
+  labelRoute: { backgroundColor: c.ink, borderColor: c.ink },
+  labelTextRoute: { color: c.lime },
+  pinRoute: { backgroundColor: c.lime, borderColor: c.ink },
   labelText: { fontSize: 11, fontWeight: '700', color: c.text, flexShrink: 1 },
   labelTextInverse: { color: '#FFFFFF' },
   badge: { minWidth: 18, height: 18, borderRadius: 9, paddingHorizontal: 5, alignItems: 'center', justifyContent: 'center', backgroundColor: c.ink },

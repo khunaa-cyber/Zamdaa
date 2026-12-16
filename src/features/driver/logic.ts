@@ -1,5 +1,8 @@
 import { calculatePassengerFare, PRICING_PARAMETERS } from '@domain/engines/pricing';
 
+import { distanceBetweenPointsKm } from '@/features/database/postgis';
+import type { GeoPoint } from '@/features/maps/types';
+
 import type { DriverDocument, HistoryEntry, RecurringRoute, RequestTemplate, Weekday } from './fixtures';
 
 /** AI-92 3,330₮/L × 0.09 L/km (project spec). */
@@ -158,7 +161,18 @@ export type WeekSummary = {
   byDay: number[];
 };
 
-export function summarizeWeek(history: readonly HistoryEntry[]): WeekSummary {
+/** Monday 00:00 of the week that contains `now`, local time. */
+export function startOfWeek(now: Date): Date {
+  const start = new Date(now);
+  start.setHours(0, 0, 0, 0);
+  start.setDate(start.getDate() - (weekdayOf(start) - 1));
+  return start;
+}
+
+/** This week's trips only: a dated entry from last week must not land on this week's bars. */
+export function summarizeWeek(allHistory: readonly HistoryEntry[], now = new Date()): WeekSummary {
+  const weekStart = startOfWeek(now).getTime();
+  const history = allHistory.filter((entry) => !entry.dateIso || Date.parse(entry.dateIso) >= weekStart);
   const byDay = [0, 0, 0, 0, 0, 0, 0];
   for (const entry of history) byDay[entry.dayIndex] += entry.earningsMnt;
   const vehicleKm = history.reduce((sum, entry) => sum + entry.vehicleKm, 0);
@@ -190,10 +204,11 @@ export type StopGroup<T extends Pick<RequestTemplate, 'pickup' | 'stopDistanceKm
 };
 
 /** "Ойролцоох буудлууд": waiting passengers grouped by pickup stop, nearest first. */
-export function groupByStop<T extends Pick<RequestTemplate, 'pickup' | 'stopDistanceKm' | 'pickupXY'>>(requests: readonly T[]): StopGroup<T>[] {
+export function groupByStop<T extends Pick<RequestTemplate, 'pickup' | 'stopDistanceKm' | 'pickupXY'> & { pickupGeo?: GeoPoint }>(requests: readonly T[], from?: GeoPoint): StopGroup<T>[] {
   const groups = new Map<string, StopGroup<T>>();
   for (const request of requests) {
-    const group: StopGroup<T> = groups.get(request.pickup) ?? { stop: request.pickup, distanceKm: request.stopDistanceKm, xy: request.pickupXY, requests: [] as T[] };
+    const distanceKm = from && request.pickupGeo ? Math.round(distanceBetweenPointsKm(from, request.pickupGeo) * 10) / 10 : request.stopDistanceKm;
+    const group: StopGroup<T> = groups.get(request.pickup) ?? { stop: request.pickup, distanceKm, xy: request.pickupXY, requests: [] as T[] };
     group.requests.push(request);
     groups.set(request.pickup, group);
   }

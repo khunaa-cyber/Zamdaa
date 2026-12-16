@@ -31,6 +31,7 @@ const TONES: Record<NonNullable<GeoStop['tone']>, { bg: string; fg: string; bord
   pickup: { bg: c.lime, fg: c.ink, border: c.limePressed },
   dropoff: { bg: c.indigo, fg: '#FFFFFF', border: c.indigo },
   done: { bg: c.success, fg: '#FFFFFF', border: c.success },
+  route: { bg: c.ink, fg: c.lime, border: c.ink },
 };
 
 function stopElement(stop: GeoStop): HTMLElement {
@@ -50,7 +51,7 @@ function stopElement(stop: GeoStop): HTMLElement {
     label.appendChild(badge);
   }
   const pin = document.createElement('div');
-  pin.style.cssText = `width:12px;height:12px;margin-top:3px;border-radius:6px;background:${stop.tone === 'stop' || !stop.tone ? '#8E8A84' : tone.bg};border:2px solid ${stop.tone === 'pickup' ? c.ink : '#FFFFFF'}`;
+  pin.style.cssText = `width:12px;height:12px;margin-top:3px;border-radius:6px;background:${stop.tone === 'stop' || !stop.tone ? '#8E8A84' : stop.tone === 'route' ? c.lime : tone.bg};border:2px solid ${stop.tone === 'pickup' || stop.tone === 'route' ? c.ink : '#FFFFFF'}`;
   root.append(label, pin);
   return root;
 }
@@ -64,7 +65,7 @@ function carElement(): HTMLElement {
   return halo;
 }
 
-export function DriverGeoMap({ height, stops, car, route = EMPTY, radiusMeters, radiusTone = 'indigo', onPress, children, accessibilityLabel = 'Газрын зураг' }: DriverGeoMapProps) {
+export function DriverGeoMap({ height, stops, car, route = EMPTY, commute = EMPTY, radiusMeters, radiusTone = 'indigo', onPress, children, accessibilityLabel = 'Газрын зураг' }: DriverGeoMapProps) {
   const element = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<google.maps.Map | null>(null);
   const libsRef = useRef<Libs | null>(null);
@@ -108,7 +109,7 @@ export function DriverGeoMap({ height, stops, car, route = EMPTY, radiusMeters, 
     };
   }, []);
 
-  const fitKey = [car, ...stops.map((stop) => stop.location), ...route].filter(Boolean).map((point) => `${point?.latitude.toFixed(4)},${point?.longitude.toFixed(4)}`).join('|');
+  const fitKey = [car, ...stops.map((stop) => stop.location), ...route, ...commute].filter(Boolean).map((point) => `${point?.latitude.toFixed(4)},${point?.longitude.toFixed(4)}`).join('|');
   const drawKey = `${fitKey}#${stops.map((stop) => `${stop.id}:${stop.tone ?? ''}:${stop.badge ?? ''}`).join(',')}#${radiusMeters ?? 0}`;
 
   useEffect(() => {
@@ -117,21 +118,25 @@ export function DriverGeoMap({ height, stops, car, route = EMPTY, radiusMeters, 
     if (status !== 'ready' || !map || !libs) return undefined;
     const markers = stops.map((stop) => new libs.AdvancedMarkerElement({ map, position: toLatLng(stop.location), title: stop.label, content: stopElement(stop) }));
     const carMarker = car ? new libs.AdvancedMarkerElement({ map, position: toLatLng(car), title: 'Таны машин', content: carElement() }) : null;
-    const line = route.length > 1 ? new libs.Polyline({ map, path: route.map(toLatLng), strokeColor: c.indigo, strokeOpacity: 1, strokeWeight: 5 }) : null;
+    const commuteEdge = commute.length > 1 ? new libs.Polyline({ map, path: commute.map(toLatLng), strokeColor: c.ink, strokeOpacity: 1, strokeWeight: 11, zIndex: 1 }) : null;
+    const commuteLine = commute.length > 1 ? new libs.Polyline({ map, path: commute.map(toLatLng), strokeColor: c.lime, strokeOpacity: 1, strokeWeight: 6, zIndex: 2 }) : null;
+    const line = route.length > 1 ? new libs.Polyline({ map, path: route.map(toLatLng), strokeColor: c.indigo, strokeOpacity: 1, strokeWeight: 5, zIndex: 3 }) : null;
     const circle = car && radiusMeters ? new libs.Circle({ map, center: toLatLng(car), radius: radiusMeters, strokeColor: radiusTone === 'lime' ? c.limePressed : c.indigoBorder, strokeWeight: 1.5, fillColor: radiusTone === 'lime' ? c.lime : c.indigo, fillOpacity: radiusTone === 'lime' ? 0.24 : 0.06 }) : null;
-    const points = [...(car ? [car] : []), ...stops.map((stop) => stop.location), ...route];
+    const points = [...(car ? [car] : []), ...stops.map((stop) => stop.location), ...route, ...commute];
     if (points.length === 1) {
       map.setCenter(toLatLng(points[0]));
       map.setZoom(15);
     } else if (points.length > 1) {
       const bounds = new libs.LatLngBounds();
       points.forEach((point) => bounds.extend(toLatLng(point)));
-      map.fitBounds(bounds, { top: 90, right: 60, bottom: 70, left: 60 });
+      map.fitBounds(bounds, { top: 120, right: 100, bottom: 70, left: 100 });
     }
     return () => {
       markers.forEach((marker) => { marker.map = null; });
       if (carMarker) carMarker.map = null;
       line?.setMap(null);
+      commuteEdge?.setMap(null);
+      commuteLine?.setMap(null);
       circle?.setMap(null);
     };
     // drawKey captures every input that changes the drawing.

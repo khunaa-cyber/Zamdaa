@@ -35,6 +35,8 @@ const bookingSchema = z.object({
   shared_km: numeric.nullable(),
   detour_km: numeric.nullable(),
   status: z.enum(BOOKING_STATUSES),
+  // Set by the database when the passenger is dropped off (settle_completed_fares migration).
+  final_price: z.number().int().nullable().optional(),
   created_at: z.string(),
   updated_at: z.string(),
   expires_at: z.string().nullable().optional(),
@@ -72,13 +74,15 @@ export type PassengerBooking = {
   cancelReason: CancelReason | null;
   /** The driver's car, only between the driver's yes and the drop-off. */
   vehicle: RideVehicle | null;
+  /** The fare the database settled at drop-off; null before that or on older rows. */
+  finalPriceMnt: number | null;
   /** Null once the driver closes the route: RLS then hides it from passengers. */
   route: BookedRoute | null;
 };
 
 export type NewBooking = { routeId: string; pickup: GeoPoint; dropoff: GeoPoint; sharedKm: number };
 
-const COLUMNS = `id, route_id, pickup, dropoff, shared_km, detour_km, status, created_at, updated_at, expires_at, cancel_reason,
+const COLUMNS = `id, route_id, pickup, dropoff, shared_km, detour_km, status, final_price, created_at, updated_at, expires_at, cancel_reason,
   driver_routes(origin, destination, departure_time, total_seats, available_seats, profiles!driver_routes_driver_id_fkey(full_name, rating_avg, is_verified))`;
 const ACTIVE: BookingStatus[] = ['REQUESTED', 'ACCEPTED', 'IN_PROGRESS'];
 /** Keep equal to c_abandoned_after in the expire_stale_requests() migration. */
@@ -101,6 +105,7 @@ export function passengerBookingFromRow(raw: unknown, pin: string | null = null,
     expiresAt: row.expires_at ?? null,
     cancelReason: row.cancel_reason ?? null,
     vehicle,
+    finalPriceMnt: row.final_price ?? null,
     route: route && {
       driverName: route.profiles?.full_name?.trim() || 'Жолооч',
       driverRating: route.profiles?.rating_avg ?? 0,
@@ -125,6 +130,8 @@ const reserveErrors: Record<string, string> = {
   'Own route': 'Өөрийн нийтэлсэн чиглэлд захиалга өгөх боломжгүй.',
   'Women only route': 'Энэ чиглэл зөвхөн эмэгтэй зорчигчдод зориулагдсан.',
   'Route too far': 'Таны авах/буух цэг жолоочийн чиглэлээс хэт хол байна.',
+  'Not on route': 'Авах, буух цэг жолоочийн замаас хэт хол байна. Зам дээрх цэгт алхаж очно уу.',
+  'Wrong direction': 'Энэ жолооч эсрэг чиглэлд явж байна.',
   'Active booking exists': 'Танд идэвхтэй захиалга байна. Шинээр захиалахын өмнө түүнийгээ дуусгах эсвэл цуцлана уу.',
 };
 

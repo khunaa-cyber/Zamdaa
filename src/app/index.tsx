@@ -28,11 +28,12 @@ export default function HomeScreen() {
   const unread = useNotifications().data?.filter((item) => !item.read).length ?? 0;
   const [locationFailed, setLocationFailed] = useState(false);
   // The demo position is only a map centre here; a real booking needs the passenger's own point.
+  // The phone's own position is the pickup in every mode; the demo place only stands in when it is refused.
   const here = pickupPlace ?? demoCurrentPlace;
-  const pickupName = pickupPlace || !isSupabaseConfigured ? here.name : locationFailed ? 'Авах цэгээ сонгоно уу' : 'Байршил тогтоож байна…';
+  const pickupName = pickupPlace ? here.name : locationFailed ? (isSupabaseConfigured ? 'Авах цэгээ сонгоно уу' : here.name) : 'Байршил тогтоож байна…';
 
   useEffect(() => {
-    if (!isSupabaseConfigured || pickupPlace) return undefined;
+    if (pickupPlace) return undefined;
     let active = true;
     getCurrentPlace()
       .then((place) => { if (active) setPickupPlace(place); })
@@ -41,8 +42,8 @@ export default function HomeScreen() {
   }, [pickupPlace, setPickupPlace]);
 
   const markers = useMemo<MapMarkerSpec[]>(
-    () => [{ id: 'me', coordinate: here.location, title: pickupPlace || !isSupabaseConfigured ? 'Авах цэг' : 'Улаанбаатар', color: colors.indigo, variant: 'dot' }],
-    [here.location, pickupPlace],
+    () => [{ id: 'me', coordinate: here.location, title: pickupPlace || (locationFailed && !isSupabaseConfigured) ? 'Авах цэг' : 'Улаанбаатар', color: colors.indigo, variant: 'dot' }],
+    [here.location, pickupPlace, locationFailed],
   );
 
   return (

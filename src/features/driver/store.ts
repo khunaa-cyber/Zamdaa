@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 
 import type { DriverSnapshot } from '@/features/database/driver-repository';
+import type { GeoPoint } from '@/features/maps/types';
 
 import {
   baseWeekHistory, defaultDocuments, defaultPreferences, defaultRoutes, requestTemplates,
@@ -14,8 +15,8 @@ export type DriverRequest = RequestTemplate & { status: RequestStatus; expiresAt
 export type ActiveTrip = { routeId: string; startedAt: number; stops: TripStop[] };
 /** `message` is set when the code could not be checked at all (no connection, ride cancelled). */
 export type PinResult = { ok: boolean; attemptsLeft: number; message?: string };
-export type QuickOffer = { routeId: string; destination: string; waitMinutes: number; seats: number; createdAt: number; expiresAt: number };
-export type OfferInput = { destination: string; waitMinutes: number; seats: number; maxDetourKm?: number; routeId?: string; routeKm?: number };
+export type QuickOffer = { routeId: string; destination: string; destinationGeo?: GeoPoint; waitMinutes: number; seats: number; createdAt: number; expiresAt: number };
+export type OfferInput = { destination: string; destinationGeo?: GeoPoint; waitMinutes: number; seats: number; maxDetourKm?: number; routeId?: string; routeKm?: number };
 export type DataSource = 'demo' | 'supabase';
 
 type DriverState = {
@@ -138,8 +139,9 @@ export const useDriverStore = create<DriverState>((set, get) => ({
       maxDetourKm: input.maxDetourKm ?? 1.5,
       active: true,
       oneOff: true,
+      toGeo: input.destinationGeo,
     };
-    const offer: QuickOffer = { routeId, destination: route.to, waitMinutes: input.waitMinutes, seats: input.seats, createdAt: now, expiresAt: now + input.waitMinutes * 60_000 };
+    const offer: QuickOffer = { routeId, destination: route.to, destinationGeo: input.destinationGeo, waitMinutes: input.waitMinutes, seats: input.seats, createdAt: now, expiresAt: now + input.waitMinutes * 60_000 };
     set((state) => {
       // A new offer replaces the previous one; unanswered requests are re-sent for the new route.
       const kept = state.requests.filter((request) => request.status !== 'pending' && request.status !== 'accepted');
@@ -247,7 +249,7 @@ export const useDriverStore = create<DriverState>((set, get) => ({
     if (!trip || !route || trip.stops.some((stop) => stop.status === 'pending' || stop.status === 'arrived')) return null;
     const tripRequestIds = new Set(trip.stops.map((stop) => stop.requestId));
     const accepted = state.requests.filter((request) => tripRequestIds.has(request.id));
-    const entry = summarizeTrip({ id: `trip-${now}`, dayIndex: weekdayOf(new Date(now)) - 1, route, accepted, stops: trip.stops });
+    const entry = { ...summarizeTrip({ id: `trip-${now}`, dayIndex: weekdayOf(new Date(now)) - 1, route, accepted, stops: trip.stops }), dateIso: new Date(now).toISOString() };
     set({
       trip: null,
       offer: null,

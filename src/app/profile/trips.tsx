@@ -9,7 +9,9 @@ import { EmptyState, ErrorState, LoadingState } from '@/components/ui/StateView'
 import { formatMnt, formatTripDate } from '@/features/profile/selectors';
 import type { TripRecord } from '@/features/profile/types';
 import { useTripHistory } from '@/features/profile/use-trip-history';
+import { useAddressLabel } from '@/features/maps/device-location';
 import { colors, radii, shadows, spacing } from '@/theme/tokens';
+import { AppIcon } from '@/components/ui/AppIcon';
 
 type Filter = 'all' | 'passenger' | 'driver';
 const filterOptions = [
@@ -19,6 +21,8 @@ const filterOptions = [
 ] as const satisfies readonly { value: Filter; label: string }[];
 
 function TripCard({ trip }: { trip: TripRecord }) {
+  const from = useAddressLabel(trip.fromPoint, trip.from);
+  const to = useAddressLabel(trip.toPoint, trip.to);
   const cancelled = trip.status === 'cancelled';
   const isDriver = trip.role === 'driver';
   return (
@@ -31,17 +35,17 @@ function TripCard({ trip }: { trip: TripRecord }) {
           </AppText>
         </View>
       </View>
-      <AppText size={16} weight="900">{trip.from} → {trip.to}</AppText>
+      <AppText size={16} weight="900">{from} → {to}</AppText>
       <View style={styles.footer}>
         <AppText size={12} tone="secondary" style={styles.flex} numberOfLines={1}>
           {isDriver ? `${trip.counterpartName} · ${trip.seats} суудал` : `Жолооч ${trip.counterpartName}`.trim()}
         </AppText>
         <AppText weight="900" style={cancelled ? styles.strike : styles.amount}>
-          {isDriver ? '+' : ''}{formatMnt(trip.amountMnt)}
+          {trip.estimated ? '≈ ' : ''}{isDriver ? '+' : ''}{formatMnt(trip.amountMnt)}
         </AppText>
       </View>
       {!cancelled && trip.co2SavedKg > 0 ? (
-        <AppText size={11} style={styles.impact}>🌱 {trip.co2SavedKg.toFixed(1)} кг CO₂ бууруулсан</AppText>
+        <View style={styles.impactRow}><AppIcon name="leaf" size={12} color={colors.primary} /><AppText size={11} style={styles.impact}>{trip.co2SavedKg.toFixed(1)} кг CO₂ бууруулсан</AppText></View>
       ) : null}
     </View>
   );
@@ -84,4 +88,5 @@ const styles = StyleSheet.create({
   amount: { color: colors.primaryDark },
   strike: { color: colors.textSecondary, textDecorationLine: 'line-through' },
   impact: { color: colors.primary },
+  impactRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
 });

@@ -2,7 +2,7 @@ import { router } from 'expo-router';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { DriverMap, type MapStop } from '@/components/driver/DriverMap';
-import { Card, Chip, DriverScreen, LimeButton, Meter, Sheet, Tag, driverText, formatClock, mnt, useDriverLocation, useNow } from '@/components/driver/DriverUi';
+import { Card, Chip, DriverScreen, LimeButton, LocationNotice, Meter, Sheet, Tag, driverText, formatClock, mnt, useDriverLocation, useNow } from '@/components/driver/DriverUi';
 import { AppIcon } from '@/components/ui/AppIcon';
 import { signOut } from '@/features/auth/service';
 import { useAuthStore } from '@/features/auth/store';
@@ -11,6 +11,7 @@ import { toggleRoute as toggleRouteAction } from '@/features/driver/actions';
 import { demoDriverProfile, driverStartXY, weekdayLabels, type RecurringRoute, type Weekday } from '@/features/driver/fixtures';
 import { documentReminders, groupByStop, previewRequest, summarizeWeek, todaysRoutes } from '@/features/driver/logic';
 import { useDriverStore } from '@/features/driver/store';
+import { useGoogleRoute } from '@/features/maps/use-google-route';
 import { showNotice } from '@/features/ui/dialogs';
 import { driverColors as c } from '@/theme/tokens';
 
@@ -48,15 +49,32 @@ export default function DriverHomeScreen() {
   const accepted = requests.filter((request) => request.status === 'accepted');
   const activeRoute = routes.find((route) => route.id === (offer?.routeId ?? pending[0]?.routeId ?? accepted[0]?.routeId)) ?? today.next;
   const routeKm = activeRoute?.routeKm ?? 12;
-  const groups = groupByStop(pending);
+  const groups = groupByStop(pending, driverLocation);
   const waiting = pending.length;
   const week = summarizeWeek(history);
   const reminders = documentReminders(documents);
 
   const startGeo = activeRoute?.remote?.origin ?? driverLocation;
+  // The recurring route the driver is on (or is next today) is drawn as a highlighted band.
+  const commuteRoute = activeRoute && !activeRoute.oneOff && activeRoute.active ? activeRoute : today.next;
+  const commuteFrom = commuteRoute?.fromGeo ?? commuteRoute?.remote?.origin ?? null;
+  const commuteTo = commuteRoute?.toGeo ?? commuteRoute?.remote?.destination ?? null;
+  const commuteEnds = commuteRoute && commuteFrom && commuteTo ? {
+    from: { id: `${commuteRoute.id}-from`, name: commuteRoute.from, address: '', location: commuteFrom },
+    to: { id: `${commuteRoute.id}-to`, name: commuteRoute.to, address: '', location: commuteTo },
+  } : null;
+  const commuteQuery = useGoogleRoute(commuteEnds?.from ?? null, commuteEnds?.to ?? null);
+  const commute = commuteEnds ? (commuteQuery.data?.coordinates.length ? commuteQuery.data.coordinates : [commuteEnds.from.location, commuteEnds.to.location]) : [];
   const geo = {
-    stops: groups.map((group) => ({ id: group.stop, label: group.stop, badge: String(group.requests.length), location: group.requests[0].pickupGeo })),
+    stops: [
+      ...(commuteEnds ? [
+        { id: 'commute-from', label: `Эхлэл: ${short(commuteEnds.from.name)}`, tone: 'route' as const, location: commuteEnds.from.location },
+        { id: 'commute-to', label: `Төгсгөл: ${short(commuteEnds.to.name)}`, tone: 'route' as const, location: commuteEnds.to.location },
+      ] : []),
+      ...groups.map((group) => ({ id: group.stop, label: `Авах: ${group.stop}`, badge: String(group.requests.length), location: group.requests[0].pickupGeo })),
+    ],
     car: startGeo,
+    commute,
     radiusMeters: online ? 1500 : undefined,
   };
   const stops: MapStop[] = groups.map((group) => ({ id: group.stop, label: group.stop, x: group.xy.x, y: group.xy.y, badge: String(group.requests.length) }));
@@ -92,9 +110,16 @@ export default function DriverHomeScreen() {
             <Text style={styles.avatarText}>{driverName.slice(0, 1)}</Text>
           </Pressable>
         </View>
+        {commuteRoute && commuteEnds ? (
+          <View pointerEvents="none" style={styles.commutePill}>
+            <View style={styles.commuteSwatch} />
+            <Text style={styles.commuteText} numberOfLines={1}>{commuteRoute.departureTime} · {short(commuteRoute.from)} → {short(commuteRoute.to)}{commuteQuery.data ? ` · ${commuteQuery.data.distanceKm.toFixed(1)} км` : ''}</Text>
+          </View>
+        ) : null}
       </DriverMap>
 
       <Sheet>
+        <LocationNotice />
         {trip ? (
           <Pressable accessibilityRole="button" accessibilityLabel="Идэвхтэй аялал руу очих" onPress={() => router.push('/driver/trip')}>
             <Card tone="ink">
@@ -142,7 +167,7 @@ export default function DriverHomeScreen() {
                   <View style={styles.rowBetween}>
                     <View style={styles.grow}>
                       <Text style={driverText.h3}>{group.stop}</Text>
-                      {activeRoute ? <Text style={driverText.small}>{short(activeRoute.from)} – {short(activeRoute.to)}</Text> : null}
+                      <Text style={driverText.small}>Авах цэг{activeRoute ? ` · ${short(activeRoute.from)} – ${short(activeRoute.to)}` : ''}</Text>
                     </View>
                     <Text style={driverText.small}>{group.distanceKm.toFixed(1)} км</Text>
                     <Tag tone="success" label={`${group.requests.length} хүн`} />
@@ -153,7 +178,7 @@ export default function DriverHomeScreen() {
                     return (
                       <View key={request.id} style={styles.destRow}>
                         <Text style={styles.arrow}>→</Text>
-                        <Text style={[driverText.body, styles.grow]} numberOfLines={1}>{request.dropoff}</Text>
+                        <Text style={[driverText.body, styles.grow]} numberOfLines={1}>Буух: {request.dropoff}</Text>
                         <Text style={driverText.small}>1 хүн</Text>
                         <Text style={styles.fare}>{mnt(fare)}</Text>
                       </View>
@@ -173,7 +198,7 @@ export default function DriverHomeScreen() {
 
         {reminders.map((document) => (
           <Card key={document.id} tone="amber">
-            <Text style={driverText.h3}>⚠ {document.title} {document.expiresInDays} хоногийн дараа дуусна</Text>
+            <View style={styles.warnRow}><AppIcon name="warning" size={16} color={c.text} /><Text style={[driverText.h3, styles.grow]}>{document.title} {document.expiresInDays} хоногийн дараа дуусна</Text></View>
             <Text style={driverText.small}>Хугацаа дуусвал санал гаргах түр хаагдана. 14 хоногийн өмнөөс сануулж байна.</Text>
           </Card>
         ))}
@@ -242,6 +267,9 @@ export default function DriverHomeScreen() {
 const shadow = { shadowColor: '#000', shadowOpacity: 0.1, shadowRadius: 8, shadowOffset: { width: 0, height: 3 }, elevation: 2 };
 
 const styles = StyleSheet.create({
+  commutePill: { position: 'absolute', top: 66, left: 12, maxWidth: '86%', flexDirection: 'row', alignItems: 'center', gap: 8, height: 34, paddingHorizontal: 12, borderRadius: 17, backgroundColor: c.ink },
+  commuteSwatch: { width: 18, height: 6, borderRadius: 3, backgroundColor: c.lime },
+  commuteText: { flexShrink: 1, fontSize: 12, fontWeight: '800', color: '#FFFFFF' },
   topRow: { position: 'absolute', top: 12, left: 12, right: 12, flexDirection: 'row', alignItems: 'center', gap: 8 },
   pill: { height: 44, flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 14, borderRadius: 22, backgroundColor: '#FFFFFF', ...shadow },
   dot: { width: 8, height: 8, borderRadius: 4, backgroundColor: c.muted },
@@ -254,6 +282,7 @@ const styles = StyleSheet.create({
   avatar: { backgroundColor: c.indigoSoft },
   avatarText: { fontSize: 16, fontWeight: '900', color: c.indigo },
   grow: { flex: 1 },
+  warnRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 8 },
   right: { alignItems: 'flex-end' },
   rowBetween: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   chev: { fontSize: 22, color: c.text },

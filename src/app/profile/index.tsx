@@ -65,6 +65,12 @@ export default function ProfileScreen() {
     finishFlow('/driver');
   }
 
+  // Choosing Жолооч opens the driver section straight away once the account is a registered driver.
+  function changeRole(next: typeof role) {
+    setRole(next);
+    if (next === 'driver' && driverApproved && role !== 'driver') finishFlow('/driver');
+  }
+
   // After a role switch the previous screen belongs to the other mode, so open the new role's home.
   function leave() {
     if (role === initialRole) {
@@ -133,7 +139,7 @@ export default function ProfileScreen() {
           </View>
         ) : null}
 
-        <SegmentedControl options={roleOptions} value={role} onChange={setRole} />
+        <SegmentedControl options={roleOptions} value={role} onChange={changeRole} />
 
         <View style={styles.stats}>
           <StatTile value={String(stats.completedTrips)} label="Аялал" />
@@ -145,12 +151,23 @@ export default function ProfileScreen() {
 
         {isDriver ? (
           <SectionCard title="Миний машин">
-            {driverApproved ? <AppButton title="Жолоочийн хэсэг рүү орох" onPress={enterDriverSection} style={styles.enterDriverButton} /> : null}
+            {driverAccess.status === 'registered' ? <AppButton title="Жолоочийн хэсэг рүү орох" onPress={enterDriverSection} style={styles.enterDriverButton} /> : null}
+            {driverAccess.status === 'none' ? (
+              <AppButton title={mode === 'account' ? 'Жолоочоор бүртгүүлэх' : 'Демо баталгаажуулалт хийх'} onPress={() => router.push('/driver/onboarding')} style={styles.enterDriverButton} />
+            ) : null}
+            {driverAccess.status === 'loading' ? <LoadingState label="Жолоочийн бүртгэл шалгаж байна…" /> : null}
+            {driverAccess.status === 'error' ? (
+              <View style={styles.driverError}>
+                <AppText weight="800">Жолоочийн мэдээлэл уншиж чадсангүй</AppText>
+                <AppText size={12} tone="secondary">{driverAccess.errorMessage}</AppText>
+                <AppButton title="Дахин оролдох" variant="secondary" onPress={driverAccess.retry} />
+              </View>
+            ) : null}
             <View style={styles.vehicle}>
               <View style={styles.flex}>
                 {mode === 'account' ? (
                   <>
-                    <AppText weight="900">{driverProfile?.vehicleModel ?? 'Жолоочоор бүртгүүлээгүй'}</AppText>
+                    <AppText weight="900">{driverProfile?.vehicleModel ?? (driverAccess.status === 'none' ? 'Жолоочоор бүртгүүлээгүй' : 'Машины мэдээлэл')}</AppText>
                     <AppText size={12} tone="secondary">
                       {driverApproved && driverProfile
                         ? `${driverProfile.vehiclePlate}${driverProfile.seats ? ` · ${driverProfile.seats} суудал` : ''}`
@@ -167,28 +184,28 @@ export default function ProfileScreen() {
                 )}
               </View>
               <StatusBadge
-                label={!driverApproved ? 'Бүртгэлгүй' : driverAccess.verified ? 'Зөвшөөрөгдсөн' : 'Шалгагдаж байна'}
+                label={driverAccess.status === 'loading' ? 'Шалгаж байна' : driverAccess.status === 'error' ? 'Алдаа' : !driverApproved ? 'Бүртгэлгүй' : driverAccess.verified ? 'Зөвшөөрөгдсөн' : 'Шалгагдаж байна'}
                 tone={!driverApproved ? 'warning' : driverAccess.verified ? 'positive' : 'warning'}
               />
             </View>
             {mode === 'account' ? (
-              <MenuRow icon="🚗" title={driverApproved ? 'Машины мэдээлэл' : 'Жолоочоор бүртгүүлэх'} detail={driverApproved ? 'Марк, улсын дугаар, суудал' : 'Нэр, утас, машинаа оруулна'} onPress={() => router.push('/driver/onboarding')} last={!driverApproved} />
+              <MenuRow icon="car" title={driverApproved ? 'Машины мэдээлэл' : 'Жолоочоор бүртгүүлэх'} detail={driverApproved ? 'Марк, улсын дугаар, суудал' : 'Нэр, утас, машинаа оруулна'} onPress={() => router.push('/driver/onboarding')} last={!driverApproved} />
             ) : (
-              <MenuRow icon="🪪" title="Баталгаажуулалт" detail={driverApproved ? '5/5 алхам дууссан' : 'Демо баримтаа илгээнэ үү'} onPress={() => router.push('/driver/onboarding')} last={!driverApproved} />
+              <MenuRow icon="idCard" title="Баталгаажуулалт" detail={driverApproved ? '5/5 алхам дууссан' : 'Демо баримтаа илгээнэ үү'} onPress={() => router.push('/driver/onboarding')} last={!driverApproved} />
             )}
-            {driverApproved ? <MenuRow icon="₮" title="Орлогын тайлан" detail="7 хоногийн орлого, зардал" onPress={() => router.push('/driver/earnings')} last /> : null}
+            {driverApproved ? <MenuRow icon="money" title="Орлогын тайлан" detail="7 хоногийн орлого, зардал" onPress={() => router.push('/driver/earnings')} last /> : null}
           </SectionCard>
         ) : null}
 
         <SectionCard title="Аялал">
-          <MenuRow icon="🕘" title="Аяллын түүх" detail={`${trips.length} аялал`} onPress={() => router.push('/profile/trips')} />
-          <MenuRow icon="✎" title="Хувийн мэдээлэл" detail="Нэр, утас, хүйс" onPress={() => router.push('/profile/edit')} last={isDriver} />
-          {isDriver ? null : <MenuRow icon="🚗" title="Жолооч болох" detail="Замдаа зорчигч аваад зардлаа хуваа" onPress={() => { setRole('driver'); openDriverFlow(); }} last />}
+          <MenuRow icon="history" title="Аяллын түүх" detail={`${trips.length} аялал`} onPress={() => router.push('/profile/trips')} />
+          <MenuRow icon="edit" title="Хувийн мэдээлэл" detail="Нэр, утас, хүйс" onPress={() => router.push('/profile/edit')} last={isDriver} />
+          {isDriver ? null : <MenuRow icon="car" title="Жолооч болох" detail="Замдаа зорчигч аваад зардлаа хуваа" onPress={() => { setRole('driver'); openDriverFlow(); }} last />}
         </SectionCard>
 
         <SectionCard title="Тохиргоо">
-          <ToggleRow icon="🔔" title="Мэдэгдэл" detail="Жолооч ирэх, аялал эхлэх үед" value={notificationsEnabled} onValueChange={setNotificationsEnabled} />
-          <ToggleRow icon="♀" title="Зөвхөн эмэгтэй жолооч" detail="Тохирох жолоочийг шүүнэ" value={womenOnly} onValueChange={setWomenOnly} last />
+          <ToggleRow icon="bell" title="Мэдэгдэл" detail="Жолооч ирэх, аялал эхлэх үед" value={notificationsEnabled} onValueChange={setNotificationsEnabled} />
+          <ToggleRow icon="women" title="Зөвхөн эмэгтэй жолооч" detail="Тохирох жолоочийг шүүнэ" value={womenOnly} onValueChange={setWomenOnly} last />
         </SectionCard>
 
         {mode === 'account' ? (
@@ -225,6 +242,7 @@ const styles = StyleSheet.create({
   errorCard: { gap: spacing.sm, padding: spacing.lg, borderRadius: 18, backgroundColor: colors.dangerSoft, marginBottom: spacing.md },
   errorText: { color: colors.danger },
   stats: { flexDirection: 'row', gap: spacing.sm, marginBottom: spacing.md },
+  driverError: { gap: spacing.xs, marginBottom: spacing.sm },
   enterDriverButton: { marginVertical: spacing.sm },
   vehicle: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingVertical: spacing.sm, borderBottomWidth: 1, borderBottomColor: colors.border },
   flex: { flex: 1 },

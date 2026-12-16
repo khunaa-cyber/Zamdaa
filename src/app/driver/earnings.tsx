@@ -10,6 +10,11 @@ import { driverColors as c } from '@/theme/tokens';
 
 const WEEKS_PER_MONTH = 52 / 12;
 
+function formatDay(iso: string): string {
+  const date = new Date(iso);
+  return `${date.getMonth() + 1}/${date.getDate()} ${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`;
+}
+
 export default function EarningsScreen() {
   const history = useDriverStore((state) => state.history);
   const source = useDriverStore((state) => state.source);
@@ -82,14 +87,14 @@ export default function EarningsScreen() {
             <View style={styles.day}><Text style={styles.dayText}>{weekdayLabels[(entry.dayIndex + 1) as Weekday]}</Text></View>
             <View style={styles.grow}>
               <Text style={driverText.h3}>{entry.label}</Text>
-              <Text style={driverText.small}>{entry.passengers} зорчигч · {entry.vehicleKm} км{entry.noShows > 0 ? ` · ${entry.noShows} ирээгүй` : ''}{entry.waitingFeeMnt > 0 ? ` · хүлээлт ${mnt(entry.waitingFeeMnt)}` : ''}</Text>
+              <Text style={driverText.small}>{entry.dateIso ? `${formatDay(entry.dateIso)} · ` : ''}{entry.passengers} зорчигч · {entry.vehicleKm} км{entry.noShows > 0 ? ` · ${entry.noShows} ирээгүй` : ''}{entry.waitingFeeMnt > 0 ? ` · хүлээлт ${mnt(entry.waitingFeeMnt)}` : ''}</Text>
             </View>
             <Text style={[driverText.price, entry.earningsMnt === 0 && styles.muted]}>{mnt(entry.earningsMnt)}</Text>
           </View>
         ))}
 
         <LimeButton title="Нүүр рүү буцах" tone="outline" onPress={() => finishFlow('/driver')} />
-        <Text style={styles.footnote}>{source === 'supabase' ? 'Сүүлийн 7 хоногийн дууссан маршрут, захиалгаас тооцов. Төлбөрийн бодит дүн серверээс ирнэ.' : 'Бүх дүн синтетик демо өгөгдөл.'}</Text>
+        <Text style={styles.footnote}>{source === 'supabase' ? 'Долоо хоногийн дүн энэ Даваа гарагаас, түүх сүүлийн 30 хоногийн буулгасан зорчигчдоос тооцов. Төлбөрийн бодит дүн серверээс ирнэ.' : 'Бүх дүн синтетик демо өгөгдөл.'}</Text>
       </View>
     </DriverScreen>
   );

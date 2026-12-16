@@ -1,3 +1,5 @@
+import type { GeoPoint } from '@/features/maps/types';
+
 export type ProfileGender = 'female' | 'male' | 'unspecified';
 
 export type ProfileDetails = {
@@ -17,6 +19,11 @@ export type TripRecord = {
   dateIso: string;
   /** Passenger: fare paid. Driver: revenue received. */
   amountMnt: number;
+  /** True while the amount is the app's estimate rather than the fare the database settled. */
+  estimated?: boolean;
+  /** Where the trip started and ended, for the address lookup. */
+  fromPoint?: GeoPoint | null;
+  toPoint?: GeoPoint | null;
   /** What a solo taxi would have cost the passenger. */
   taxiBenchmarkMnt: number;
   co2SavedKg: number;

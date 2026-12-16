@@ -10,7 +10,7 @@ import type { GeoPoint } from '@/features/maps/types';
 import { colors, radii, spacing } from '@/theme/tokens';
 import { AppText } from '../ui/AppText';
 import { mapFitKey, pointsFromFitKey } from '@/features/maps/map-fit';
-import type { GoogleRouteMapProps, MapMarkerSpec } from './GoogleRouteMap';
+import type { GoogleRouteMapProps, MapLineSpec, MapMarkerSpec } from './GoogleRouteMap';
 import { IllustratedRouteMap } from './IllustratedRouteMap';
 
 const GOOGLE_MAPS_API_KEY = process.env.EXPO_PUBLIC_GOOGLE_MAPS_API_KEY;
@@ -37,6 +37,7 @@ const mapElementStyle: CSSProperties = {
 // Stable default: a new array per render would re-run the map effects.
 const EMPTY_ROUTE: readonly GeoPoint[] = [];
 const EMPTY_MARKERS: readonly MapMarkerSpec[] = [];
+const EMPTY_LINES: readonly MapLineSpec[] = [];
 
 /** DOM twin of MapMarkerView; null means "use the default pin". */
 function markerElement(marker: MapMarkerSpec): HTMLElement | null {
@@ -53,7 +54,7 @@ function markerElement(marker: MapMarkerSpec): HTMLElement | null {
   return null;
 }
 
-function InteractiveGoogleMap({ origin, destination, routeCoordinates = EMPTY_ROUTE, compact = false, fill = false, routeColor = colors.indigo, dashed = false, markers = EMPTY_MARKERS, onPressMap }: GoogleRouteMapProps) {
+function InteractiveGoogleMap({ origin, destination, routeCoordinates = EMPTY_ROUTE, compact = false, fill = false, routeColor = colors.indigo, dashed = false, markers = EMPTY_MARKERS, lines = EMPTY_LINES, onPressMap }: GoogleRouteMapProps) {
   const mapElementRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<google.maps.Map | null>(null);
   const constructorsRef = useRef<MapConstructors | null>(null);
@@ -156,8 +157,19 @@ function InteractiveGoogleMap({ origin, destination, routeCoordinates = EMPTY_RO
     if (destination) addMarker(destination, 'Очих газар', 'B', colors.danger);
     for (const marker of markers) addMarker(marker.coordinate, marker.title, marker.glyph ?? '', marker.color, marker.onPress, markerElement(marker));
 
+    const extraLines = lines.filter((line) => line.coordinates.length > 1).map((line) => new constructors.Polyline({
+      map,
+      path: line.coordinates.map(toLatLng),
+      strokeColor: line.color,
+      strokeOpacity: line.dashed ? 0 : 1,
+      strokeWeight: line.width ?? 4,
+      zIndex: 1,
+      icons: line.dashed ? [{ icon: { path: 'M 0,-1 0,1', strokeColor: line.color, strokeOpacity: 1, scale: 3 }, offset: '0', repeat: '12px' }] : undefined,
+    }));
+
     if (routeCoordinates.length > 1) {
       polylineRef.current = new constructors.Polyline({
+        zIndex: 2,
         map,
         path: routeCoordinates.map(toLatLng),
         strokeColor: routeColor,
@@ -172,8 +184,9 @@ function InteractiveGoogleMap({ origin, destination, routeCoordinates = EMPTY_RO
       markersRef.current = [];
       polylineRef.current?.setMap(null);
       polylineRef.current = null;
+      for (const line of extraLines) line.setMap(null);
     };
-  }, [dashed, destination, markers, origin, routeColor, routeCoordinates, status]);
+  }, [dashed, destination, lines, markers, origin, routeColor, routeCoordinates, status]);
 
   const fitKey = mapFitKey(routeCoordinates, origin, destination, markers);
 

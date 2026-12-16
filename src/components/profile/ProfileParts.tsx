@@ -1,6 +1,7 @@
 import { ReactNode } from 'react';
 import { Pressable, StyleSheet, Switch, View } from 'react-native';
 
+import { AppIcon, type IconName } from '@/components/ui/AppIcon';
 import { AppText } from '@/components/ui/AppText';
 import { colors, radii, shadows, spacing } from '@/theme/tokens';
 
@@ -22,12 +23,12 @@ export function SectionCard({ title, children }: { title?: string; children: Rea
   );
 }
 
-type RowProps = { icon: string; title: string; detail?: string; last?: boolean };
+type RowProps = { icon: IconName; title: string; detail?: string; last?: boolean };
 
 export function MenuRow({ icon, title, detail, last, onPress }: RowProps & { onPress: () => void }) {
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={title} onPress={onPress} style={({ pressed }) => [styles.row, !last && styles.rowDivider, pressed && styles.pressed]}>
-      <View style={styles.rowIcon}><AppText size={16}>{icon}</AppText></View>
+      <View style={styles.rowIcon}><AppIcon name={icon} size={18} color={colors.indigoBright} /></View>
       <View style={styles.flex}>
         <AppText weight="800">{title}</AppText>
         {detail ? <AppText size={12} tone="secondary">{detail}</AppText> : null}
@@ -40,7 +41,7 @@ export function MenuRow({ icon, title, detail, last, onPress }: RowProps & { onP
 export function ToggleRow({ icon, title, detail, last, value, onValueChange }: RowProps & { value: boolean; onValueChange: (value: boolean) => void }) {
   return (
     <View style={[styles.row, !last && styles.rowDivider]}>
-      <View style={styles.rowIcon}><AppText size={16}>{icon}</AppText></View>
+      <View style={styles.rowIcon}><AppIcon name={icon} size={18} color={colors.indigoBright} /></View>
       <View style={styles.flex}>
         <AppText weight="800">{title}</AppText>
         {detail ? <AppText size={12} tone="secondary">{detail}</AppText> : null}

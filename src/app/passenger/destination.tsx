@@ -9,10 +9,12 @@ import { AppText } from '@/components/ui/AppText';
 import { calculateDemoFare } from '@/features/demo/selectors';
 import { isSupabaseConfigured } from '@/features/database/supabase';
 import { useDemoStore } from '@/features/demo/store';
-import { getCurrentPlace, hasGoogleMapsApiKey, searchGooglePlaces } from '@/features/maps/google-maps-service';
+import { useDeviceLocationStore } from '@/features/maps/device-location';
+import { getCurrentPlace } from '@/features/maps/google-maps-service';
+import { autocompletePlaces, formatDistance, newSessionToken, resolvePrediction, type PlacePrediction } from '@/features/maps/place-autocomplete';
 import type { GeoPoint, PlaceSuggestion } from '@/features/maps/types';
 import { useGoogleRoute } from '@/features/maps/use-google-route';
-import { demoCurrentPlace, demoSearchablePlaces, departureOptions, popularPlaces, savedPlaces } from '@/features/passenger/fixtures';
+import { demoCurrentPlace, departureOptions, popularPlaces, savedPlaces } from '@/features/passenger/fixtures';
 import { departureTimeFor, formatMnt, placeFromPoint } from '@/features/passenger/selectors';
 import { showNotice } from '@/features/ui/dialogs';
 import { colors, radii, shadows, spacing } from '@/theme/tokens';
@@ -42,41 +44,56 @@ export default function DestinationScreen() {
   const [timeIndex, setTimeIndex] = useState(0);
 
   const [query, setQuery] = useState('');
-  const [results, setResults] = useState<PlaceSuggestion[]>([]);
+  const [results, setResults] = useState<PlacePrediction[]>([]);
   const [searching, setSearching] = useState(false);
   const [searchError, setSearchError] = useState<string | null>(null);
   const [locating, setLocating] = useState(false);
+  const session = useRef(newSessionToken());
+  const near = useDeviceLocationStore((state) => state.point);
+  const nearRef = useRef(near);
+  useEffect(() => {
+    nearRef.current = near;
+  }, [near]);
 
   const routeQuery = useGoogleRoute(pickup, destination);
-  const liveSearch = hasGoogleMapsApiKey();
 
+  // Suggestions start at the first letter, like the Google Maps search box (offline list without a key).
   useEffect(() => {
     const text = query.trim();
-    if (!liveSearch || text.length < 2) return;
+    if (!text) return undefined;
     const controller = new AbortController();
     const timer = setTimeout(() => {
       setSearching(true);
-      setSearchError(null);
-      searchGooglePlaces(text, controller.signal)
-        .then(setResults)
+      autocompletePlaces(text, { sessionToken: session.current, near: nearRef.current, signal: controller.signal })
+        .then((result) => {
+          setResults(result.predictions);
+          setSearchError(result.error);
+          setSearching(false);
+        })
         .catch((cause: unknown) => {
           if (cause instanceof Error && cause.name === 'AbortError') return;
           setSearchError(cause instanceof Error ? cause.message : 'Байршил хайж чадсангүй.');
-        })
-        .finally(() => setSearching(false));
-    }, 450);
+          setSearching(false);
+        });
+    }, 220);
     return () => {
       clearTimeout(timer);
       controller.abort();
     };
-  }, [liveSearch, query]);
+  }, [query]);
+  const shownResults = query.trim() ? results : [];
 
-  const demoResults = useMemo(() => {
-    const needle = query.trim().toLowerCase();
-    if (liveSearch || needle.length < 2) return [];
-    return demoSearchablePlaces.filter((place) => place.name.toLowerCase().includes(needle)).slice(0, 5);
-  }, [liveSearch, query]);
-  const shownResults = liveSearch ? results : demoResults;
+  async function choose(prediction: PlacePrediction) {
+    setSearching(true);
+    try {
+      assign(await resolvePrediction(prediction, session.current));
+      session.current = newSessionToken();
+    } catch (cause) {
+      setSearchError(cause instanceof Error ? cause.message : 'Газрын мэдээлэл авч чадсангүй.');
+    } finally {
+      setSearching(false);
+    }
+  }
 
   function assign(place: PlaceSuggestion) {
     if (field === 'destination') {
@@ -92,7 +109,10 @@ export default function DestinationScreen() {
 
   function onQueryChange(text: string) {
     setQuery(text);
-    if (text.trim().length < 2) setResults([]);
+    if (!text.trim()) {
+      setResults([]);
+      setSearchError(null);
+    }
   }
 
   function onPressMap(point: GeoPoint) {
@@ -174,7 +194,7 @@ export default function DestinationScreen() {
               placeholder="Хайх эсвэл зурагт дарна уу"
               placeholderTextColor={colors.textSecondary}
               returnKeyType="search"
-              onSubmitEditing={() => { if (shownResults[0]) assign(shownResults[0]); }}
+              onSubmitEditing={() => { if (shownResults[0]) void choose(shownResults[0]); }}
               style={styles.searchInput}
             />
             {searching ? <ActivityIndicator color={colors.indigo} size="small" /> : null}
@@ -185,13 +205,14 @@ export default function DestinationScreen() {
           {searchError ? <AppText size={11} style={styles.error}>{searchError}</AppText> : null}
           {shownResults.length > 0 ? (
             <View style={styles.results}>
-              {shownResults.map((place) => (
-                <Pressable key={place.id} accessibilityRole="button" onPress={() => assign(place)} style={({ pressed }) => [styles.result, pressed && styles.pressed]}>
+              {shownResults.map((prediction) => (
+                <Pressable key={prediction.placeId} accessibilityRole="button" accessibilityLabel={`${prediction.main}, ${prediction.secondary}`} onPress={() => void choose(prediction)} style={({ pressed }) => [styles.result, pressed && styles.pressed]}>
                   <AppIcon name="pin" color={colors.danger} />
                   <View style={styles.grow}>
-                    <AppText weight="800">{place.name}</AppText>
-                    <AppText size={11} tone="secondary" numberOfLines={1}>{place.address}</AppText>
+                    <AppText weight="800" numberOfLines={1}>{prediction.main}</AppText>
+                    {prediction.secondary ? <AppText size={11} tone="secondary" numberOfLines={1}>{prediction.secondary}</AppText> : null}
                   </View>
+                  {prediction.distanceMeters !== null ? <AppText size={11} tone="secondary">{formatDistance(prediction.distanceMeters)}</AppText> : null}
                 </Pressable>
               ))}
             </View>
@@ -238,9 +259,9 @@ export default function DestinationScreen() {
             </View>
 
             <View style={styles.chips}>
-              <Chip label="♀ Эмэгтэй жолооч" active={womenOnly} onPress={() => setWomenOnly(!womenOnly)} />
+              <Chip label="Эмэгтэй жолооч" active={womenOnly} onPress={() => setWomenOnly(!womenOnly)} />
               <Chip label="Тогтмол үнэ" active={fixedPrice} onPress={() => setFixedPrice((value) => !value)} />
-              <Chip label={`◷ ${departureLabel}`} onPress={() => setTimeIndex((index) => (index + 1) % departureOptions.length)} />
+              <Chip label={departureLabel} onPress={() => setTimeIndex((index) => (index + 1) % departureOptions.length)} />
             </View>
 
             {fixedPrice ? (

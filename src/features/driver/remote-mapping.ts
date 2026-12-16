@@ -1,3 +1,5 @@
+import { PRICING_PARAMETERS } from '@domain/engines/pricing';
+
 import type { BookingStatus, RemoteBooking, RemoteRoute } from '@/features/database/driver-repository';
 import { demoPlaces, haversineKm } from '@/features/maps/demo-places';
 import type { GeoPoint } from '@/features/maps/types';
@@ -53,6 +55,8 @@ export function toLocalRoute(route: RemoteRoute): RecurringRoute {
     maxDetourKm: route.maxDetourKm,
     active: route.status === 'published',
     oneOff: !route.isRecurring,
+    fromGeo: route.origin ?? undefined,
+    toGeo: route.destination ?? undefined,
     remote: { origin: route.origin, destination: route.destination, departureIso: route.departureTime, femaleOnly: route.femaleOnly },
   };
 }
@@ -99,25 +103,53 @@ export function toRequestTemplate(booking: RemoteBooking, route: RemoteRoute): R
   };
 }
 
-/** Completed routes in the last week become trip-history rows. */
+function localDay(iso: string): string {
+  const date = new Date(iso);
+  return `${date.getFullYear()}-${date.getMonth() + 1}-${date.getDate()}`;
+}
+
+/**
+ * One history row per route per day, built from the passengers the driver
+ * actually dropped off. A recurring route stays published for its next run,
+ * so its status can't say whether a trip happened; the bookings can.
+ */
 export function toHistory(routes: readonly RemoteRoute[], bookings: readonly RemoteBooking[]): HistoryEntry[] {
-  return routes
-    .filter((route) => route.status === 'completed')
-    .sort((a, b) => Date.parse(a.departureTime) - Date.parse(b.departureTime))
-    .map((route) => {
-      const riders = bookings.filter((booking) => booking.routeId === route.id && booking.status === 'COMPLETED').map((booking) => toRequestTemplate(booking, route));
-      const noShows = bookings.filter((booking) => booking.routeId === route.id && booking.status === 'CANCELLED').length;
+  const byId = new Map(routes.map((route) => [route.id, route]));
+  const runs = new Map<string, { route: RemoteRoute; riders: RemoteBooking[]; finishedAt: string }>();
+  for (const booking of bookings) {
+    const route = byId.get(booking.routeId);
+    if (!route || booking.status !== 'COMPLETED') continue;
+    const key = `${route.id}:${localDay(booking.updatedAt)}`;
+    const run = runs.get(key) ?? { route, riders: [], finishedAt: booking.updatedAt };
+    run.riders.push(booking);
+    if (Date.parse(booking.updatedAt) > Date.parse(run.finishedAt)) run.finishedAt = booking.updatedAt;
+    runs.set(key, run);
+  }
+  return [...runs.entries()]
+    .sort(([, a], [, b]) => Date.parse(a.finishedAt) - Date.parse(b.finishedAt))
+    .map(([key, { route, riders: completed, finishedAt }]) => {
+      const day = localDay(finishedAt);
+      const noShows = bookings.filter((booking) => booking.routeId === route.id && booking.status === 'CANCELLED' && localDay(booking.updatedAt) === day).length;
+      const riders = completed.map((booking) => toRequestTemplate(booking, route));
       const routeKm = roadKm(route.origin, route.destination, 12);
       const economics = tripEconomics(routeKm, riders);
+      // The database's settled fare wins; the app's estimate only fills rows it has not priced.
+      const earningsMnt = completed.reduce((sum, booking) => {
+        if (booking.finalPriceMnt !== null) return sum + booking.finalPriceMnt - Math.round(booking.finalPriceMnt * PRICING_PARAMETERS.platformFeeRate);
+        return sum + (economics.shares.find((share) => share.id === booking.id)?.driverShareMnt ?? 0);
+      }, 0);
       return {
-        id: route.id,
-        dayIndex: weekdayOf(new Date(route.departureTime)) - 1,
+        id: key,
+        routeId: route.id,
+        settled: completed.every((booking) => booking.finalPriceMnt !== null),
+        dayIndex: weekdayOf(new Date(finishedAt)) - 1,
+        dateIso: finishedAt,
         label: `${clock(route.departureTime)} ${placeLabel(route.origin)} → ${placeLabel(route.destination)}`,
         passengers: riders.length,
         noShows,
         passengerKm: riders.reduce((sum, rider) => sum + rider.sharedKm, 0),
         vehicleKm: Math.round((routeKm + riders.reduce((sum, rider) => sum + rider.detourKm, 0)) * 10) / 10,
-        earningsMnt: economics.revenueMnt,
+        earningsMnt,
         waitingFeeMnt: 0,
         co2Kg: null,
       };
