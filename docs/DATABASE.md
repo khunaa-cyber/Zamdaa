@@ -22,8 +22,11 @@ Apply the migrations through the Supabase CLI, which skips those already applied
 ```bash
 npx supabase login
 npx supabase link --project-ref avdtgluxwequlynpclna
-npx supabase db push
+npx supabase db push --remote --dry-run   # lists what would be applied
+npx supabase db push --remote
 ```
+
+Supabase CLI 3 pushes to the local Docker stack unless `--remote` is given.
 
 Use the publishable/anon key only in the app. Never place a Supabase database password, service-role key, or personal access token in source code or `EXPO_PUBLIC_*` variables.
 
