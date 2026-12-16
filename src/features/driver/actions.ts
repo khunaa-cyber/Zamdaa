@@ -5,14 +5,15 @@ import { ubLandmarks } from '@/features/maps/ub-landmarks';
 
 import { driverStartGeo, type RecurringRoute, type Weekday } from './fixtures';
 import { roadKm } from './remote-mapping';
-import { useDriverStore, type OfferInput } from './store';
+import { useDriverStore, type OfferInput, type PinResult } from './store';
 
 /**
  * Driver commands. In demo mode they only change the local store; after a
  * Supabase sign-in they also write to `driver_routes` / `bookings` and then
  * re-read the database so the screen shows what the server accepted.
  *
- * Booking transitions are written by the client, but the database checks each
+ * Booking transitions are written by the client (boarding goes through
+ * `start_ride`, which checks the passenger's code), but the database checks each
  * one (who, from which state, before the deadline, seats left) and keeps
  * `available_seats` itself: see supabase/migrations/20261215065650_ride_request_flow.sql.
  */
@@ -204,11 +205,20 @@ export function startTrip(): boolean {
   return store().startTrip();
 }
 
-export async function verifyPickupPin(stopId: string, pin: string) {
-  const result = store().verifyPickupPin(stopId, pin);
-  const bookingId = store().trip?.stops.find((stop) => stop.id === stopId)?.requestId;
-  if (result.ok && bookingId) await write(() => remote.setBookingStatus(bookingId, 'IN_PROGRESS'));
-  return result;
+/** With Supabase the server compares the code and starts the ride; the app never sees the right one. */
+export async function verifyPickupPin(stopId: string, pin: string): Promise<PinResult> {
+  if (!isRemote()) return store().verifyPickupPin(stopId, pin);
+  const stop = store().trip?.stops.find((item) => item.id === stopId);
+  if (!stop || stop.kind !== 'pickup' || stop.status !== 'arrived') return { ok: false, attemptsLeft: stop?.pinAttemptsLeft ?? 0 };
+  try {
+    const result = await remote.startRide(stop.requestId, pin);
+    store().applyPinResult(stopId, result);
+    await refreshDriverData();
+    return result;
+  } catch (error) {
+    // Not checked, so it does not count as a wrong code.
+    return { ok: false, attemptsLeft: stop.pinAttemptsLeft, message: error instanceof Error ? error.message : 'Код шалгаж чадсангүй. Дахин оролдоно уу.' };
+  }
 }
 
 export async function markNoShow(stopId: string): Promise<void> {

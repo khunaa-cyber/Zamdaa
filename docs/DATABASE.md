@@ -13,6 +13,8 @@ The schema lives in `supabase/migrations/`, applied in this order:
 | `20261215072020_release_abandoned_bookings.sql` | `expire_stale_requests()` also cancels abandoned rides |
 | `20261215074554_driver_vehicle_seats.sql` | Adds `driver_kyc.vehicle_seats` (1–8) |
 | `20261215075249_protect_driver_kyc_columns.sql` | Lets users change only the car details on their own `driver_kyc` row |
+| `20261216022216_enforce_driver_rules.sql` | Requires a registered car to publish a route; hides the boarding code and checks it in `start_ride`; blocks API calls to internal functions; limits who reads GPS points |
+| `20261216022219_schedule_stale_requests.sql` | Runs `expire_stale_requests()` every minute with pg_cron |
 | `20261216020000_settle_completed_fares.sql` | Sets `bookings.final_price` when the driver drops a passenger off (same rule as `calculatePassengerFare`); trip history, driver earnings and the payment screen read it |
 | `20261216030000_ride_along_driver_route.sql` | Driver-first rides: `request_ride` accepts pickup/drop-off points only on the route's `route_polyline` (within 120 m, in driving order); detour 0, shared km measured along the path |
 
@@ -31,7 +33,7 @@ Supabase CLI 3 pushes to the local Docker stack unless `--remote` is given.
 
 Use the publishable/anon key only in the app. Never place a Supabase database password, service-role key, or personal access token in source code or `EXPO_PUBLIC_*` variables.
 
-A scheduled job should call `public.cleanup_expired_gps()` at least once daily. If pg_cron is unavailable, run the function from an authenticated scheduled worker with the service role.
+`public.cleanup_expired_gps()` is not scheduled yet. Before the app starts recording GPS points, schedule it daily with pg_cron. Only the service role and the SQL Editor may call it.
 
 ## Mobile data flow
 
@@ -57,21 +59,27 @@ The phone number is readable only by its owner, through `my_profile()`. `role`, 
    - the route is women-only and the passenger's profile gender is not female;
    - the detour is longer than the route's `max_detour_km`;
    - the passenger already has an unfinished booking.
-2. The new booking is `REQUESTED` with a PIN and an `expires_at`: 3 minutes, or less when the route leaves sooner (at least 1 minute). It does not take a seat yet.
+2. The new booking is `REQUESTED` with a boarding code (`pin_code`) and an `expires_at`: 3 minutes, or less when the route leaves sooner (at least 1 minute). It does not take a seat yet.
 3. The driver accepts or declines. `available_seats` is recomputed from the bookings that hold a seat, so any value the app sends is overwritten.
 4. The `bookings_guard` trigger allows only these changes:
 
 | From | Passenger may set | Driver may set |
 | --- | --- | --- |
 | `REQUESTED` | `CANCELLED`; `EXPIRED` after the deadline | `ACCEPTED`, `REJECTED`, `CANCELLED`, `EXPIRED` |
-| `ACCEPTED` | `CANCELLED` | `IN_PROGRESS`, `CANCELLED` |
+| `ACCEPTED` | `CANCELLED` | `CANCELLED`; `IN_PROGRESS` only through `start_ride` |
 | `IN_PROGRESS` | — | `COMPLETED`, `CANCELLED` |
 
 After the deadline a request can only become `EXPIRED` or `CANCELLED`.
 
 An `ACCEPTED` or `IN_PROGRESS` ride left untouched is abandoned 12 hours after its last change or the route's departure, whichever is later. It becomes `CANCELLED`, which frees the seat and lets the passenger book again. Nobody is charged or paid for it.
 
-No scheduled job does either cleanup. `expire_stale_requests()` runs on every new request and when a passenger's app sees a stale booking.
+A pg_cron job calls `expire_stale_requests()` every minute. The function also runs on every new request and when a passenger's app sees a stale booking.
+
+### Boarding code
+
+Neither side can select `bookings.pin_code`. The passenger reads their own code through `my_boarding_code(p_booking_id)` while the booking is unfinished. The driver types it in and the app calls `start_ride(p_booking_id, p_pin)`, which returns `{ ok, attempts_left }`. After 5 wrong codes the booking can no longer start; the driver can only cancel it as a no-show.
+
+New `bookings` columns are private until a migration grants access to them, `select *` on the table is refused, and users may update only `status` and `updated_at`.
 
 Both apps listen to `bookings` through Realtime, limited by RLS. Polling is the fallback: every 10 seconds for passengers and 15 seconds for drivers. Status changes also add rows to `notifications`, but the app does not read them yet.
 
@@ -88,16 +96,16 @@ Drivers use the app-wide Supabase sign-in (`/auth/sign-in`, `features/auth`). Af
 | Accept passengers | `bookings.status = ACCEPTED` |
 | Decline a request | `bookings.status = REJECTED` |
 | No-show | `bookings.status = CANCELLED`; the database returns the seat |
-| PIN verified at pickup | `bookings.status = IN_PROGRESS` (checked against `bookings.pin_code`) |
+| PIN verified at pickup | `start_ride(booking, code)` sets `bookings.status = IN_PROGRESS` |
 | Drop-off | `bookings.status = COMPLETED` |
 | Finish a quick offer | route `completed`, waiting requests `CANCELLED` (a recurring route stays `published`) |
 | Cancel offer | route `cancelled`, its waiting and accepted bookings `CANCELLED` |
 
 Reads (`driver_routes` of the driver plus `bookings` on them with the passenger's name, gender and rating) refresh on Realtime events and every 15 seconds. Trip history and earnings are calculated from the last 7 days of completed routes with the shared cost rule; `final_price`, `wait_fee` and `payments` are not written by the app.
 
-A signed-in user registers before the driver section opens: name and phone go to `profiles`, car model, plate and seats to their own `driver_kyc` row. The document statuses stay `pending`, because the app does not check documents; only the service role or the SQL Editor can change them. Guest demo mode uses a 5-step demo checklist instead, stored only on the device. The app enforces registration; the database does not require it to publish a route.
+A signed-in user registers before the driver section opens: name and phone go to `profiles`, car model, plate and seats to their own `driver_kyc` row. The document statuses stay `pending`, because the app does not check documents; only the service role or the SQL Editor can change them. Guest demo mode uses a 5-step demo checklist instead, stored only on the device. The database refuses a published route from a user without a car model and plate, but it does not check that the car is real or that the documents are approved.
 
-Limitations to close before production (D07): the driver's app checks the boarding PIN, so the database accepts `IN_PROGRESS` without proof of the PIN; recurring weekdays are not stored (the schema only has `is_recurring`, so recurring routes are treated as Monday–Friday); passenger ratings and insurance expiry have no table yet.
+Limitations to close before production (D07): recurring weekdays are not stored (the schema only has `is_recurring`, so recurring routes are treated as Monday–Friday); passenger ratings and insurance expiry have no table yet.
 
 ## Имэйлээр бүртгүүлэх ба баталгаажуулах
 

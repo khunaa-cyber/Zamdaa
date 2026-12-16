@@ -30,7 +30,6 @@ const bookingSchema = z.object({
   dropoff: z.string(),
   shared_km: numeric.nullable(),
   detour_km: numeric.nullable(),
-  pin_code: z.string().nullable(),
   status: z.enum(BOOKING_STATUSES),
   // Set by the database when the passenger is dropped off (settle_completed_fares migration).
   final_price: z.number().int().nullable().optional(),
@@ -56,6 +55,7 @@ export type PassengerBooking = {
   dropoff: GeoPoint | null;
   sharedKm: number | null;
   detourKm: number;
+  /** The boarding code; null once the booking is closed. */
   pin: string | null;
   status: BookingStatus;
   createdAt: string;
@@ -70,13 +70,13 @@ export type PassengerBooking = {
 
 export type NewBooking = { routeId: string; pickup: GeoPoint; dropoff: GeoPoint; sharedKm: number };
 
-const COLUMNS = `id, route_id, pickup, dropoff, shared_km, detour_km, pin_code, status, final_price, created_at, updated_at, expires_at,
+const COLUMNS = `id, route_id, pickup, dropoff, shared_km, detour_km, status, final_price, created_at, updated_at, expires_at,
   driver_routes(origin, destination, departure_time, total_seats, available_seats, profiles!driver_routes_driver_id_fkey(full_name, rating_avg, is_verified))`;
 const ACTIVE: BookingStatus[] = ['REQUESTED', 'ACCEPTED', 'IN_PROGRESS'];
 /** Keep equal to c_abandoned_after in the expire_stale_requests() migration. */
 const ABANDONED_AFTER_MS = 12 * 3600_000;
 
-export function passengerBookingFromRow(raw: unknown): PassengerBooking {
+export function passengerBookingFromRow(raw: unknown, pin: string | null = null): PassengerBooking {
   const row = bookingSchema.parse(raw);
   const route = row.driver_routes;
   return {
@@ -86,7 +86,7 @@ export function passengerBookingFromRow(raw: unknown): PassengerBooking {
     dropoff: decodePostgisPoint(row.dropoff),
     sharedKm: row.shared_km,
     detourKm: row.detour_km ?? 0,
-    pin: row.pin_code,
+    pin,
     status: row.status,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
@@ -121,11 +121,20 @@ const reserveErrors: Record<string, string> = {
   'Active booking exists': 'Танд идэвхтэй захиалга байна. Шинээр захиалахын өмнө түүнийгээ дуусгах эсвэл цуцлана уу.',
 };
 
+/** Adds the boarding code, which only the passenger may read and only through this function. */
+async function withBoardingCode(raw: unknown): Promise<PassengerBooking> {
+  const booking = passengerBookingFromRow(raw);
+  if (!ACTIVE.includes(booking.status)) return booking;
+  const { data, error } = await client().rpc('my_boarding_code', { p_booking_id: booking.id });
+  if (error) throw new Error(`Суух кодыг уншиж чадсангүй: ${error.message}`);
+  return passengerBookingFromRow(raw, z.string().nullable().parse(data));
+}
+
 export async function fetchBooking(id: string): Promise<PassengerBooking> {
   const { data, error } = await client().from('bookings').select(COLUMNS).eq('id', id).maybeSingle();
   if (error) throw new Error(`Захиалга уншиж чадсангүй: ${error.message}`);
   if (!data) throw new Error('Захиалга олдсонгүй.');
-  return passengerBookingFromRow(data);
+  return withBoardingCode(data);
 }
 
 /** True when the server is due to close this booking: nobody answered, or the ride was left unfinished. */
@@ -145,7 +154,7 @@ async function readActiveBooking(passengerId: string): Promise<PassengerBooking 
     .order('created_at', { ascending: false })
     .limit(1);
   if (error) throw new Error(`Захиалга уншиж чадсангүй: ${error.message}`);
-  return data.length ? passengerBookingFromRow(data[0]) : null;
+  return data.length ? withBoardingCode(data[0]) : null;
 }
 
 /**
@@ -169,7 +178,7 @@ export async function fetchFinishedBookings(passengerId: string): Promise<Passen
     .order('created_at', { ascending: false })
     .limit(50);
   if (error) throw new Error(`Аяллын түүх уншиж чадсангүй: ${error.message}`);
-  return data.map(passengerBookingFromRow);
+  return data.map((row) => passengerBookingFromRow(row));
 }
 
 /** Cancels while the passenger has not boarded. Returns false when it was too late. */

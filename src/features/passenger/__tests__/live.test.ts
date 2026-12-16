@@ -19,7 +19,7 @@ const driver = (id: string, route: DriverSummary['route']): DriverSummary => ({
 
 /** A real `bookings` row shape; the driver closed the route, so RLS hides it. */
 const row = {
-  id: 'b', route_id: 'r', pickup: '', dropoff: '', shared_km: '4.20', detour_km: '0.35', pin_code: '4821',
+  id: 'b', route_id: 'r', pickup: '', dropoff: '', shared_km: '4.20', detour_km: '0.35',
   status: 'COMPLETED', created_at: '2026-12-09T03:00:00Z', updated_at: '2026-12-09T03:30:00Z', driver_routes: null,
 };
 
@@ -67,7 +67,7 @@ describe('live bookings', () => {
   });
 
   it('reads a finished booking and shows the passenger the fare the driver sees', () => {
-    const booking = passengerBookingFromRow(row);
+    const booking = passengerBookingFromRow(row, '4821');
     expect(booking).toMatchObject({ sharedKm: 4.2, detourKm: 0.35, pin: '4821', route: null });
     const driverSide = tripEconomics(6, [{ id: 'b', sharedKm: 4.2, detourKm: 0.35 }]).shares[0].fareMnt;
     expect(quoteTrip(bookingDriver(booking)).farePerPassenger).toBe(driverSide);
