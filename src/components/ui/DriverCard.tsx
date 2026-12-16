@@ -1,6 +1,7 @@
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import type { DriverSummary } from '@/features/drivers/types';
+import { formatMnt } from '@/features/ui/format';
 import { colors, radii, shadows, spacing } from '@/theme/tokens';
 import { AppText } from './AppText';
 import { StatusBadge } from './StatusBadge';
@@ -10,7 +11,7 @@ type Props = { driver: DriverSummary; fareMnt: number; distanceKm?: number; sele
 export function DriverCard({ driver, fareMnt, distanceKm, selected, onPress }: Props) {
   return (
     <Pressable
-      accessibilityLabel={`${driver.name}, ${fareMnt.toLocaleString('mn-MN')} төгрөг`}
+      accessibilityLabel={`${driver.name}, ${formatMnt(fareMnt)}`}
       accessibilityRole="button"
       onPress={onPress}
       style={({ pressed }) => [styles.card, selected && styles.selected, pressed && styles.pressed]}>
@@ -25,7 +26,7 @@ export function DriverCard({ driver, fareMnt, distanceKm, selected, onPress }: P
       </View>
       <View style={styles.fare}>
         <AppText size={11} tone="secondary">Хөлс</AppText>
-        <AppText size={18} weight="900">{fareMnt.toLocaleString('mn-MN')}₮</AppText>
+        <AppText size={18} weight="900">{formatMnt(fareMnt)}</AppText>
       </View>
     </Pressable>
   );

@@ -13,6 +13,7 @@ type Props = {
 
 export function AppButton({ title, onPress, variant = 'primary', disabled, loading, accessibilityLabel, style }: Props) {
   const isDisabled = disabled || loading;
+  const greyed = disabled && !loading;
   return (
     <Pressable
       accessibilityLabel={accessibilityLabel ?? title}
@@ -20,11 +21,11 @@ export function AppButton({ title, onPress, variant = 'primary', disabled, loadi
       accessibilityState={{ disabled: isDisabled, busy: loading }}
       disabled={isDisabled}
       onPress={onPress}
-      style={({ pressed }) => [styles.base, styles[variant], pressed && styles.pressed, isDisabled && styles.disabled, style]}>
+      style={({ pressed }) => [styles.base, styles[variant], pressed && styles.pressed, greyed && styles.disabled, style]}>
       {loading ? (
         <ActivityIndicator color={variant === 'secondary' || variant === 'ghost' ? colors.primaryDark : colors.surface} />
       ) : (
-        <Text style={[styles.text, (variant === 'secondary' || variant === 'ghost') && styles.secondaryText]}>{title}</Text>
+        <Text style={[styles.text, (variant === 'secondary' || variant === 'ghost') && styles.secondaryText, greyed && styles.disabledText]}>{title}</Text>
       )}
     </Pressable>
   );
@@ -39,5 +40,6 @@ const styles = StyleSheet.create({
   text: { color: colors.surface, fontSize: 15, fontWeight: '800' },
   secondaryText: { color: colors.textPrimary },
   pressed: { opacity: 0.8, transform: [{ scale: 0.99 }] },
-  disabled: { opacity: 0.45 },
+  disabled: { backgroundColor: colors.disabled, borderColor: colors.disabled },
+  disabledText: { color: colors.disabledText },
 });

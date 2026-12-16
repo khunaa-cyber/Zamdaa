@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { DriverMap, type MapStop } from '@/components/driver/DriverMap';
-import { Card, DriverScreen, LimeButton, Sheet, Tag, driverText, formatClock, mnt, useNow } from '@/components/driver/DriverUi';
+import { Card, DriverScreen, LimeButton, Sheet, Tag, driverText, formatClock, useNow } from '@/components/driver/DriverUi';
 import { AppIcon } from '@/components/ui/AppIcon';
 import { useAuthStore } from '@/features/auth/store';
 import { demoDriverProfile, driverStartGeo, driverStartXY } from '@/features/driver/fixtures';
@@ -12,6 +12,7 @@ import { tripEconomics } from '@/features/driver/logic';
 import { useDriverStore, type DriverRequest } from '@/features/driver/store';
 import { showNotice } from '@/features/ui/dialogs';
 import { goBack } from '@/features/ui/navigation';
+import { formatMnt } from '@/features/ui/format';
 import { driverColors as c } from '@/theme/tokens';
 
 const short = (place: string) => place.split(' — ')[0];
@@ -106,7 +107,7 @@ export default function DriverRequestsScreen() {
         <View style={styles.topRow}>
           <Pressable accessibilityRole="button" accessibilityLabel="Буцах" onPress={() => goBack('/driver')} style={styles.back}><AppIcon name="back" size={22} color={c.lime} /></Pressable>
           <View style={styles.pill}><View style={[styles.dot, online && styles.dotOn]} /><Text style={[styles.pillText, online && styles.onlineText]}>{online ? 'Онлайн' : 'Офлайн'}</Text></View>
-          <View style={styles.pill}><AppIcon name="arrowUp" size={13} color={c.text} /><Text style={styles.earn}>{mnt(after.revenueMnt)}</Text></View>
+          <View style={styles.pill}><AppIcon name="arrowUp" size={13} color={c.text} /><Text style={styles.earn}>{formatMnt(after.revenueMnt)}</Text></View>
           <View style={styles.grow} />
           <Pressable accessibilityRole="button" accessibilityLabel="Профайл ба горим солих" onPress={() => router.push('/profile')} style={styles.avatar}><Text style={styles.avatarText}>{driverName.slice(0, 1).toUpperCase()}</Text></Pressable>
         </View>
@@ -144,7 +145,7 @@ export default function DriverRequestsScreen() {
                 <View style={styles.rowBetween}>
                   <View style={styles.chevron}><AppIcon name="forward" size={14} color={c.indigoBright} /></View>
                   <Text style={[driverText.h3, styles.grow]} numberOfLines={2}>{request.pickup}  →  {request.dropoff}</Text>
-                  <Text style={driverText.price}>{mnt(fareOf(request))}</Text>
+                  <Text style={driverText.price}>{formatMnt(fareOf(request))}</Text>
                 </View>
                 <View style={styles.inner}>
                   <View style={[styles.check, styles.checkOn]}><AppIcon name="check" size={14} color={c.sheet} /></View>
@@ -162,13 +163,13 @@ export default function DriverRequestsScreen() {
                   key={request.id}
                   accessibilityRole="checkbox"
                   accessibilityState={{ checked: isSelected, disabled: full }}
-                  accessibilityLabel={`${request.passengerName}, ${request.pickup} → ${request.dropoff}, ${mnt(fareOf(request))}`}
+                  accessibilityLabel={`${request.passengerName}, ${request.pickup} → ${request.dropoff}, ${formatMnt(fareOf(request))}`}
                   onPress={() => toggle(request)}>
                   <Card style={[isSelected && styles.selectedCard, full && styles.fullCard]}>
                     <View style={styles.rowBetween}>
                       <View style={styles.chevron}><AppIcon name="forward" size={14} color={c.indigoBright} /></View>
                       <Text style={[driverText.h3, styles.grow]} numberOfLines={2}>{request.pickup}  →  {request.dropoff}</Text>
-                      <Text style={driverText.price}>{mnt(fareOf(request))}</Text>
+                      <Text style={driverText.price}>{formatMnt(fareOf(request))}</Text>
                     </View>
                     <View style={styles.inner}>
                       <View style={[styles.check, isSelected && styles.checkOn]}>{isSelected ? <AppIcon name="check" size={14} color={c.sheet} /> : null}</View>
@@ -198,7 +199,7 @@ export default function DriverRequestsScreen() {
                 </View>
                 <View style={styles.right}>
                   <Text style={driverText.small}>Нийт (10% хассан)</Text>
-                  <Text style={driverText.priceBig}>{mnt(after.revenueMnt)}</Text>
+                  <Text style={driverText.priceBig}>{formatMnt(after.revenueMnt)}</Text>
                 </View>
               </View>
             </Card>

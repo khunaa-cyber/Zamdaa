@@ -9,7 +9,8 @@ import { AppText } from '@/components/ui/AppText';
 import { calculateDemoFare } from '@/features/demo/selectors';
 import { useDemoStore } from '@/features/demo/store';
 import { sharedLine } from '@/features/passenger/fixtures';
-import { departureTimeFor, formatMnt, lineDistanceKm } from '@/features/passenger/selectors';
+import { departureTimeFor, lineDistanceKm } from '@/features/passenger/selectors';
+import { formatMnt } from '@/features/ui/format';
 import { colors, radii, spacing } from '@/theme/tokens';
 
 type Slot = 'from' | 'to';

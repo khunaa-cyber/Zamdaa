@@ -19,11 +19,12 @@ import { useDemoStore } from '@/features/demo/store';
 import { useDriverStore } from '@/features/driver/store';
 import { useDriverAccess } from '@/features/driver/use-driver-access';
 import { demoDriverVehicle } from '@/features/profile/fixtures';
-import { calculateProfileStats, formatMnt, initialsOf, maskPhone } from '@/features/profile/selectors';
+import { calculateProfileStats, initialsOf, maskPhone, tripCountLabel } from '@/features/profile/selectors';
 import { useProfileStore } from '@/features/profile/store';
 import { useProfile } from '@/features/profile/use-profile';
 import { useTripHistory } from '@/features/profile/use-trip-history';
 import { finishFlow, goBack } from '@/features/ui/navigation';
+import { formatMnt } from '@/features/ui/format';
 import { colors, spacing } from '@/theme/tokens';
 
 type Role = 'passenger' | 'driver';
@@ -142,7 +143,7 @@ export default function ProfileScreen() {
         <SegmentedControl options={roleOptions} value={role} onChange={changeRole} />
 
         <View style={styles.stats}>
-          <StatTile value={String(stats.completedTrips)} label="Аялал" />
+          <StatTile value={String(stats.completedTrips)} label="Дууссан аялал" />
           {isDriver
             ? <StatTile value={formatMnt(stats.driverRevenueMnt)} label="Орлого" highlighted />
             : <StatTile value={formatMnt(stats.totalSavedMnt)} label="Таксинаас хэмнэсэн" highlighted />}
@@ -198,7 +199,7 @@ export default function ProfileScreen() {
         ) : null}
 
         <SectionCard title="Аялал">
-          <MenuRow icon="history" title="Аяллын түүх" detail={`${trips.length} аялал`} onPress={() => router.push('/profile/trips')} />
+          <MenuRow icon="history" title="Аяллын түүх" detail={tripCountLabel(trips, role)} onPress={() => router.push({ pathname: '/profile/trips', params: { role } })} />
           <MenuRow icon="edit" title="Хувийн мэдээлэл" detail="Нэр, утас, хүйс" onPress={() => router.push('/profile/edit')} last={isDriver} />
           {isDriver ? null : <MenuRow icon="car" title="Жолооч болох" detail="Замдаа зорчигч аваад зардлаа хуваа" onPress={() => { setRole('driver'); openDriverFlow(); }} last />}
         </SectionCard>

@@ -23,6 +23,7 @@ const icons = {
   clock: { ios: 'clock', android: 'schedule', web: 'schedule' },
   walk: { ios: 'figure.walk', android: 'directions_walk', web: 'directions_walk' },
   star: { ios: 'star.fill', android: 'star', web: 'star' },
+  starEmpty: { ios: 'star', android: 'star_border', web: 'star_border' },
   info: { ios: 'info.circle', android: 'info', web: 'info' },
   code: { ios: 'rectangle.and.pencil.and.ellipsis', android: 'pin', web: 'pin' },
   close: { ios: 'xmark', android: 'close', web: 'close' },

@@ -1,3 +1,4 @@
+import { useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
@@ -6,10 +7,11 @@ import { AppText } from '@/components/ui/AppText';
 import { ScreenContainer } from '@/components/ui/ScreenContainer';
 import { ScreenHeader } from '@/components/ui/ScreenHeader';
 import { EmptyState, ErrorState, LoadingState } from '@/components/ui/StateView';
-import { formatMnt, formatTripDate } from '@/features/profile/selectors';
+import { formatTripDate } from '@/features/profile/selectors';
 import type { TripRecord } from '@/features/profile/types';
 import { useTripHistory } from '@/features/profile/use-trip-history';
 import { useAddressLabel } from '@/features/maps/device-location';
+import { formatMnt } from '@/features/ui/format';
 import { colors, radii, shadows, spacing } from '@/theme/tokens';
 import { AppIcon } from '@/components/ui/AppIcon';
 
@@ -52,7 +54,8 @@ function TripCard({ trip }: { trip: TripRecord }) {
 }
 
 export default function TripHistoryScreen() {
-  const [filter, setFilter] = useState<Filter>('all');
+  const params = useLocalSearchParams<{ role?: string }>();
+  const [filter, setFilter] = useState<Filter>(params.role === 'passenger' || params.role === 'driver' ? params.role : 'all');
   const history = useTripHistory();
   const trips = history.trips.filter((trip) => filter === 'all' || trip.role === filter);
 

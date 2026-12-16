@@ -73,7 +73,7 @@ export default function SignInScreen() {
         label="Нууц үг"
         value={password}
         onChangeText={(value) => { setPassword(value); setErrors((prev) => ({ ...prev, password: undefined })); }}
-        placeholder="••••••••"
+        placeholder="Нууц үгээ оруулна уу"
         secureTextEntry
         autoCapitalize="none"
         autoComplete="current-password"

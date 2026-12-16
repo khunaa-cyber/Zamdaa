@@ -40,10 +40,6 @@ export function rideStatusLabel(status: BookingStatus): string {
   }
 }
 
-export function formatMnt(value: number): string {
-  return `₮${Math.round(value).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ',')}`;
-}
-
 export function formatBookingTime(date: Date): string {
   const pad = (value: number) => value.toString().padStart(2, '0');
   return `${pad(date.getMonth() + 1)}/${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`;

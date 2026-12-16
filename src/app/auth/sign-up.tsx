@@ -74,7 +74,7 @@ export default function SignUpScreen() {
       <AppInput label="Овог нэр" value={form.fullName} onChangeText={(value) => update('fullName', value)} placeholder="Жишээ: Сараа" autoCapitalize="words" autoComplete="name" maxLength={40} error={errors.fullName} />
       <AppInput label="И-мэйл" value={form.email} onChangeText={(value) => update('email', value)} placeholder="name@example.com" keyboardType="email-address" autoCapitalize="none" autoComplete="email" textContentType="emailAddress" error={errors.email} />
       <AppInput label="Нууц үг" value={form.password} onChangeText={(value) => update('password', value)} placeholder="8+ тэмдэгт, үсэг ба тоо" secureTextEntry autoCapitalize="none" autoComplete="new-password" textContentType="newPassword" error={errors.password} />
-      <AppInput label="Нууц үг давтах" value={form.confirmPassword} onChangeText={(value) => update('confirmPassword', value)} placeholder="••••••••" secureTextEntry autoCapitalize="none" autoComplete="new-password" textContentType="newPassword" onSubmitEditing={submit} error={errors.confirmPassword} />
+      <AppInput label="Нууц үг давтах" value={form.confirmPassword} onChangeText={(value) => update('confirmPassword', value)} placeholder="Нууц үгээ дахин оруулна уу" secureTextEntry autoCapitalize="none" autoComplete="new-password" textContentType="newPassword" onSubmitEditing={submit} error={errors.confirmPassword} />
       <AppButton title="Бүртгүүлэх" onPress={submit} loading={submitting} />
     </AuthShell>
   );

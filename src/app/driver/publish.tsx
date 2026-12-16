@@ -7,7 +7,7 @@ import { z } from 'zod';
 import { hasRealDriverMap } from '@/components/driver/DriverGeoMap';
 import { DriverMap } from '@/components/driver/DriverMap';
 import { PlaceAutocompleteField } from '@/components/driver/PlaceAutocompleteField';
-import { Card, Chip, DriverScreen, LimeButton, Row, SectionTitle, ToggleRow, TopBar, driverText, mnt, useDriverLocation } from '@/components/driver/DriverUi';
+import { Card, Chip, DriverScreen, LimeButton, Row, SectionTitle, ToggleRow, TopBar, driverText, useDriverLocation } from '@/components/driver/DriverUi';
 import { AppIcon } from '@/components/ui/AppIcon';
 import { estimateDriverRoute } from '@/features/demo/selectors';
 import { driverStartXY, weekdayLabels, type MapXY, type RecurringRoute, type Weekday } from '@/features/driver/fixtures';
@@ -17,6 +17,7 @@ import type { GeoPoint, PlaceSuggestion } from '@/features/maps/types';
 import { useGoogleRoute } from '@/features/maps/use-google-route';
 import { useDriverStore } from '@/features/driver/store';
 import { goBack } from '@/features/ui/navigation';
+import { formatMnt } from '@/features/ui/format';
 import { driverColors as c } from '@/theme/tokens';
 
 const DEFAULT_ROUTE_KM = 12;
@@ -172,9 +173,9 @@ function QuickOfferEditor() {
         <Card tone="lavender" style={styles.estimate}>
           <View style={styles.rowBetween}>
             <Text style={driverText.small}>Нэг суудал</Text>
-            <Text style={driverText.priceBig}>{range(fullFare, soloFare, mnt)}</Text>
+            <Text style={driverText.priceBig}>{range(fullFare, soloFare, formatMnt)}</Text>
           </View>
-          <Row label="Бүтэн дүүрвэл танд (10% хассан)" value={`≈ ${mnt(estimate.maxRevenueMnt)}`} />
+          <Row label="Бүтэн дүүрвэл танд (10% хассан)" value={`≈ ${formatMnt(estimate.maxRevenueMnt)}`} />
           <Row label="Шатахууны нөхөлт" value={range(estimate.minCoveragePercent, estimate.maxCoveragePercent, (value) => `${value}%`)} valueTone="success" />
           <Text style={driverText.small}>Үнийг систем зардал хуваалтаар тооцно: орлого машины зардлаас хэтрэхгүй (≤100%).</Text>
         </Card>
@@ -330,7 +331,7 @@ function RecurringRouteEditor({ id }: { id?: string }) {
         {saveError ? <Text style={[styles.helper, styles.errorText]}>{saveError}</Text> : null}
         <Card tone="lavender" style={styles.estimate}>
           <Row label={`Нэг аялал · ~${routeKm} км`} value={`${range(estimate.minPassengers, estimate.maxPassengers, String)} зорчигч`} />
-          <Row label="Танд орох (10% хассан)" value={range(estimate.minRevenueMnt, estimate.maxRevenueMnt, mnt)} valueTone="indigo" />
+          <Row label="Танд орох (10% хассан)" value={range(estimate.minRevenueMnt, estimate.maxRevenueMnt, formatMnt)} valueTone="indigo" />
           <Row label="Шатахууны нөхөлт" value={range(estimate.minCoveragePercent, estimate.maxCoveragePercent, (value) => `${value}%`)} valueTone="success" />
         </Card>
         <SectionTitle>Зорчигчийн тохиргоо</SectionTitle>

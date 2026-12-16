@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { validateProfileDetails } from '../schema';
-import { calculateProfileStats, maskPhone } from '../selectors';
+import { calculateProfileStats, maskPhone, tripCountLabel } from '../selectors';
 import type { TripRecord } from '../types';
 
 function trip(overrides: Partial<TripRecord>): TripRecord {
@@ -22,6 +22,11 @@ describe('profile stats', () => {
   it('counts only completed trips for the role', () => {
     expect(calculateProfileStats(trips, 'passenger')).toEqual({ completedTrips: 1, totalSavedMnt: 7_000, totalCo2SavedKg: 1.3, driverRevenueMnt: 0 });
     expect(calculateProfileStats(trips, 'driver')).toEqual({ completedTrips: 1, totalSavedMnt: 0, totalCo2SavedKg: 2, driverRevenueMnt: 8_000 });
+  });
+
+  it('labels the same number of finished trips as the stats', () => {
+    expect(tripCountLabel(trips, 'passenger')).toBe('1 дууссан · 1 цуцлагдсан');
+    expect(tripCountLabel(trips, 'driver')).toBe('1 дууссан');
   });
 
   it('never reports negative savings', () => {
