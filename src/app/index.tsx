@@ -10,9 +10,9 @@ import { AppText } from '@/components/ui/AppText';
 import { useDemoStore } from '@/features/demo/store';
 import { isSupabaseConfigured } from '@/features/database/supabase';
 import { getCurrentPlace } from '@/features/maps/google-maps-service';
+import { useNotifications } from '@/features/notifications/use-notifications';
 import { demoCurrentPlace } from '@/features/passenger/fixtures';
 import { useActiveBooking } from '@/features/passenger/use-booking';
-import { showNotice } from '@/features/ui/dialogs';
 import { colors, radii, spacing } from '@/theme/tokens';
 
 function openSearch(field: 'pickup' | 'destination') {
@@ -25,6 +25,7 @@ export default function HomeScreen() {
   const destinationPlace = useDemoStore((state) => state.destinationPlace);
   const setPickupPlace = useDemoStore((state) => state.setPickupPlace);
   const activeBooking = useActiveBooking().data;
+  const unread = useNotifications().data?.filter((item) => !item.read).length ?? 0;
   const [locationFailed, setLocationFailed] = useState(false);
   // The demo position is only a map centre here; a real booking needs the passenger's own point.
   const here = pickupPlace ?? demoCurrentPlace;
@@ -51,7 +52,7 @@ export default function HomeScreen() {
         <View pointerEvents="box-none" style={[styles.header, { top: insets.top + spacing.sm }]}>
           <Logo />
           <View style={styles.headerActions}>
-            <CircleButton icon="bell" label="Мэдэгдэл" onPress={() => void showNotice('Мэдэгдэл', 'Шинэ мэдэгдэл алга.')} />
+            <CircleButton icon="bell" label={unread ? `Мэдэгдэл, ${unread} шинэ` : 'Мэдэгдэл'} badge={unread} onPress={() => router.push('/notifications')} />
             <CircleButton icon="person" label="Профайл" onPress={() => router.push('/profile')} />
           </View>
         </View>

@@ -10,7 +10,7 @@ import { AppIcon } from '@/components/ui/AppIcon';
 import { AppText } from '@/components/ui/AppText';
 import { SOSButton } from '@/components/ui/SOSButton';
 import { ErrorState, LoadingState } from '@/components/ui/StateView';
-import { cancelBooking, type PassengerBooking } from '@/features/database/booking-repository';
+import { cancelBooking, type CancelReason, type PassengerBooking } from '@/features/database/booking-repository';
 import { quoteTrip } from '@/features/demo/selectors';
 import { useDemoStore } from '@/features/demo/store';
 import { placeLabel } from '@/features/driver/remote-mapping';
@@ -31,6 +31,13 @@ const statusText: Record<PassengerBooking['status'], { title: string; detail: st
   CANCELLED: { title: 'Захиалга цуцлагдсан', detail: 'Өөр такси сонгож дахин захиалж болно.' },
   REJECTED: { title: 'Жолооч татгалзлаа', detail: 'Санаа зоволтгүй, өөр такси сонгоод дахин хүсэлт илгээгээрэй.' },
   EXPIRED: { title: 'Жолоочоос хариу ирсэнгүй', detail: 'Хүсэлтийн хугацаа дууслаа. Өөр такси сонгоно уу.' },
+};
+
+const cancelText: Record<CancelReason, { title: string; detail: string }> = {
+  passenger: { title: 'Та захиалгаа цуцаллаа', detail: 'Өөр такси сонгож дахин захиалж болно.' },
+  driver: { title: 'Жолооч захиалгыг цуцаллаа', detail: 'Уучлаарай. Өөр такси сонгож дахин хүсэлт илгээнэ үү.' },
+  no_show: { title: 'Жолооч таныг ирээгүй гэж тэмдэглэлээ', detail: 'Захиалга хаагдсан, төлбөр авахгүй. Өөр такси сонгож болно.' },
+  abandoned: { title: 'Захиалга автоматаар хаагдлаа', detail: 'Аялал 12 цагийн дотор дуусаагүй тул хаасан. Төлбөр авахгүй.' },
 };
 
 /** Seconds left for the driver to answer, ticking once a second. */
@@ -77,6 +84,7 @@ function RideDetails({ booking, offline }: { booking: PassengerBooking; offline:
   const quote = quoteTrip(driver);
   const ended = isBookingEnded(status);
   const failed = ended && status !== 'COMPLETED';
+  const text = status === 'CANCELLED' && booking.cancelReason ? cancelText[booking.cancelReason] : statusText[status];
   const secondsLeft = useSecondsLeft(status === 'REQUESTED' ? booking.expiresAt : null);
   const routeQuery = useGoogleRoute(
     useMemo(() => (pickup ? { id: 'pickup', name: '', address: '', location: pickup } : null), [pickup]),
@@ -119,8 +127,8 @@ function RideDetails({ booking, offline }: { booking: PassengerBooking; offline:
 
       <ScrollView style={styles.sheet} contentContainerStyle={[styles.sheetContent, { paddingBottom: insets.bottom + spacing.xl }]}>
         <View accessibilityLiveRegion="polite" style={[styles.status, failed && styles.statusCancelled]}>
-          <AppText size={17} weight="800">{statusText[status].title}</AppText>
-          <AppText size={13} tone="secondary">{statusText[status].detail}</AppText>
+          <AppText size={17} weight="800">{text.title}</AppText>
+          <AppText size={13} tone="secondary">{text.detail}</AppText>
           {secondsLeft !== null ? (
             <AppText size={12} weight="800" style={styles.countdown}>
               {secondsLeft > 0 ? `Хариу хүлээх хугацаа: ${Math.floor(secondsLeft / 60)}:${String(secondsLeft % 60).padStart(2, '0')}` : 'Хугацаа дууслаа, шалгаж байна…'}
@@ -139,6 +147,20 @@ function RideDetails({ booking, offline }: { booking: PassengerBooking; offline:
           </View>
         </View>
 
+        {status === 'ACCEPTED' || status === 'IN_PROGRESS' ? (
+          booking.vehicle ? (
+            <View accessible accessibilityLabel={`Машин ${booking.vehicle.model}, улсын дугаар ${booking.vehicle.plate}`} style={styles.codeBox}>
+              <View style={styles.grow}>
+                <AppText size={16} weight="800">{booking.vehicle.model || 'Машин'}</AppText>
+                <AppText size={12} tone="secondary">Суухаасаа өмнө улсын дугаарыг тулгаж шалгаарай</AppText>
+              </View>
+              <AppText size={20} weight="900" style={styles.plate}>{booking.vehicle.plate}</AppText>
+            </View>
+          ) : (
+            <AppText size={13} tone="secondary">Машины мэдээлэл алга байна. Суухаасаа өмнө жолоочийн нэрийг асууж шалгаарай.</AppText>
+          )
+        ) : null}
+
         {!ended && booking.pin ? (
           <View style={styles.codeBox} accessibilityLabel={`Жолоочид үзүүлэх код ${booking.pin}`}>
             <AppIcon name="code" size={22} color={colors.indigoBright} />
@@ -153,7 +175,7 @@ function RideDetails({ booking, offline }: { booking: PassengerBooking; offline:
         </View>
 
         {status === 'COMPLETED' ? <LimeButton title="Төлбөр рүү" onPress={pay} /> : null}
-        {failed ? <LimeButton icon="search" title="Өөр такси хайх" onPress={() => finishFlow(status === 'CANCELLED' ? '/' : '/passenger/matches')} /> : null}
+        {failed ? <LimeButton icon="search" title="Өөр такси хайх" onPress={() => finishFlow(status === 'CANCELLED' && booking.cancelReason !== 'driver' ? '/' : '/passenger/matches')} /> : null}
         {status === 'REQUESTED' || status === 'ACCEPTED' ? (
           <PillButton icon="close" tone="danger" title={cancelling ? 'Цуцалж байна…' : 'Захиалгаа цуцлах'} onPress={() => { if (!cancelling) void cancel(); }} />
         ) : null}
@@ -175,6 +197,7 @@ const styles = StyleSheet.create({
   statusCancelled: { backgroundColor: colors.dangerSoft },
   driverRow: { flexDirection: 'row', alignItems: 'center', gap: 14 },
   codeBox: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingHorizontal: spacing.lg, paddingVertical: 14, borderRadius: radii.lg, borderWidth: 1.5, borderColor: colors.border, backgroundColor: colors.indigoTint },
+  plate: { color: colors.indigo, letterSpacing: 1 },
   code: { color: colors.indigo, letterSpacing: 4 },
   tripInfo: { gap: spacing.xs },
 });

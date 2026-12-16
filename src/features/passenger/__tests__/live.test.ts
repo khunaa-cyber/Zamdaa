@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { isStale, passengerBookingFromRow } from '@/features/database/booking-repository';
+import { isStale, passengerBookingFromRow, rideVehicleFromRows } from '@/features/database/booking-repository';
 import { quoteTrip } from '@/features/demo/selectors';
 import type { DriverSummary } from '@/features/drivers/types';
 import { tripEconomics } from '@/features/driver/logic';
@@ -64,6 +64,17 @@ describe('live bookings', () => {
     const request = passengerBookingFromRow({ ...row, status: 'REQUESTED', expires_at: '2026-12-09T03:03:00Z' });
     expect(isStale(request, Date.parse('2026-12-09T03:02:59Z'))).toBe(false);
     expect(isStale(request, Date.parse('2026-12-09T03:03:00Z'))).toBe(true);
+  });
+
+  it('reads who cancelled, also on rows from before the reason existed', () => {
+    expect(passengerBookingFromRow({ ...row, status: 'CANCELLED', cancel_reason: 'no_show' }).cancelReason).toBe('no_show');
+    expect(passengerBookingFromRow({ ...row, status: 'CANCELLED' }).cancelReason).toBeNull();
+  });
+
+  it('shows a car only when its plate is known', () => {
+    expect(rideVehicleFromRows([{ vehicle_model: ' Toyota Prius ', vehicle_plate: '1234УБА' }])).toEqual({ model: 'Toyota Prius', plate: '1234УБА' });
+    expect(rideVehicleFromRows([{ vehicle_model: 'Toyota Prius', vehicle_plate: null }])).toBeNull();
+    expect(rideVehicleFromRows([])).toBeNull();
   });
 
   it('reads a finished booking and shows the passenger the fare the driver sees', () => {
