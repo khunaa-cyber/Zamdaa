@@ -37,14 +37,14 @@ const route = (patch: Partial<RemoteRoute> = {}): RemoteRoute => ({
 const booking = (patch: Partial<RemoteBooking> = {}): RemoteBooking => ({
   id: 'b-1', routeId: 'route-1', passengerId: 'p-1', passengerName: 'Сараа Зорчигч', passengerGender: 'female', passengerRating: 4.7,
   pickup: { latitude: 47.918, longitude: 106.912 }, dropoff: { latitude: 47.915, longitude: 106.93 }, sharedKm: 2.3, detourKm: 0.4,
-  pin: '1234', status: 'REQUESTED', createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(), expiresAt: null, ...patch,
+  status: 'REQUESTED', createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(), expiresAt: null, ...patch,
 });
 
 describe('database ↔ driver mapping', () => {
   it('decodes PostGIS points and writes EWKT', () => {
     const row = bookingFromRow({
       id: 'b', route_id: 'r', passenger_id: 'p', pickup: ewkb(106.912, 47.918), dropoff: ewkb(106.93, 47.915),
-      shared_km: '2.30', detour_km: 0.4, pin_code: '1234', status: 'ACCEPTED', created_at: 'x', updated_at: 'x',
+      shared_km: '2.30', detour_km: 0.4, status: 'ACCEPTED', created_at: 'x', updated_at: 'x',
       profiles: [{ full_name: ' Сараа ', gender: 'female', rating_avg: '4.70' }],
     });
     expect(row.pickup?.latitude).toBeCloseTo(47.918, 5);
@@ -69,7 +69,7 @@ describe('database ↔ driver mapping', () => {
     const local = toLocalRoute(route({ isRecurring: true }));
     expect(local.days).toEqual([1, 2, 3, 4, 5]);
     expect(local.oneOff).toBe(false);
-    const request = toRequestTemplate(booking({ pin: null }), route());
+    const request = toRequestTemplate(booking(), route());
     expect(request.pin).toBe('');
     expect(request.dropoffAt).toBeGreaterThan(request.pickupAt);
     const history = toHistory([route({ status: 'completed' })], [booking({ status: 'COMPLETED' }), booking({ id: 'b-2', status: 'CANCELLED' })]);
@@ -97,11 +97,17 @@ describe('driver actions against a fake database', () => {
       calls.push(`booking:${bookingId}:${status}`);
       snapshot.bookings = snapshot.bookings.map((item) => (item.id === bookingId ? { ...item, status } : item));
     }),
+    startRide: vi.fn(async (bookingId, pin) => {
+      if (pin !== '1234') return { ok: false, attemptsLeft: 2 };
+      calls.push(`start:${bookingId}`);
+      snapshot.bookings = snapshot.bookings.map((item) => (item.id === bookingId ? { ...item, status: 'IN_PROGRESS' } : item));
+      return { ok: true, attemptsLeft: 2 };
+    }),
   };
 
   beforeEach(() => {
     calls.length = 0;
-    snapshot = { routes: [route()], bookings: [booking(), booking({ id: 'b-2', passengerId: 'p-2', passengerName: 'Бат', pin: '5555' })] };
+    snapshot = { routes: [route()], bookings: [booking(), booking({ id: 'b-2', passengerId: 'p-2', passengerName: 'Бат'})] };
     actions.setDriverRemote(fake);
     useDriverStore.getState().reset();
     useDriverStore.getState().connectRemote('driver-1');
@@ -128,13 +134,31 @@ describe('driver actions against a fake database', () => {
     expect(actions.startTrip()).toBe(true);
     useDriverStore.getState().arriveAtStop('b-1:pickup');
     expect((await actions.verifyPickupPin('b-1:pickup', '1234')).ok).toBe(true);
-    expect(calls).toContain('booking:b-1:IN_PROGRESS');
+    expect(calls).toContain('start:b-1');
     await actions.completeDropoff('b-1:dropoff');
     expect(calls).toContain('booking:b-1:COMPLETED');
     const entry = await actions.finishTrip();
     expect(entry?.passengers).toBe(1);
     expect(calls).toContain('route:route-1:{"status":"completed"}');
     expect(calls.filter((call) => call.startsWith('booking:b-2:'))).toEqual(['booking:b-2:REJECTED']);
+  });
+
+  it('lets the server decide about the boarding code', async () => {
+    await actions.refreshDriverData();
+    await actions.acceptRequests(['b-1']);
+    actions.startTrip();
+    useDriverStore.getState().arriveAtStop('b-1:pickup');
+    const stop = () => useDriverStore.getState().trip?.stops.find((item) => item.id === 'b-1:pickup');
+    // The app has no code to show or compare.
+    expect(useDriverStore.getState().requests.every((request) => request.pin === '')).toBe(true);
+    expect(await actions.verifyPickupPin('b-1:pickup', '0000')).toEqual({ ok: false, attemptsLeft: 2 });
+    expect(stop()).toMatchObject({ status: 'arrived', pinAttemptsLeft: 2 });
+    // A lost connection is not a wrong code.
+    vi.mocked(fake.startRide).mockRejectedValueOnce(new Error('offline'));
+    expect(await actions.verifyPickupPin('b-1:pickup', '1234')).toEqual({ ok: false, attemptsLeft: 2, message: 'offline' });
+    expect(stop()).toMatchObject({ status: 'arrived', pinAttemptsLeft: 2 });
+    expect((await actions.verifyPickupPin('b-1:pickup', '1234')).ok).toBe(true);
+    expect(stop()?.status).toBe('boarded');
   });
 
   it('publishes a quick offer as a new database route', async () => {

@@ -87,7 +87,8 @@ export function toRequestTemplate(booking: RemoteBooking, route: RemoteRoute): R
     extraMinutes: Math.max(1, Math.round((detourKm / AVERAGE_SPEED_KMH) * 60)),
     pickupAt: along(booking.pickup),
     dropoffAt: Math.max(along(booking.dropoff), along(booking.pickup) + 0.01),
-    pin: booking.pin ?? '',
+    // The driver never receives the code; the server checks it (start_ride).
+    pin: '',
     luggage: false,
     stopDistanceKm: route.origin && booking.pickup ? Math.round(haversineKm(route.origin, booking.pickup) * 10) / 10 : 0,
     pickupXY: projectToMap(booking.pickup),

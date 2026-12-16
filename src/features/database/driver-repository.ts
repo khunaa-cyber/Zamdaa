@@ -45,7 +45,6 @@ const bookingRowSchema = z.object({
   dropoff: z.string(),
   shared_km: nullableNumeric,
   detour_km: nullableNumeric,
-  pin_code: z.string().nullable(),
   status: z.enum(BOOKING_STATUSES),
   created_at: z.string(),
   updated_at: z.string(),
@@ -77,7 +76,6 @@ export type RemoteBooking = {
   dropoff: GeoPoint | null;
   sharedKm: number | null;
   detourKm: number | null;
-  pin: string | null;
   status: BookingStatus;
   createdAt: string;
   updatedAt: string;
@@ -99,12 +97,17 @@ export type NewRouteInput = {
 
 export type RoutePatch = Partial<{ status: RouteStatus; availableSeats: number; totalSeats: number; maxDetourKm: number; femaleOnly: boolean; departureTime: Date; origin: GeoPoint; destination: GeoPoint }>;
 
+/** The server's answer to a boarding code. */
+export type StartRideResult = { ok: boolean; attemptsLeft: number };
+
 /** What the driver store needs from the database; tests pass a fake. */
 export type DriverRemote = {
   fetchSnapshot: (driverId: string) => Promise<DriverSnapshot>;
   createRoute: (driverId: string, input: NewRouteInput) => Promise<RemoteRoute>;
   updateRoute: (routeId: string, patch: RoutePatch) => Promise<void>;
   setBookingStatus: (bookingId: string, status: BookingStatus) => Promise<void>;
+  /** Checks the passenger's code on the server; the right one starts the ride. */
+  startRide: (bookingId: string, pin: string) => Promise<StartRideResult>;
 };
 
 /** EWKT for geography columns: PostGIS parses it on insert. */
@@ -141,7 +144,6 @@ export function mapBookingRow(row: z.infer<typeof bookingRowSchema>): RemoteBook
     dropoff: decodePostgisPoint(row.dropoff),
     sharedKm: row.shared_km,
     detourKm: row.detour_km,
-    pin: row.pin_code,
     status: row.status,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
@@ -150,7 +152,7 @@ export function mapBookingRow(row: z.infer<typeof bookingRowSchema>): RemoteBook
 }
 
 const ROUTE_COLUMNS = 'id, origin, destination, departure_time, is_recurring, total_seats, available_seats, max_detour_km, female_only, status';
-const BOOKING_COLUMNS = 'id, route_id, passenger_id, pickup, dropoff, shared_km, detour_km, pin_code, status, created_at, updated_at, expires_at, profiles!bookings_passenger_id_fkey(full_name, gender, rating_avg)';
+const BOOKING_COLUMNS = 'id, route_id, passenger_id, pickup, dropoff, shared_km, detour_km, status, created_at, updated_at, expires_at, profiles!bookings_passenger_id_fkey(full_name, gender, rating_avg)';
 const HISTORY_DAYS = 7;
 
 function client() {
@@ -166,6 +168,13 @@ const bookingErrors: Record<string, string> = {
   'Seats below booked': 'Суудлын тоо авсан зорчигчдоос цөөн байж болохгүй.',
 };
 
+const startRideSchema = z.object({ ok: z.boolean(), attempts_left: z.number().int() });
+
+/** RLS refuses a published route from a user without a registered car. */
+function routeError(error: { code?: string; message: string }): string {
+  return error.code === '42501' ? 'Машинаа бүртгүүлсний дараа чиглэл нийтэлнэ үү.' : error.message;
+}
+
 function fail(action: string, message: string): never {
   throw new Error(`${action}: ${message}`);
 }
@@ -174,14 +183,14 @@ export const supabaseDriverRemote: DriverRemote = {
   async fetchSnapshot(driverId) {
     const db = client();
     const since = new Date(Date.now() - HISTORY_DAYS * 24 * 3600_000).toISOString();
-    const { data: routeRows, error: routeError } = await db
+    const { data: routeRows, error: routesError } = await db
       .from('driver_routes')
       .select(ROUTE_COLUMNS)
       .eq('driver_id', driverId)
       .or(`status.in.(draft,published),and(status.eq.completed,departure_time.gte."${since}")`)
       .order('departure_time', { ascending: true })
       .limit(50);
-    if (routeError) fail('Маршрут уншиж чадсангүй', routeError.message);
+    if (routesError) fail('Маршрут уншиж чадсангүй', routesError.message);
     const routes = z.array(routeRowSchema).parse(routeRows).map(mapRouteRow);
     if (routes.length === 0) return { routes, bookings: [] };
 
@@ -212,7 +221,7 @@ export const supabaseDriverRemote: DriverRemote = {
       })
       .select(ROUTE_COLUMNS)
       .single();
-    if (error) fail('Маршрут нийтэлж чадсангүй', error.message);
+    if (error) fail('Маршрут нийтэлж чадсангүй', routeError(error));
     return mapRouteRow(routeRowSchema.parse(data));
   },
 
@@ -227,13 +236,20 @@ export const supabaseDriverRemote: DriverRemote = {
     if (patch.origin) update.origin = toEwkt(patch.origin);
     if (patch.destination) update.destination = toEwkt(patch.destination);
     const { error } = await client().from('driver_routes').update(update).eq('id', routeId);
-    if (error) fail('Маршрут шинэчилж чадсангүй', error.message);
+    if (error) fail('Маршрут шинэчилж чадсангүй', routeError(error));
   },
 
   async setBookingStatus(bookingId, status) {
     // The database checks the transition, the deadline and the seats (bookings_guard).
     const { error } = await client().from('bookings').update({ status }).eq('id', bookingId);
     if (error) fail('Захиалгын төлөв өөрчилж чадсангүй', bookingErrors[error.message] ?? error.message);
+  },
+
+  async startRide(bookingId, pin) {
+    const { data, error } = await client().rpc('start_ride', { p_booking_id: bookingId, p_pin: pin });
+    if (error) fail('Код шалгаж чадсангүй', bookingErrors[error.message] ?? error.message);
+    const result = startRideSchema.parse(data);
+    return { ok: result.ok, attemptsLeft: result.attempts_left };
   },
 };
 

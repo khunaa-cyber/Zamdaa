@@ -44,6 +44,7 @@ export default function DriverTripScreen() {
   const ratePassenger = useDriverStore((state) => state.ratePassenger);
   const [pin, setPin] = useState('');
   const [pinError, setPinError] = useState<string | null>(null);
+  const [checkingPin, setCheckingPin] = useState(false);
   const [finished, setFinished] = useState<Finished | null>(null);
 
   // ---------- Finished: summary + rating ----------
@@ -202,13 +203,15 @@ export default function DriverTripScreen() {
   };
 
   async function verify() {
-    if (!stop) return;
+    if (!stop || checkingPin) return;
+    setCheckingPin(true);
     const result = await verifyPickupPinAction(stop.id, pin);
+    setCheckingPin(false);
     if (result.ok) {
       setPin('');
       setPinError(null);
     } else {
-      setPinError(result.attemptsLeft > 0 ? `Код буруу байна. ${result.attemptsLeft} оролдлого үлдлээ.` : 'Олон удаа буруу орууллаа. Зорчигчтой холбогдох эсвэл “Ирсэнгүй” гэж тэмдэглэнэ үү.');
+      setPinError(result.message ? result.message : result.attemptsLeft > 0 ? `Код буруу байна. ${result.attemptsLeft} оролдлого үлдлээ.` : 'Олон удаа буруу орууллаа. Зорчигчтой холбогдох эсвэл “Ирсэнгүй” гэж тэмдэглэнэ үү.');
     }
   }
 
@@ -241,7 +244,7 @@ export default function DriverTripScreen() {
   ) : stop.kind === 'dropoff' ? (
     <LimeButton icon="check" title={`${stop.passengerName} · Буулгалаа`} onPress={() => void completeDropoffAction(stop.id)} />
   ) : stop.status === 'arrived' ? (
-    <LimeButton title="Код шалгаад суулгах" disabled={pin.length !== 4 || stop.pinAttemptsLeft <= 0} onPress={() => void verify()} />
+    <LimeButton title={checkingPin ? 'Шалгаж байна…' : 'Код шалгаад суулгах'} disabled={checkingPin || pin.length !== 4 || stop.pinAttemptsLeft <= 0} onPress={() => void verify()} />
   ) : (
     <LimeButton icon="pin" title="Авах цэгт ирлээ" onPress={() => arriveAtStop(stop.id)} />
   );
@@ -297,7 +300,7 @@ export default function DriverTripScreen() {
                     editable={item.pinAttemptsLeft > 0}
                     style={styles.pinInput}
                   />
-                  <Text style={[driverText.small, styles.center, pinError ? styles.pinError : null]}>{pinError ?? `Демо: зорчигчийн код ${request.pin}`}</Text>
+                  <Text style={[driverText.small, styles.center, pinError ? styles.pinError : null]}>{pinError ?? (request.pin ? `Демо: зорчигчийн код ${request.pin}` : 'Код зорчигчийн аяллын дэлгэц дээр харагдана')}</Text>
                   <LimeButton title="Зорчигч ирсэнгүй" tone="outline" style={styles.cardButton} onPress={() => void noShow()} />
                 </View>
               ) : null}
