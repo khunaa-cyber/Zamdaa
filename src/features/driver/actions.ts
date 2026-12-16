@@ -1,6 +1,7 @@
 import { supabaseDriverRemote, type DriverRemote, type RoutePatch } from '@/features/database/driver-repository';
-import { getCurrentPoint, searchPlaces } from '@/features/maps/google-maps-service';
+import { computeRoute, getCurrentPoint, searchPlaces } from '@/features/maps/google-maps-service';
 import type { GeoPoint } from '@/features/maps/types';
+import { ubLandmarks } from '@/features/maps/ub-landmarks';
 
 import { driverStartGeo, type RecurringRoute, type Weekday } from './fixtures';
 import { roadKm } from './remote-mapping';
@@ -29,10 +30,11 @@ export const DEFAULT_ORIGIN: GeoPoint = driverStartGeo;
 /** Places the driver can tap on the quick-offer map. */
 export const knownPlaces: Record<string, GeoPoint> = {
   'Зайсан': { latitude: 47.887, longitude: 106.916 },
-  'Сүхбаатарын талбай': { latitude: 47.9189, longitude: 106.9177 },
-  'Шангри-Ла төв': { latitude: 47.9132, longitude: 106.9223 },
+  [ubLandmarks.sukhbaatarSquare.name]: ubLandmarks.sukhbaatarSquare.location,
+  [ubLandmarks.shangriLa.name]: ubLandmarks.shangriLa.location,
   'МУИС, 2-р байр': { latitude: 47.9228, longitude: 106.9214 },
-  'Улсын их дэлгүүр': { latitude: 47.9157, longitude: 106.9055 },
+  [ubLandmarks.stateDepartmentStore.name]: ubLandmarks.stateDepartmentStore.location,
+  [ubLandmarks.ubDepartmentStore.name]: ubLandmarks.ubDepartmentStore.location,
   'Гэр — 32-р хороо': { latitude: 47.9405, longitude: 106.8505 },
   'Ажил — Сүхбаатарын талбай': { latitude: 47.9189, longitude: 106.9177 },
 };
@@ -48,6 +50,19 @@ export async function resolvePlace(name: string): Promise<GeoPoint | null> {
     return first?.location ?? null;
   } catch {
     return null;
+  }
+}
+
+/**
+ * The road path a route will follow. Passengers walk to it, so it is saved with
+ * the route; without it the server falls back to the old detour rule.
+ */
+async function roadPath(origin: GeoPoint, destination: GeoPoint): Promise<GeoPoint[] | undefined> {
+  try {
+    const route = await computeRoute(origin, destination);
+    return route.coordinates.length > 1 ? [...route.coordinates] : undefined;
+  } catch {
+    return undefined;
   }
 }
 
@@ -97,14 +112,16 @@ export async function publishOffer(input: OfferInput): Promise<{ ok: boolean; me
     store().publishOffer(input);
     return { ok: true };
   }
-  const destination = await resolvePlace(input.destination);
+  const destination = input.destinationGeo ?? await resolvePlace(input.destination);
   if (!destination) return { ok: false, message: 'Очих газрыг газрын зураг дээрээс олж чадсангүй. Жагсаалтаас сонгоно уу.' };
   const origin = await getCurrentPoint().catch(() => null);
   if (!origin) return { ok: false, message: 'Таны байршлыг тогтоож чадсангүй. Байршлын зөвшөөрөл өгөөд дахин оролдоно уу.' };
   const { driverId, preferences, offer } = store();
+  const path = await roadPath(origin, destination);
   const created = await guarded(() => remote.createRoute(driverId as string, {
     origin,
     destination,
+    path,
     departureTime: new Date(Date.now() + input.waitMinutes * 60_000),
     isRecurring: false,
     seats: input.seats,
@@ -130,18 +147,19 @@ export async function saveRecurringRoute(route: RecurringRoute, isNew: boolean):
     store().saveRoute(route);
     return { ok: true };
   }
-  const [origin, destination] = await Promise.all([resolvePlace(route.from), resolvePlace(route.to)]);
-  if (!origin || !destination) return { ok: false, message: 'Хаанаас, хаашаа гэсэн газрыг олж чадсангүй. Жагсаалтад байгаа газар бичнэ үү.' };
+  const [origin, destination] = await Promise.all([route.fromGeo ?? resolvePlace(route.from), route.toGeo ?? resolvePlace(route.to)]);
+  if (!origin || !destination) return { ok: false, message: 'Хаанаас, хаашаа гэсэн газрыг олж чадсангүй. Санал болгосон жагсаалтаас сонгох эсвэл газрын зураг дээр дарна уу.' };
   const departureTime = nextDeparture(route.departureTime, route.days);
   const { driverId, preferences } = store();
+  const path = await roadPath(origin, destination);
   if (isNew) {
-    const created = await guarded(() => remote.createRoute(driverId as string, { origin, destination, departureTime, isRecurring: true, seats: route.seats, maxDetourKm: route.maxDetourKm, femaleOnly: preferences.womenOnlyPassengers }));
+    const created = await guarded(() => remote.createRoute(driverId as string, { origin, destination, path, departureTime, isRecurring: true, seats: route.seats, maxDetourKm: route.maxDetourKm, femaleOnly: preferences.womenOnlyPassengers }));
     await refreshDriverData();
     return created ? { ok: true } : { ok: false, message: store().syncError ?? undefined };
   }
   const booked = route.availableSeats !== undefined ? Math.max(0, (store().routes.find((item) => item.id === route.id)?.seats ?? route.seats) - route.availableSeats) : 0;
   // available_seats is recomputed by the database from the accepted bookings.
-  const patch: RoutePatch = { origin, destination, departureTime, totalSeats: Math.max(route.seats, booked), maxDetourKm: route.maxDetourKm };
+  const patch: RoutePatch = { origin, destination, ...(path ? { path } : {}), departureTime, totalSeats: Math.max(route.seats, booked), maxDetourKm: route.maxDetourKm };
   const ok = await write(() => remote.updateRoute(route.id, patch));
   return ok ? { ok } : { ok, message: store().syncError ?? undefined };
 }

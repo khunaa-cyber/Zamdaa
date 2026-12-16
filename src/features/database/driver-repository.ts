@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
 import type { GeoPoint } from '@/features/maps/types';
-import { decodePostgisPoint } from './postgis';
+import { decodePostgisPoint, toLineEwkt } from './postgis';
 import { supabase } from './supabase';
 
 /**
@@ -46,6 +46,7 @@ const bookingRowSchema = z.object({
   shared_km: nullableNumeric,
   detour_km: nullableNumeric,
   status: z.enum(BOOKING_STATUSES),
+  final_price: z.number().int().nullable().optional(),
   created_at: z.string(),
   updated_at: z.string(),
   expires_at: z.string().nullable().optional(),
@@ -81,6 +82,8 @@ export type RemoteBooking = {
   updatedAt: string;
   /** Until when the driver can answer a REQUESTED booking (null on older rows). */
   expiresAt: string | null;
+  /** The fare the database settled at drop-off; null before that or on older rows. */
+  finalPriceMnt: number | null;
 };
 
 export type DriverSnapshot = { routes: RemoteRoute[]; bookings: RemoteBooking[] };
@@ -88,6 +91,8 @@ export type DriverSnapshot = { routes: RemoteRoute[]; bookings: RemoteBooking[] 
 export type NewRouteInput = {
   origin: GeoPoint;
   destination: GeoPoint;
+  /** The road path the driver will follow; passengers meet it on foot. */
+  path?: readonly GeoPoint[];
   departureTime: Date;
   isRecurring: boolean;
   seats: number;
@@ -95,7 +100,7 @@ export type NewRouteInput = {
   femaleOnly: boolean;
 };
 
-export type RoutePatch = Partial<{ status: RouteStatus; availableSeats: number; totalSeats: number; maxDetourKm: number; femaleOnly: boolean; departureTime: Date; origin: GeoPoint; destination: GeoPoint }>;
+export type RoutePatch = Partial<{ status: RouteStatus; availableSeats: number; totalSeats: number; maxDetourKm: number; femaleOnly: boolean; departureTime: Date; origin: GeoPoint; destination: GeoPoint; path: readonly GeoPoint[] }>;
 
 /** The server's answer to a boarding code. */
 export type StartRideResult = { ok: boolean; attemptsLeft: number };
@@ -148,12 +153,13 @@ export function mapBookingRow(row: z.infer<typeof bookingRowSchema>): RemoteBook
     createdAt: row.created_at,
     updatedAt: row.updated_at,
     expiresAt: row.expires_at ?? null,
+    finalPriceMnt: row.final_price ?? null,
   };
 }
 
 const ROUTE_COLUMNS = 'id, origin, destination, departure_time, is_recurring, total_seats, available_seats, max_detour_km, female_only, status';
-const BOOKING_COLUMNS = 'id, route_id, passenger_id, pickup, dropoff, shared_km, detour_km, status, created_at, updated_at, expires_at, profiles!bookings_passenger_id_fkey(full_name, gender, rating_avg)';
-const HISTORY_DAYS = 7;
+const BOOKING_COLUMNS = 'id, route_id, passenger_id, pickup, dropoff, shared_km, detour_km, status, final_price, created_at, updated_at, expires_at, profiles!bookings_passenger_id_fkey(full_name, gender, rating_avg)';
+const HISTORY_DAYS = 30;
 
 function client() {
   if (!supabase) throw new Error('Supabase тохируулаагүй байна.');
@@ -198,8 +204,10 @@ export const supabaseDriverRemote: DriverRemote = {
       .from('bookings')
       .select(BOOKING_COLUMNS)
       .in('route_id', routes.map((route) => route.id))
+      // Live requests, plus whatever finished inside the history window.
+      .or(`status.in.(REQUESTED,ACCEPTED,IN_PROGRESS),updated_at.gte."${since}"`)
       .order('created_at', { ascending: true })
-      .limit(200);
+      .limit(300);
     if (bookingError) fail('Захиалга уншиж чадсангүй', bookingError.message);
     return { routes, bookings: z.array(bookingRowSchema).parse(bookingRows).map(mapBookingRow) };
   },
@@ -211,6 +219,7 @@ export const supabaseDriverRemote: DriverRemote = {
         driver_id: driverId,
         origin: toEwkt(input.origin),
         destination: toEwkt(input.destination),
+        route_polyline: input.path ? toLineEwkt(input.path) : null,
         departure_time: input.departureTime.toISOString(),
         is_recurring: input.isRecurring,
         total_seats: input.seats,
@@ -235,6 +244,7 @@ export const supabaseDriverRemote: DriverRemote = {
     if (patch.departureTime) update.departure_time = patch.departureTime.toISOString();
     if (patch.origin) update.origin = toEwkt(patch.origin);
     if (patch.destination) update.destination = toEwkt(patch.destination);
+    if (patch.path) update.route_polyline = toLineEwkt(patch.path);
     const { error } = await client().from('driver_routes').update(update).eq('id', routeId);
     if (error) fail('Маршрут шинэчилж чадсангүй', routeError(error));
   },

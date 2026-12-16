@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { GoogleRouteMap, type MapMarkerSpec } from '@/components/maps/GoogleRouteMap';
+import { GoogleRouteMap, type MapLineSpec, type MapMarkerSpec } from '@/components/maps/GoogleRouteMap';
 import { Avatar, LimeButton, PillButton, StatusStepper, TopBar } from '@/components/passenger/PassengerUI';
 import { AppIcon } from '@/components/ui/AppIcon';
 import { AppText } from '@/components/ui/AppText';
@@ -12,8 +12,10 @@ import { SOSButton } from '@/components/ui/SOSButton';
 import { ErrorState, LoadingState } from '@/components/ui/StateView';
 import { cancelBooking, type PassengerBooking } from '@/features/database/booking-repository';
 import { quoteTrip } from '@/features/demo/selectors';
+import { distanceBetweenPointsKm } from '@/features/database/postgis';
 import { useDemoStore } from '@/features/demo/store';
 import { placeLabel } from '@/features/driver/remote-mapping';
+import { useAddressLabel } from '@/features/maps/device-location';
 import { useGoogleRoute } from '@/features/maps/use-google-route';
 import type { GeoPoint, PlaceSuggestion } from '@/features/maps/types';
 import { bookingDriver } from '@/features/passenger/live';
@@ -25,8 +27,8 @@ import { colors, radii, spacing } from '@/theme/tokens';
 
 const statusText: Record<PassengerBooking['status'], { title: string; detail: string }> = {
   REQUESTED: { title: 'Жолоочийн хариуг хүлээж байна', detail: 'Жолооч зөвшөөрмөгц энд шууд харагдана.' },
-  ACCEPTED: { title: 'Жолооч зөвшөөрлөө', detail: 'Авах цэг дээрээ очоод, суухдаа доорх кодоо жолоочид хэлээрэй.' },
-  IN_PROGRESS: { title: 'Аялж байна', detail: 'Жолооч таныг буулгамагц төлбөрийн хэсэг нээгдэнэ.' },
+  ACCEPTED: { title: 'Жолооч зөвшөөрлөө', detail: 'Жолоочийн зам дээрх суух цэг рүү алхаж очоод, суухдаа доорх кодоо жолоочид хэлээрэй.' },
+  IN_PROGRESS: { title: 'Аялж байна', detail: 'Буух цэг дээр жолооч таныг буулгамагц төлбөрийн хэсэг нээгдэнэ. Тэндээс очих газар руугаа алхана.' },
   COMPLETED: { title: 'Та хүрлээ', detail: 'Аялал дууслаа.' },
   CANCELLED: { title: 'Захиалга цуцлагдсан', detail: 'Өөр такси сонгож дахин захиалж болно.' },
   REJECTED: { title: 'Жолооч татгалзлаа', detail: 'Санаа зоволтгүй, өөр такси сонгоод дахин хүсэлт илгээгээрэй.' },
@@ -71,8 +73,11 @@ function RideDetails({ booking, offline }: { booking: PassengerBooking; offline:
   const [cancelling, setCancelling] = useState(false);
 
   const { pickup, dropoff, status, route } = booking;
-  const pickupName = nameOf(pickupPlace, pickup);
-  const dropoffName = nameOf(destinationPlace, dropoff);
+  // The pickup and drop-off are points on the driver's route, so name them by their street.
+  const pickupName = useAddressLabel(pickup, nameOf(pickupPlace, pickup));
+  const dropoffName = useAddressLabel(dropoff, nameOf(destinationPlace, dropoff));
+  const walkInMeters = pickupPlace && pickup ? Math.round(distanceBetweenPointsKm(pickupPlace.location, pickup) * 1250) : 0;
+  const walkOutMeters = destinationPlace && dropoff ? Math.round(distanceBetweenPointsKm(dropoff, destinationPlace.location) * 1250) : 0;
   const driver = bookingDriver(booking);
   const quote = quoteTrip(driver);
   const ended = isBookingEnded(status);
@@ -84,11 +89,16 @@ function RideDetails({ booking, offline }: { booking: PassengerBooking; offline:
   );
   const markers = useMemo<MapMarkerSpec[]>(
     () => [
-      ...(pickup ? [{ id: 'pickup', coordinate: pickup, title: 'Авах цэг', color: colors.highlight, variant: 'dot' as const }] : []),
-      ...(dropoff ? [{ id: 'destination', coordinate: dropoff, title: 'Очих цэг', color: colors.danger, variant: 'dot' as const }] : []),
+      ...(pickupPlace && walkInMeters > 30 ? [{ id: 'me', coordinate: pickupPlace.location, title: 'Та энд байна', color: colors.indigoBright, variant: 'dot' as const }] : []),
+      ...(pickup ? [{ id: 'pickup', coordinate: pickup, title: 'Суух цэг', glyph: 'Суух', color: colors.ink, textColor: colors.highlight, variant: 'label' as const }] : []),
+      ...(dropoff ? [{ id: 'destination', coordinate: dropoff, title: 'Буух цэг', glyph: 'Буух', color: colors.indigo, variant: 'label' as const }] : []),
     ],
-    [dropoff, pickup],
+    [dropoff, pickup, pickupPlace, walkInMeters],
   );
+  const walkLines = useMemo<MapLineSpec[]>(() => [
+    ...(pickupPlace && pickup && walkInMeters > 30 ? [{ id: 'walk-in', coordinates: [pickupPlace.location, pickup], color: colors.textSecondary, dashed: true }] : []),
+    ...(destinationPlace && dropoff && walkOutMeters > 30 ? [{ id: 'walk-out', coordinates: [dropoff, destinationPlace.location], color: colors.textSecondary, dashed: true }] : []),
+  ], [destinationPlace, dropoff, pickup, pickupPlace, walkInMeters, walkOutMeters]);
 
   async function cancel() {
     if (!(await confirmAction('Захиалгаа цуцлах уу?', 'Жолоочид цуцлагдсан гэж харагдана.'))) return;
@@ -105,7 +115,7 @@ function RideDetails({ booking, offline }: { booking: PassengerBooking; offline:
 
   function pay() {
     // The payment screens read the finished trip from the store; the payment itself is simulated.
-    useDemoStore.setState({ selectedDriver: driver, routeDetails: null, bookingStatus: 'COMPLETED' });
+    useDemoStore.setState({ selectedDriver: driver, settledFareMnt: booking.finalPriceMnt, routeDetails: null, bookingStatus: 'COMPLETED' });
     router.push('/payment/checkout');
   }
 
@@ -114,13 +124,14 @@ function RideDetails({ booking, offline }: { booking: PassengerBooking; offline:
       <TopBar title="Аяллыг хянах" left="home" />
       {failed ? null : <StatusStepper steps={rideSteps} current={rideStepIndex(status)} />}
       <View style={styles.map}>
-        <GoogleRouteMap fill dashed routeCoordinates={routeQuery.data?.coordinates} routeColor={colors.indigoBright} markers={markers} />
+        <GoogleRouteMap fill routeCoordinates={routeQuery.data?.coordinates} routeColor={colors.indigoBright} markers={markers} lines={walkLines} />
       </View>
 
       <ScrollView style={styles.sheet} contentContainerStyle={[styles.sheetContent, { paddingBottom: insets.bottom + spacing.xl }]}>
         <View accessibilityLiveRegion="polite" style={[styles.status, failed && styles.statusCancelled]}>
           <AppText size={17} weight="800">{statusText[status].title}</AppText>
           <AppText size={13} tone="secondary">{statusText[status].detail}</AppText>
+          {status === 'ACCEPTED' && walkInMeters > 30 ? <AppText size={13} weight="800" style={styles.walkHint}>Суух цэг хүртэл {walkInMeters} м · ~{Math.max(1, Math.round(walkInMeters / 80))} мин алхана</AppText> : null}
           {secondsLeft !== null ? (
             <AppText size={12} weight="800" style={styles.countdown}>
               {secondsLeft > 0 ? `Хариу хүлээх хугацаа: ${Math.floor(secondsLeft / 60)}:${String(secondsLeft % 60).padStart(2, '0')}` : 'Хугацаа дууслаа, шалгаж байна…'}
@@ -134,7 +145,7 @@ function RideDetails({ booking, offline }: { booking: PassengerBooking; offline:
           <View style={styles.grow}>
             <AppText size={18} weight="800">{driver.name}</AppText>
             <AppText size={13} tone="secondary">
-              {driver.rating > 0 ? `★ ${driver.rating.toFixed(1)}` : 'Шинэ жолооч'}{route ? ` · ${formatBookingTime(new Date(route.departureTime))} хөдөлнө` : ''}
+              {driver.rating > 0 ? `Үнэлгээ ${driver.rating.toFixed(1)}` : 'Шинэ жолооч'}{route ? ` · ${formatBookingTime(new Date(route.departureTime))} хөдөлнө` : ''}
             </AppText>
           </View>
         </View>
@@ -171,6 +182,7 @@ const styles = StyleSheet.create({
   map: { flex: 1, minHeight: 200 },
   sheet: { flexGrow: 0, flexShrink: 0, height: 400, marginTop: -radii.xl, borderTopLeftRadius: radii.xl, borderTopRightRadius: radii.xl, backgroundColor: colors.surface },
   sheetContent: { width: '100%', maxWidth: 560, alignSelf: 'center', gap: 14, padding: spacing.lg },
+  walkHint: { color: colors.indigo },
   status: { gap: spacing.xs, padding: 14, borderRadius: radii.lg, backgroundColor: colors.indigoSoft },
   statusCancelled: { backgroundColor: colors.dangerSoft },
   driverRow: { flexDirection: 'row', alignItems: 'center', gap: 14 },

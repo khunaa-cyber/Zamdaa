@@ -5,7 +5,7 @@ import MapView, { Marker, Polyline, PROVIDER_GOOGLE } from 'react-native-maps';
 import type { GeoPoint } from '@/features/maps/types';
 import { colors, radii } from '@/theme/tokens';
 import { mapFitKey, pointsFromFitKey } from '@/features/maps/map-fit';
-import type { GoogleRouteMapProps, MapMarkerSpec } from './GoogleRouteMap';
+import type { GoogleRouteMapProps, MapLineSpec, MapMarkerSpec } from './GoogleRouteMap';
 import { MapMarkerView } from './IllustratedRouteMap';
 
 const ULAANBAATAR_REGION = {
@@ -18,8 +18,9 @@ const ULAANBAATAR_REGION = {
 // Stable default: a new array per render would re-run the map effects.
 const EMPTY_ROUTE: readonly GeoPoint[] = [];
 const EMPTY_MARKERS: readonly MapMarkerSpec[] = [];
+const EMPTY_LINES: readonly MapLineSpec[] = [];
 
-export function GoogleRouteMap({ origin, destination, routeCoordinates = EMPTY_ROUTE, compact = false, fill = false, routeColor = colors.indigo, dashed = false, markers = EMPTY_MARKERS, onPressMap }: GoogleRouteMapProps) {
+export function GoogleRouteMap({ origin, destination, routeCoordinates = EMPTY_ROUTE, compact = false, fill = false, routeColor = colors.indigo, dashed = false, markers = EMPTY_MARKERS, lines = EMPTY_LINES, onPressMap }: GoogleRouteMapProps) {
   const mapRef = useRef<MapView>(null);
   const [mapReady, setMapReady] = useState(false);
 
@@ -51,8 +52,11 @@ export function GoogleRouteMap({ origin, destination, routeCoordinates = EMPTY_R
         style={StyleSheet.absoluteFill}>
         {origin ? <Marker coordinate={origin} pinColor={colors.indigo} title="Эхлэх газар" /> : null}
         {destination ? <Marker coordinate={destination} pinColor={colors.danger} title="Очих газар" /> : null}
+        {lines.map((line) => (line.coordinates.length > 1 ? (
+          <Polyline key={line.id} coordinates={[...line.coordinates]} strokeColor={line.color} strokeWidth={line.width ?? 4} lineDashPattern={line.dashed ? [3, 8] : undefined} zIndex={1} />
+        ) : null))}
         {routeCoordinates.length > 1 ? (
-          <Polyline coordinates={[...routeCoordinates]} strokeColor={routeColor} strokeWidth={5} lineDashPattern={dashed ? [2, 9] : undefined} />
+          <Polyline zIndex={2} coordinates={[...routeCoordinates]} strokeColor={routeColor} strokeWidth={5} lineDashPattern={dashed ? [2, 9] : undefined} />
         ) : null}
         {markers.map((marker) => (
           <Marker key={marker.id} coordinate={marker.coordinate} anchor={{ x: 0.5, y: 0.5 }} title={marker.title} onPress={marker.onPress}>

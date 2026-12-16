@@ -42,9 +42,9 @@ describe('driver logic', () => {
   it('orders stops along the route', () => {
     const stops = buildStops([naraa, saraa, temuulen]);
     expect(stops.map((stop) => `${stop.requestId}:${stop.kind}`)).toEqual([
-      'req-saraa:pickup', 'req-temuulen:pickup', 'req-naraa:pickup', 'req-saraa:dropoff', 'req-temuulen:dropoff', 'req-naraa:dropoff',
+      'req-naraa:pickup', 'req-temuulen:pickup', 'req-saraa:pickup', 'req-saraa:dropoff', 'req-temuulen:dropoff', 'req-naraa:dropoff',
     ]);
-    expect(currentStop(stops)?.id).toBe('req-saraa:pickup');
+    expect(currentStop(stops)?.id).toBe('req-naraa:pickup');
   });
 
   it('charges waiting only after 3 free minutes', () => {
@@ -140,7 +140,7 @@ describe('nearby stops and quick offers', () => {
 
   it('groups waiting passengers by stop, nearest first', () => {
     const groups = groupByStop(requestTemplates);
-    expect(groups.map((group) => [group.stop, group.requests.length])).toEqual([['32-ын буудал', 2], ['3-р хороолол', 2], ['Баянхошуу эцэс', 1]]);
+    expect(groups.map((group) => [group.stop, group.requests.length])).toEqual([['Улаанбаатар их дэлгүүр', 2], ['Улсын их дэлгүүр', 2], ['ДЦС-3', 1]]);
   });
 
   it('estimates trip minutes and departure clock', () => {

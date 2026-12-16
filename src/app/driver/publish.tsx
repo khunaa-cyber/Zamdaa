@@ -1,25 +1,27 @@
 import { calculatePassengerFare } from '@domain/engines/pricing';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { Pressable, StyleSheet, Text, TextInput, View, type GestureResponderEvent, type LayoutChangeEvent } from 'react-native';
+import { Pressable, StyleSheet, Text, View, type GestureResponderEvent, type LayoutChangeEvent } from 'react-native';
 import { z } from 'zod';
 
 import { hasRealDriverMap } from '@/components/driver/DriverGeoMap';
 import { DriverMap } from '@/components/driver/DriverMap';
+import { PlaceAutocompleteField } from '@/components/driver/PlaceAutocompleteField';
 import { Card, Chip, DriverScreen, LimeButton, Row, SectionTitle, ToggleRow, TopBar, driverText, mnt, useDriverLocation } from '@/components/driver/DriverUi';
-import { AppIcon, type IconName } from '@/components/ui/AppIcon';
+import { AppIcon } from '@/components/ui/AppIcon';
 import { estimateDriverRoute } from '@/features/demo/selectors';
 import { driverStartXY, weekdayLabels, type MapXY, type RecurringRoute, type Weekday } from '@/features/driver/fixtures';
 import { DEFAULT_ORIGIN, knownPlaces, publishOffer as publishOfferAction, saveRecurringRoute } from '@/features/driver/actions';
-import { haversineKm } from '@/features/maps/demo-places';
-import type { GeoPoint } from '@/features/maps/types';
+import { describePoint } from '@/features/maps/device-location';
+import type { GeoPoint, PlaceSuggestion } from '@/features/maps/types';
+import { useGoogleRoute } from '@/features/maps/use-google-route';
 import { useDriverStore } from '@/features/driver/store';
 import { goBack } from '@/features/ui/navigation';
 import { driverColors as c } from '@/theme/tokens';
 
 const DEFAULT_ROUTE_KM = 12;
 const TYPICAL_SHARED_KM = 6;
-const MAX_DESTINATION = 30;
+const MAX_DESTINATION = 60;
 const MAX_QUICK_SEATS = 3;
 const waitOptions = [5, 10, 15] as const;
 const moreWaitOptions = [20, 30, 45] as const;
@@ -61,37 +63,11 @@ function PreferencesCard() {
   );
 }
 
-function Field({ label, value, onChange, placeholder, error, icon, helper, max }: { label: string; value: string; onChange: (value: string) => void; placeholder: string; error?: string; icon: IconName; helper?: string; max?: number }) {
-  const [focused, setFocused] = useState(false);
-  return (
-    <View style={styles.field}>
-      <Text style={styles.label}>{label} <Text style={styles.required}>*</Text></Text>
-      <View style={[styles.inputBox, focused && styles.inputFocused, error ? styles.inputError : null]}>
-        <AppIcon name={icon} color={c.indigoBright} />
-        <TextInput
-          accessibilityLabel={label}
-          value={value}
-          onChangeText={onChange}
-          onFocus={() => setFocused(true)}
-          onBlur={() => setFocused(false)}
-          placeholder={placeholder}
-          placeholderTextColor={c.muted}
-          maxLength={max}
-          style={styles.input}
-        />
-      </View>
-      <View style={styles.helperRow}>
-        <Text style={[styles.helper, error ? styles.errorText : null]}>{error ?? helper ?? ''}</Text>
-        {max ? <Text style={styles.helper}>{value.length}/{max}</Text> : null}
-      </View>
-    </View>
-  );
-}
-
 function QuickOfferEditor() {
   const offer = useDriverStore((state) => state.offer);
   const driverLocation = useDriverLocation();
   const [destination, setDestination] = useState(offer?.destination ?? '');
+  const [destPlace, setDestPlace] = useState<PlaceSuggestion | null>(placeFromRoute(offer?.destination, offer?.destinationGeo, 'offer-destination'));
   const [waitMinutes, setWaitMinutes] = useState<number>(offer?.waitMinutes ?? 5);
   const [showMoreWait, setShowMoreWait] = useState(false);
   const [seats, setSeats] = useState(Math.min(offer?.seats ?? MAX_QUICK_SEATS, MAX_QUICK_SEATS));
@@ -110,14 +86,20 @@ function QuickOfferEditor() {
     const x = event.nativeEvent.locationX / mapWidth;
     const y = event.nativeEvent.locationY / MAP_HEIGHT;
     const nearest = [...mapDestinations].sort((a, b) => Math.hypot(a.xy.x - x, a.xy.y - y) - Math.hypot(b.xy.x - x, b.xy.y - y))[0];
-    setDestination(nearest.name);
+    const location = knownPlaces[nearest.name];
+    if (location) choose({ id: nearest.name, name: nearest.name, address: '', location });
+    else setDestination(nearest.name);
     setError(undefined);
   }
 
-  function pickNearest(point: GeoPoint) {
-    const nearest = [...mapDestinations].sort((a, b) => haversineKm(knownPlaces[a.name] ?? DEFAULT_ORIGIN, point) - haversineKm(knownPlaces[b.name] ?? DEFAULT_ORIGIN, point))[0];
-    setDestination(nearest.name);
+  function choose(place: PlaceSuggestion) {
+    setDestination(place.name.slice(0, MAX_DESTINATION));
+    setDestPlace(place);
     setError(undefined);
+  }
+
+  async function pickOnMap(point: GeoPoint) {
+    choose(await describePoint(point));
   }
 
   async function submit() {
@@ -127,7 +109,7 @@ function QuickOfferEditor() {
       return;
     }
     setSaving(true);
-    const result = await publishOfferAction(parsed.data);
+    const result = await publishOfferAction({ ...parsed.data, destinationGeo: destPlace?.location ?? (picked ? knownPlaces[picked.name] : undefined) });
     setSaving(false);
     if (!result.ok) {
       setError(result.message ?? 'Санал илгээж чадсангүй.');
@@ -148,11 +130,13 @@ function QuickOfferEditor() {
           radiusTone="lime"
           route={picked ? [driverStartXY, picked.xy] : []}
           geo={{
-            stops: mapDestinations.map((item) => ({ id: item.name, label: item.name, location: knownPlaces[item.name] ?? DEFAULT_ORIGIN, tone: item.name === picked?.name ? 'dropoff' : 'stop' })),
+            stops: destPlace
+              ? [{ id: 'destination', label: `Хаашаа: ${destPlace.name}`, location: destPlace.location, tone: 'dropoff' }]
+              : mapDestinations.map((item) => ({ id: item.name, label: item.name, location: knownPlaces[item.name] ?? DEFAULT_ORIGIN, tone: 'stop' })),
             car: driverLocation,
             radiusMeters: 700,
-            route: picked && knownPlaces[picked.name] ? [driverLocation, knownPlaces[picked.name]] : [],
-            onPress: pickNearest,
+            route: destPlace ? [driverLocation, destPlace.location] : [],
+            onPress: (point) => void pickOnMap(point),
           }}
           stops={mapDestinations.map((item) => ({ id: item.name, label: item.name, x: item.xy.x, y: item.xy.y, tone: item.name === picked?.name ? 'dropoff' : 'stop' }))}
           accessibilityLabel="Очих цэгээ газрын зурагт дарж сонгоно">
@@ -161,7 +145,19 @@ function QuickOfferEditor() {
         </DriverMap>
       </View>
       <View style={styles.body}>
-        <Field label="Хаашаа явах вэ?" icon="pin" value={destination} onChange={(value) => { setDestination(value); setError(undefined); }} placeholder="Жишээ нь: Зайсан" helper="Хаашаа явахаа цөөн үгээр тодорхойлно уу" error={error} max={MAX_DESTINATION} />
+        <PlaceAutocompleteField
+          label="Хаашаа явах вэ?"
+          icon="pin"
+          value={destination}
+          placeholder="Жишээ нь: Зайсан, Нарантуул"
+          near={driverLocation}
+          selected={Boolean(destPlace)}
+          onChangeText={(value) => { setDestination(value); setDestPlace(null); setError(undefined); }}
+          onSelect={choose}
+          helper="Бичиж эхлэхэд боломжит газрууд гарч ирнэ"
+          error={error}
+          maxLength={MAX_DESTINATION}
+        />
 
         <Text style={styles.label}>Хүлээх хугацаа</Text>
         <View style={styles.wrap}>
@@ -190,10 +186,19 @@ function QuickOfferEditor() {
   );
 }
 
+function placeFromRoute(name: string | undefined, point: GeoPoint | undefined | null, id: string): PlaceSuggestion | null {
+  return name && point ? { id, name, address: '', location: point } : null;
+}
+
 function RecurringRouteEditor({ id }: { id?: string }) {
   const existing = useDriverStore((state) => state.routes.find((route) => route.id === id));
-  const [from, setFrom] = useState(existing?.from ?? 'Гэр — 32-р хороо');
-  const [to, setTo] = useState(existing?.to ?? 'Ажил — Сүхбаатарын талбай');
+  const driverLocation = useDriverLocation();
+  const [from, setFrom] = useState(existing?.from ?? '');
+  const [to, setTo] = useState(existing?.to ?? '');
+  const [fromPlace, setFromPlace] = useState<PlaceSuggestion | null>(placeFromRoute(existing?.from, existing?.fromGeo ?? existing?.remote?.origin, 'route-from'));
+  const [toPlace, setToPlace] = useState<PlaceSuggestion | null>(placeFromRoute(existing?.to, existing?.toGeo ?? existing?.remote?.destination, 'route-to'));
+  const [mapTarget, setMapTarget] = useState<'from' | 'to'>(existing ? 'to' : 'from');
+  const [describing, setDescribing] = useState(false);
   const [departureTime, setDepartureTime] = useState(existing?.departureTime ?? '07:30');
   const [days, setDays] = useState<Weekday[]>(existing ? [...existing.days] : [1, 2, 3, 4, 5]);
   const [seats, setSeats] = useState(existing?.seats ?? 3);
@@ -201,8 +206,28 @@ function RecurringRouteEditor({ id }: { id?: string }) {
   const [errors, setErrors] = useState<Partial<Record<'from' | 'to' | 'days', string>>>({});
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
-  const routeKm = existing?.routeKm ?? DEFAULT_ROUTE_KM;
+  const routeQuery = useGoogleRoute(fromPlace, toPlace);
+  const routeKm = routeQuery.data ? Math.max(1, Math.round(routeQuery.data.distanceKm * 10) / 10) : existing?.routeKm ?? DEFAULT_ROUTE_KM;
   const estimate = estimateDriverRoute({ routeKm, seats, maxDetourKm });
+
+  function assign(target: 'from' | 'to', place: PlaceSuggestion) {
+    if (target === 'from') {
+      setFrom(place.name);
+      setFromPlace(place);
+      setErrors((e) => ({ ...e, from: undefined }));
+      if (!toPlace) setMapTarget('to');
+    } else {
+      setTo(place.name);
+      setToPlace(place);
+      setErrors((e) => ({ ...e, to: undefined }));
+    }
+  }
+
+  async function pickOnMap(point: GeoPoint) {
+    setDescribing(true);
+    assign(mapTarget, await describePoint(point));
+    setDescribing(false);
+  }
 
   async function save() {
     const parsed = routeSchema.safeParse({ from, to, days });
@@ -215,7 +240,15 @@ function RecurringRouteEditor({ id }: { id?: string }) {
       setErrors(next);
       return;
     }
-    const route: RecurringRoute = { ...existing, id: existing?.id ?? `route-${Date.now()}`, from: parsed.data.from, to: parsed.data.to, departureTime, days, routeKm, seats, maxDetourKm, active: true };
+    const route: RecurringRoute = {
+      ...existing,
+      id: existing?.id ?? `route-${Date.now()}`,
+      from: parsed.data.from,
+      to: parsed.data.to,
+      fromGeo: fromPlace?.location,
+      toGeo: toPlace?.location,
+      departureTime, days, routeKm, seats, maxDetourKm, active: true,
+    };
     setSaving(true);
     const result = await saveRecurringRoute(route, !existing);
     setSaving(false);
@@ -226,13 +259,63 @@ function RecurringRouteEditor({ id }: { id?: string }) {
     goBack('/driver');
   }
 
+  const mapStops = [
+    ...(fromPlace ? [{ id: 'from', label: `Хаанаас: ${fromPlace.name}`, location: fromPlace.location, tone: 'pickup' as const }] : []),
+    ...(toPlace ? [{ id: 'to', label: `Хаашаа: ${toPlace.name}`, location: toPlace.location, tone: 'dropoff' as const }] : []),
+  ];
+  const mapRoute = routeQuery.data?.coordinates.length ? [...routeQuery.data.coordinates] : fromPlace && toPlace ? [fromPlace.location, toPlace.location] : [];
+
   return (
     <DriverScreen
       top={<TopBar title={existing ? 'Маршрут засах' : 'Давтагдах маршрут'} onBack={() => goBack('/driver')} />}
       footer={<LimeButton title={existing ? 'Хадгалах' : 'Маршрут нэмэх'} loading={saving} onPress={() => void save()} />}>
+      <DriverMap
+        height={260}
+        car={driverStartXY}
+        stops={[
+          ...(fromPlace ? [{ id: 'from', label: fromPlace.name, x: 0.22, y: 0.72, tone: 'pickup' as const }] : []),
+          ...(toPlace ? [{ id: 'to', label: toPlace.name, x: 0.78, y: 0.28, tone: 'dropoff' as const }] : []),
+        ]}
+        route={fromPlace && toPlace ? [{ x: 0.22, y: 0.72 }, { x: 0.78, y: 0.28 }] : []}
+        geo={{ stops: mapStops, car: driverLocation, route: mapRoute, onPress: (point) => void pickOnMap(point) }}
+        accessibilityLabel="Маршрутын газрын зураг: дарж цэг сонгоно">
+        {hasRealDriverMap ? (
+          <View pointerEvents="box-none" style={styles.hint}>
+            <AppIcon name={mapTarget === 'from' ? 'locate' : 'pin'} color={c.indigoBright} />
+            <Text style={[styles.hintText, styles.grow]} numberOfLines={1}>{describing ? 'Хаягийг тодорхойлж байна…' : `Газрын зураг дээр дарж ${mapTarget === 'from' ? 'хаанаас' : 'хаашаа'} цэгээ сонгоно уу`}</Text>
+            <Pressable accessibilityRole="button" accessibilityLabel="Сонгох цэгийг солих" hitSlop={8} onPress={() => setMapTarget((value) => (value === 'from' ? 'to' : 'from'))} style={styles.hintSwitch}>
+              <Text style={styles.hintSwitchText}>{mapTarget === 'from' ? 'A' : 'B'}</Text>
+            </Pressable>
+          </View>
+        ) : null}
+      </DriverMap>
       <View style={styles.body}>
-        <Field label="Хаанаас" icon="locate" value={from} onChange={(value) => { setFrom(value); setErrors((e) => ({ ...e, from: undefined })); }} placeholder="Гэр" error={errors.from} />
-        <Field label="Хаашаа" icon="pin" value={to} onChange={(value) => { setTo(value); setErrors((e) => ({ ...e, to: undefined })); }} placeholder="Ажил" error={errors.to} />
+        <PlaceAutocompleteField
+          label="Хаанаас"
+          icon="locate"
+          value={from}
+          placeholder="Хаяг, байр, газрын нэр бичнэ үү"
+          near={driverLocation}
+          selected={Boolean(fromPlace)}
+          allowCurrentLocation
+          onFocus={() => setMapTarget('from')}
+          onChangeText={(value) => { setFrom(value); setFromPlace(null); setErrors((e) => ({ ...e, from: undefined })); }}
+          onSelect={(place) => assign('from', place)}
+          error={errors.from}
+        />
+        <PlaceAutocompleteField
+          label="Хаашаа"
+          icon="pin"
+          value={to}
+          placeholder="Жишээ нь: Нарантуул, Сүхбаатарын талбай"
+          near={fromPlace?.location ?? driverLocation}
+          selected={Boolean(toPlace)}
+          onFocus={() => setMapTarget('to')}
+          onChangeText={(value) => { setTo(value); setToPlace(null); setErrors((e) => ({ ...e, to: undefined })); }}
+          onSelect={(place) => assign('to', place)}
+          error={errors.to}
+          helper={routeQuery.data ? `Замаар ${routeQuery.data.distanceKm.toFixed(1)} км · ~${routeQuery.data.durationMinutes} мин` : undefined}
+        />
         <Text style={styles.label}>Хөдлөх цаг</Text>
         <View style={styles.wrap}>{timeOptions.map((time) => <Chip key={time} label={time} selected={departureTime === time} onPress={() => setDepartureTime(time)} />)}</View>
         <Text style={styles.label}>Давтагдах өдрүүд</Text>
@@ -266,14 +349,10 @@ const styles = StyleSheet.create({
   body: { paddingHorizontal: 16, paddingTop: 16 },
   hint: { position: 'absolute', top: 12, left: 12, right: 12, flexDirection: 'row', alignItems: 'center', gap: 10, height: 46, paddingHorizontal: 14, borderRadius: 23, backgroundColor: '#FFFFFF', shadowColor: '#000', shadowOpacity: 0.08, shadowRadius: 8, shadowOffset: { width: 0, height: 2 }, elevation: 2 },
   hintText: { fontSize: 14, color: c.text },
-  field: { marginBottom: 8 },
+  grow: { flex: 1 },
+  hintSwitch: { width: 30, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center', backgroundColor: c.indigoBright },
+  hintSwitchText: { fontSize: 13, fontWeight: '900', color: '#FFFFFF' },
   label: { fontSize: 15, fontWeight: '800', color: c.text, marginBottom: 8, marginTop: 6 },
-  required: { color: c.danger },
-  inputBox: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 56, paddingHorizontal: 16, borderRadius: 6, borderWidth: 2, borderColor: c.indigoBorder, backgroundColor: '#FFFFFF' },
-  inputFocused: { borderColor: c.indigoBright },
-  inputError: { borderColor: c.danger },
-  input: { flex: 1, minHeight: 52, fontSize: 16, fontWeight: '600', color: c.text },
-  helperRow: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 6 },
   helper: { fontSize: 12, color: c.muted },
   errorText: { color: c.danger },
   wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 8 },

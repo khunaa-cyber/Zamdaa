@@ -16,6 +16,8 @@ type DemoStore = {
   demoMode: boolean;
   womenOnly: boolean;
   selectedDriver: DriverSummary | null;
+  /** The fare the database settled for a live booking; null in the demo flow. */
+  settledFareMnt: number | null;
   bookingStatus: BookingStatus;
   paymentMethod: DemoPaymentMethod;
   paymentCompleted: boolean;
@@ -54,6 +56,7 @@ export const useDemoStore = create<DemoStore>((set) => ({
   demoMode: true,
   womenOnly: false,
   selectedDriver: null,
+  settledFareMnt: null,
   bookingStatus: 'REQUESTED',
   paymentMethod: 'qpay',
   paymentCompleted: false,
@@ -65,7 +68,7 @@ export const useDemoStore = create<DemoStore>((set) => ({
   setPickupPlace: (pickupPlace) => set({ pickupPlace, pickup: pickupPlace.name }),
   setWomenOnly: (womenOnly) => set({ womenOnly }),
   selectDriver: (selectedDriver) =>
-    set({ selectedDriver, bookingStatus: 'ACCEPTED' }),
+    set({ selectedDriver, settledFareMnt: null, bookingStatus: 'ACCEPTED' }),
   setBookingStatus: (bookingStatus) => set({ bookingStatus }),
   setPaymentMethod: (paymentMethod) => set({ paymentMethod }),
   completePayment: () => set({ paymentCompleted: true, bookingStatus: 'COMPLETED' }),
@@ -74,6 +77,7 @@ export const useDemoStore = create<DemoStore>((set) => ({
   resetTrip: () =>
     set({
       selectedDriver: null,
+      settledFareMnt: null,
       bookingStatus: 'REQUESTED',
       paymentCompleted: false,
       impactAnswer: null,
@@ -82,6 +86,7 @@ export const useDemoStore = create<DemoStore>((set) => ({
     set({
       role: 'passenger',
       selectedDriver: null,
+      settledFareMnt: null,
       bookingStatus: 'REQUESTED',
       paymentMethod: 'qpay',
       paymentCompleted: false,

@@ -15,6 +15,8 @@ The schema lives in `supabase/migrations/`, applied in this order:
 | `20261215075249_protect_driver_kyc_columns.sql` | Lets users change only the car details on their own `driver_kyc` row |
 | `20261216022216_enforce_driver_rules.sql` | Requires a registered car to publish a route; hides the boarding code and checks it in `start_ride`; blocks API calls to internal functions; limits who reads GPS points |
 | `20261216022219_schedule_stale_requests.sql` | Runs `expire_stale_requests()` every minute with pg_cron |
+| `20261216020000_settle_completed_fares.sql` | Sets `bookings.final_price` when the driver drops a passenger off (same rule as `calculatePassengerFare`); trip history, driver earnings and the payment screen read it |
+| `20261216030000_ride_along_driver_route.sql` | Driver-first rides: `request_ride` accepts pickup/drop-off points only on the route's `route_polyline` (within 120 m, in driving order); detour 0, shared km measured along the path |
 
 ## Deploy the migrations
 
@@ -23,8 +25,11 @@ Apply the migrations through the Supabase CLI, which skips those already applied
 ```bash
 npx supabase login
 npx supabase link --project-ref avdtgluxwequlynpclna
-npx supabase db push
+npx supabase db push --remote --dry-run   # lists what would be applied
+npx supabase db push --remote
 ```
+
+Supabase CLI 3 pushes to the local Docker stack unless `--remote` is given.
 
 Use the publishable/anon key only in the app. Never place a Supabase database password, service-role key, or personal access token in source code or `EXPO_PUBLIC_*` variables.
 

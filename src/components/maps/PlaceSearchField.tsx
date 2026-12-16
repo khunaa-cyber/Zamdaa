@@ -6,6 +6,7 @@ import { getCurrentPlace, hasGoogleMapsApiKey, searchPlaces } from '@/features/m
 import type { PlaceSuggestion } from '@/features/maps/types';
 import { colors, radii, shadows, spacing } from '@/theme/tokens';
 import { AppText } from '../ui/AppText';
+import { AppIcon } from '../ui/AppIcon';
 
 type Props = {
   label: string;
@@ -84,7 +85,7 @@ export function PlaceSearchField({ label, placeholder, value, markerColor, onCha
         />
         {loading ? <ActivityIndicator color={colors.primary} size="small" /> : null}
       </View>
-      {allowCurrentLocation ? <Pressable accessibilityRole="button" hitSlop={8} onPress={useCurrentLocation}><AppText size={11} weight="800" style={styles.link}>◎ Одоогийн байршил ашиглах</AppText></Pressable> : null}
+      {allowCurrentLocation ? <Pressable accessibilityRole="button" hitSlop={8} onPress={useCurrentLocation} style={styles.linkRow}><AppIcon name="locate" size={12} color={colors.primary} /><AppText size={11} weight="800" style={styles.link}>Одоогийн байршил ашиглах</AppText></Pressable> : null}
       {error ? <AppText size={11} style={styles.errorText}>{error}</AppText> : null}
       {searchError ? <AppText size={11} style={styles.errorText}>{searchError}</AppText> : null}
       {editing && demoMode && value.trim().length > 0 && searchDemoPlaces(value).length === 0 ? <AppText size={11} tone="secondary">Демо байршил олдсонгүй. Жишээ нь: Баянхошуу, МУИС, Шангри-Ла</AppText> : null}
@@ -109,6 +110,7 @@ const styles = StyleSheet.create({
   marker: { width: 10, height: 10, borderRadius: 5 },
   input: { flex: 1, paddingVertical: spacing.md, color: colors.textPrimary, fontSize: 14, fontWeight: '700' },
   link: { color: colors.primary },
+  linkRow: { flexDirection: 'row', alignItems: 'center', gap: 4, alignSelf: 'flex-start' },
   errorText: { color: colors.danger },
   results: { position: 'absolute', top: 74, left: 0, right: 0, zIndex: 30, borderRadius: radii.md, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, ...shadows.card },
   result: { minHeight: 58, flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingHorizontal: spacing.md, paddingVertical: spacing.sm, borderBottomWidth: 1, borderBottomColor: colors.border },

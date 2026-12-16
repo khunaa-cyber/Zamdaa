@@ -2,6 +2,9 @@ import type { GeoPoint } from '@/features/maps/types';
 
 import { IllustratedRouteMap } from './IllustratedRouteMap';
 
+/** An extra line under the main route: a driver's whole path, or a dashed walk. */
+export type MapLineSpec = { id: string; coordinates: readonly GeoPoint[]; color: string; width?: number; dashed?: boolean };
+
 export type MapMarkerSpec = {
   id: string;
   coordinate: GeoPoint;
@@ -29,6 +32,7 @@ export type GoogleRouteMapProps = {
   routeColor?: string;
   dashed?: boolean;
   markers?: readonly MapMarkerSpec[];
+  lines?: readonly MapLineSpec[];
   /** Called with the tapped coordinate; used for picking a point on the map. */
   onPressMap?: (point: GeoPoint) => void;
 };

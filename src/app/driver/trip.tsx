@@ -14,6 +14,7 @@ import { confirmAction, showNotice } from '@/features/ui/dialogs';
 import { finishFlow, goBack } from '@/features/ui/navigation';
 import { driverColors as c } from '@/theme/tokens';
 
+const STAR_ON = '#F4B41A';
 const FREE_WAIT_SECONDS = PRICING_PARAMETERS.freeWaitingMinutes * 60;
 const STEPS = ['Нээлттэй', 'Дүүрсэн', 'Аялж байна', 'Хүргэж байна', 'Дууссан'] as const;
 const short = (place: string) => place.split(' — ')[0];
@@ -67,7 +68,7 @@ export default function DriverTripScreen() {
               <View style={styles.stars}>
                 {[1, 2, 3, 4, 5].map((star) => (
                   <Pressable key={star} accessibilityRole="button" accessibilityLabel={`${rider.passengerName}-д ${star} од`} onPress={() => ratePassenger(rider.id, star)} style={styles.star}>
-                    <Text style={[styles.starText, (ratings[rider.id] ?? 0) >= star && styles.starOn]}>★</Text>
+                    <AppIcon name="star" size={30} color={(ratings[rider.id] ?? 0) >= star ? STAR_ON : c.line} />
                   </Pressable>
                 ))}
               </View>
@@ -196,7 +197,7 @@ export default function DriverTripScreen() {
   const geo = {
     stops: mapStops.map((item) => {
       const source = trip.stops.find((s) => s.id === item.id);
-      return { id: item.id, label: item.label, tone: item.tone, location: source ? geoOf(source.requestId, source.kind) : startGeo };
+      return { id: item.id, label: source ? `${source.kind === 'pickup' ? 'Авах' : 'Буух'}: ${item.label}` : item.label, tone: item.tone, location: source ? geoOf(source.requestId, source.kind) : startGeo };
     }),
     car: carGeo,
     route: [startGeo, ...liveStops.map((item) => geoOf(item.requestId, item.kind))],
@@ -363,6 +364,4 @@ const styles = StyleSheet.create({
   countText: { fontSize: 13, fontWeight: '900', color: c.text },
   stars: { flexDirection: 'row', gap: 4 },
   star: { minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
-  starText: { fontSize: 30, color: c.line },
-  starOn: { color: '#F4B41A' },
 });
