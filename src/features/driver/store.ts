@@ -12,7 +12,8 @@ import { buildStops, clockAfter, MAX_PIN_ATTEMPTS, REQUEST_TTL_SECONDS, summariz
 export type RequestStatus = 'pending' | 'accepted' | 'declined' | 'expired' | 'in_trip' | 'done';
 export type DriverRequest = RequestTemplate & { status: RequestStatus; expiresAt: number; routeId: string };
 export type ActiveTrip = { routeId: string; startedAt: number; stops: TripStop[] };
-export type PinResult = { ok: boolean; attemptsLeft: number };
+/** `message` is set when the code could not be checked at all (no connection, ride cancelled). */
+export type PinResult = { ok: boolean; attemptsLeft: number; message?: string };
 export type QuickOffer = { routeId: string; destination: string; waitMinutes: number; seats: number; createdAt: number; expiresAt: number };
 export type OfferInput = { destination: string; waitMinutes: number; seats: number; maxDetourKm?: number; routeId?: string; routeKm?: number };
 export type DataSource = 'demo' | 'supabase';
@@ -45,7 +46,10 @@ type DriverState = {
   setPreferences: (preferences: Partial<DriverPreferences>) => void;
   startTrip: (now?: number) => boolean;
   arriveAtStop: (stopId: string, now?: number) => void;
+  /** Demo mode only: with Supabase the server checks the code. */
   verifyPickupPin: (stopId: string, pin: string, now?: number) => PinResult;
+  /** Records a checked code on the stop, whoever checked it. */
+  applyPinResult: (stopId: string, result: PinResult, now?: number) => void;
   markNoShow: (stopId: string) => void;
   completeDropoff: (stopId: string) => void;
   finishTrip: (now?: number) => HistoryEntry | null;
@@ -195,18 +199,26 @@ export const useDriverStore = create<DriverState>((set, get) => ({
     if (!state.trip || !stop || !request || stop.kind !== 'pickup' || stop.status !== 'arrived' || stop.pinAttemptsLeft <= 0) {
       return { ok: false, attemptsLeft: stop?.pinAttemptsLeft ?? 0 };
     }
-    // A booking without a pin_code (older rows) accepts any 4-digit code.
-    const ok = request.pin ? pin === request.pin : /^\d{4}$/.test(pin);
-    const attemptsLeft = ok ? stop.pinAttemptsLeft : stop.pinAttemptsLeft - 1;
-    const waitedMinutes = stop.arrivedAt ? (now - stop.arrivedAt) / 60_000 : 0;
-    set({
-      trip: {
-        ...state.trip,
-        stops: state.trip.stops.map((item) => (item.id === stopId ? { ...item, status: ok ? 'boarded' : item.status, waitedMinutes: ok ? waitedMinutes : item.waitedMinutes, pinAttemptsLeft: attemptsLeft } : item)),
-      },
-    });
-    return { ok, attemptsLeft };
+    const ok = request.pin !== '' && pin === request.pin;
+    const result = { ok, attemptsLeft: ok ? stop.pinAttemptsLeft : stop.pinAttemptsLeft - 1 };
+    state.applyPinResult(stopId, result, now);
+    return result;
   },
+
+  applyPinResult: (stopId, { ok, attemptsLeft }, now = Date.now()) =>
+    set((state) => {
+      if (!state.trip) return {};
+      return {
+        trip: {
+          ...state.trip,
+          stops: state.trip.stops.map((item) => {
+            if (item.id !== stopId) return item;
+            if (!ok) return { ...item, pinAttemptsLeft: attemptsLeft };
+            return { ...item, status: 'boarded' as const, waitedMinutes: item.arrivedAt ? (now - item.arrivedAt) / 60_000 : 0, pinAttemptsLeft: attemptsLeft };
+          }),
+        },
+      };
+    }),
 
   markNoShow: (stopId) =>
     set((state) => {
