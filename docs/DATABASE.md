@@ -15,7 +15,7 @@ The schema lives in `supabase/migrations/`, applied in this order:
 | `20261215075249_protect_driver_kyc_columns.sql` | Lets users change only the car details on their own `driver_kyc` row |
 | `20261216022216_enforce_driver_rules.sql` | Requires a registered car to publish a route; hides the boarding code and checks it in `start_ride`; blocks API calls to internal functions; limits who reads GPS points |
 | `20261216022219_schedule_stale_requests.sql` | Runs `expire_stale_requests()` every minute with pg_cron |
-| `20261216030000_ride_vehicle_and_cancel_reason.sql` | `my_ride_vehicle` shows the passenger the car; `bookings.cancel_reason`; notifies the passenger when the driver cancels |
+| `20261216023200_ride_vehicle_and_cancel_reason.sql` | `my_ride_vehicle` shows the passenger the car; `bookings.cancel_reason`; notifies the passenger when the driver cancels |
 
 ## Deploy the migrations
 
