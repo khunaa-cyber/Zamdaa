@@ -13,6 +13,7 @@ The schema lives in `supabase/migrations/`, applied in this order:
 | `20261215072020_release_abandoned_bookings.sql` | `expire_stale_requests()` also cancels abandoned rides |
 | `20261215074554_driver_vehicle_seats.sql` | Adds `driver_kyc.vehicle_seats` (1–8) |
 | `20261215075249_protect_driver_kyc_columns.sql` | Lets users change only the car details on their own `driver_kyc` row |
+| `20261216020000_settle_completed_fares.sql` | Sets `bookings.final_price` when the driver drops a passenger off (same rule as `calculatePassengerFare`); trip history, driver earnings and the payment screen read it |
 
 ## Deploy the migrations
 

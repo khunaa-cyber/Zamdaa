@@ -105,7 +105,7 @@ function RideDetails({ booking, offline }: { booking: PassengerBooking; offline:
 
   function pay() {
     // The payment screens read the finished trip from the store; the payment itself is simulated.
-    useDemoStore.setState({ selectedDriver: driver, routeDetails: null, bookingStatus: 'COMPLETED' });
+    useDemoStore.setState({ selectedDriver: driver, settledFareMnt: booking.finalPriceMnt, routeDetails: null, bookingStatus: 'COMPLETED' });
     router.push('/payment/checkout');
   }
 

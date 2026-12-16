@@ -32,6 +32,8 @@ const bookingSchema = z.object({
   detour_km: numeric.nullable(),
   pin_code: z.string().nullable(),
   status: z.enum(BOOKING_STATUSES),
+  // Set by the database when the passenger is dropped off (settle_completed_fares migration).
+  final_price: z.number().int().nullable().optional(),
   created_at: z.string(),
   updated_at: z.string(),
   expires_at: z.string().nullable().optional(),
@@ -60,13 +62,15 @@ export type PassengerBooking = {
   updatedAt: string;
   /** Until when the driver can answer a REQUESTED booking. */
   expiresAt: string | null;
+  /** The fare the database settled at drop-off; null before that or on older rows. */
+  finalPriceMnt: number | null;
   /** Null once the driver closes the route: RLS then hides it from passengers. */
   route: BookedRoute | null;
 };
 
 export type NewBooking = { routeId: string; pickup: GeoPoint; dropoff: GeoPoint; sharedKm: number };
 
-const COLUMNS = `id, route_id, pickup, dropoff, shared_km, detour_km, pin_code, status, created_at, updated_at, expires_at,
+const COLUMNS = `id, route_id, pickup, dropoff, shared_km, detour_km, pin_code, status, final_price, created_at, updated_at, expires_at,
   driver_routes(origin, destination, departure_time, total_seats, available_seats, profiles!driver_routes_driver_id_fkey(full_name, rating_avg, is_verified))`;
 const ACTIVE: BookingStatus[] = ['REQUESTED', 'ACCEPTED', 'IN_PROGRESS'];
 /** Keep equal to c_abandoned_after in the expire_stale_requests() migration. */
@@ -87,6 +91,7 @@ export function passengerBookingFromRow(raw: unknown): PassengerBooking {
     createdAt: row.created_at,
     updatedAt: row.updated_at,
     expiresAt: row.expires_at ?? null,
+    finalPriceMnt: row.final_price ?? null,
     route: route && {
       driverName: route.profiles?.full_name?.trim() || 'Жолооч',
       driverRating: route.profiles?.rating_avg ?? 0,

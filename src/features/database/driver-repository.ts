@@ -47,6 +47,7 @@ const bookingRowSchema = z.object({
   detour_km: nullableNumeric,
   pin_code: z.string().nullable(),
   status: z.enum(BOOKING_STATUSES),
+  final_price: z.number().int().nullable().optional(),
   created_at: z.string(),
   updated_at: z.string(),
   expires_at: z.string().nullable().optional(),
@@ -83,6 +84,8 @@ export type RemoteBooking = {
   updatedAt: string;
   /** Until when the driver can answer a REQUESTED booking (null on older rows). */
   expiresAt: string | null;
+  /** The fare the database settled at drop-off; null before that or on older rows. */
+  finalPriceMnt: number | null;
 };
 
 export type DriverSnapshot = { routes: RemoteRoute[]; bookings: RemoteBooking[] };
@@ -146,11 +149,12 @@ export function mapBookingRow(row: z.infer<typeof bookingRowSchema>): RemoteBook
     createdAt: row.created_at,
     updatedAt: row.updated_at,
     expiresAt: row.expires_at ?? null,
+    finalPriceMnt: row.final_price ?? null,
   };
 }
 
 const ROUTE_COLUMNS = 'id, origin, destination, departure_time, is_recurring, total_seats, available_seats, max_detour_km, female_only, status';
-const BOOKING_COLUMNS = 'id, route_id, passenger_id, pickup, dropoff, shared_km, detour_km, pin_code, status, created_at, updated_at, expires_at, profiles!bookings_passenger_id_fkey(full_name, gender, rating_avg)';
+const BOOKING_COLUMNS = 'id, route_id, passenger_id, pickup, dropoff, shared_km, detour_km, pin_code, status, final_price, created_at, updated_at, expires_at, profiles!bookings_passenger_id_fkey(full_name, gender, rating_avg)';
 const HISTORY_DAYS = 30;
 
 function client() {

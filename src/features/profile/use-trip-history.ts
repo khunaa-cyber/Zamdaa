@@ -16,31 +16,40 @@ async function fetchTrips(userId: string): Promise<TripRecord[]> {
   const [bookings, driver] = await Promise.all([fetchFinishedBookings(userId), supabaseDriverRemote.fetchSnapshot(userId)]);
   const asPassenger = bookings.map((booking): TripRecord => {
     const quote = quoteTrip(bookingDriver(booking));
+    const completed = booking.status === 'COMPLETED';
     return {
       id: booking.id,
       role: 'passenger',
       from: placeLabel(booking.pickup),
       to: placeLabel(booking.dropoff),
-      dateIso: booking.createdAt,
-      amountMnt: quote.farePerPassenger,
+      fromPoint: booking.pickup,
+      toPoint: booking.dropoff,
+      // A finished ride is dated when it ended, a cancelled one when it was requested.
+      dateIso: completed ? booking.updatedAt : booking.createdAt,
+      amountMnt: booking.finalPriceMnt ?? quote.farePerPassenger,
+      estimated: booking.finalPriceMnt === null,
       taxiBenchmarkMnt: quote.taxiMnt,
       co2SavedKg: 0,
       seats: 1,
       counterpartName: booking.route?.driverName ?? '',
-      status: booking.status === 'COMPLETED' ? 'completed' : 'cancelled',
+      status: completed ? 'completed' : 'cancelled',
     };
   });
-  const earnings = new Map(toHistory(driver.routes, driver.bookings).map((entry) => [entry.id, entry]));
-  const asDriver = driver.routes.flatMap((route): TripRecord[] => {
-    const entry = earnings.get(route.id);
-    if (!entry) return [];
+  const routes = new Map(driver.routes.map((route) => [route.id, route]));
+  // One row per run of a route: a recurring route shows every day it was driven.
+  const asDriver = toHistory(driver.routes, driver.bookings).flatMap((entry): TripRecord[] => {
+    const route = entry.routeId ? routes.get(entry.routeId) : undefined;
+    if (!route || !entry.dateIso) return [];
     return [{
-      id: route.id,
+      id: entry.id,
       role: 'driver',
       from: placeLabel(route.origin),
       to: placeLabel(route.destination),
-      dateIso: route.departureTime,
+      fromPoint: route.origin,
+      toPoint: route.destination,
+      dateIso: entry.dateIso,
       amountMnt: entry.earningsMnt,
+      estimated: entry.settled === false,
       taxiBenchmarkMnt: 0,
       co2SavedKg: 0,
       seats: entry.passengers,

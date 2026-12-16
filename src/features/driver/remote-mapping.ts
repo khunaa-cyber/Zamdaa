@@ -1,3 +1,5 @@
+import { PRICING_PARAMETERS } from '@domain/engines/pricing';
+
 import type { BookingStatus, RemoteBooking, RemoteRoute } from '@/features/database/driver-repository';
 import { demoPlaces, haversineKm } from '@/features/maps/demo-places';
 import type { GeoPoint } from '@/features/maps/types';
@@ -130,8 +132,15 @@ export function toHistory(routes: readonly RemoteRoute[], bookings: readonly Rem
       const riders = completed.map((booking) => toRequestTemplate(booking, route));
       const routeKm = roadKm(route.origin, route.destination, 12);
       const economics = tripEconomics(routeKm, riders);
+      // The database's settled fare wins; the app's estimate only fills rows it has not priced.
+      const earningsMnt = completed.reduce((sum, booking) => {
+        if (booking.finalPriceMnt !== null) return sum + booking.finalPriceMnt - Math.round(booking.finalPriceMnt * PRICING_PARAMETERS.platformFeeRate);
+        return sum + (economics.shares.find((share) => share.id === booking.id)?.driverShareMnt ?? 0);
+      }, 0);
       return {
         id: key,
+        routeId: route.id,
+        settled: completed.every((booking) => booking.finalPriceMnt !== null),
         dayIndex: weekdayOf(new Date(finishedAt)) - 1,
         dateIso: finishedAt,
         label: `${clock(route.departureTime)} ${placeLabel(route.origin)} → ${placeLabel(route.destination)}`,
@@ -139,7 +148,7 @@ export function toHistory(routes: readonly RemoteRoute[], bookings: readonly Rem
         noShows,
         passengerKm: riders.reduce((sum, rider) => sum + rider.sharedKm, 0),
         vehicleKm: Math.round((routeKm + riders.reduce((sum, rider) => sum + rider.detourKm, 0)) * 10) / 10,
-        earningsMnt: economics.revenueMnt,
+        earningsMnt,
         waitingFeeMnt: 0,
         co2Kg: null,
       };

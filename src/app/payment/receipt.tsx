@@ -25,7 +25,10 @@ export default function ReceiptScreen() {
   const resetTrip = useDemoStore((state) => state.resetTrip);
   const [rating, setRating] = useState(0);
   const driver = selectedDriver ?? findDemoDriver(null);
-  const quote = quoteTrip(driver, routeDistanceKm);
+  const settledFareMnt = useDemoStore((state) => state.settledFareMnt);
+  // A live booking pays the fare the database settled at drop-off; the demo flow keeps its estimate.
+  const estimate = quoteTrip(driver, routeDistanceKm);
+  const quote = settledFareMnt === null ? estimate : { ...estimate, farePerPassenger: settledFareMnt };
   const impact = answer ? calculateTripImpactKg(answer, quote.distanceKm, quote.detourKm) : 0;
 
   function finish() {

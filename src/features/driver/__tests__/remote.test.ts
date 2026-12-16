@@ -38,7 +38,7 @@ const route = (patch: Partial<RemoteRoute> = {}): RemoteRoute => ({
 const booking = (patch: Partial<RemoteBooking> = {}): RemoteBooking => ({
   id: 'b-1', routeId: 'route-1', passengerId: 'p-1', passengerName: 'Сараа Зорчигч', passengerGender: 'female', passengerRating: 4.7,
   pickup: { latitude: 47.918, longitude: 106.912 }, dropoff: { latitude: 47.915, longitude: 106.93 }, sharedKm: 2.3, detourKm: 0.4,
-  pin: '1234', status: 'REQUESTED', createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(), expiresAt: null, ...patch,
+  pin: '1234', status: 'REQUESTED', createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(), expiresAt: null, finalPriceMnt: null, ...patch,
 });
 
 describe('database ↔ driver mapping', () => {
@@ -229,5 +229,24 @@ describe('weekly earnings', () => {
   it('starts the week on Monday', () => {
     expect(startOfWeek(new Date('2026-12-16T12:00:00')).getDate()).toBe(14);
     expect(startOfWeek(new Date('2026-12-20T12:00:00')).getDate()).toBe(14);
+  });
+});
+
+describe('settled fares', () => {
+  it("pays the driver the database's fare minus the 10% platform fee", () => {
+    const history = toHistory([route({ id: 'r-1' })], [
+      booking({ id: 'b-1', routeId: 'r-1', status: 'COMPLETED', finalPriceMnt: 1600 }),
+      booking({ id: 'b-2', routeId: 'r-1', status: 'COMPLETED', finalPriceMnt: 1900 }),
+    ]);
+    expect(history[0]).toMatchObject({ earningsMnt: 1440 + 1710, settled: true, routeId: 'r-1' });
+  });
+
+  it('marks a run with an unpriced rider as estimated', () => {
+    const history = toHistory([route({ id: 'r-1' })], [
+      booking({ id: 'b-1', routeId: 'r-1', status: 'COMPLETED', finalPriceMnt: 1600 }),
+      booking({ id: 'b-2', routeId: 'r-1', status: 'COMPLETED', finalPriceMnt: null }),
+    ]);
+    expect(history[0].settled).toBe(false);
+    expect(history[0].earningsMnt).toBeGreaterThan(1440);
   });
 });

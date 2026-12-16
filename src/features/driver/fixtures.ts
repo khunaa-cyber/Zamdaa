@@ -69,6 +69,10 @@ export type HistoryEntry = {
   dayIndex: number; // 0 = Даваа
   /** When the trip ended; the fixed demo week has none. */
   dateIso?: string;
+  /** The route this run belongs to (database rows only). */
+  routeId?: string;
+  /** True when every fare came from the database; false means the app estimated some. */
+  settled?: boolean;
   label: string;
   passengers: number;
   noShows: number;

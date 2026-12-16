@@ -29,7 +29,10 @@ export default function PaymentScreen() {
   const completePayment = useDemoStore((state) => state.completePayment);
   const [paying, setPaying] = useState(false);
   const driver = selectedDriver ?? findDemoDriver(null);
-  const quote = quoteTrip(driver, routeDistanceKm);
+  const settledFareMnt = useDemoStore((state) => state.settledFareMnt);
+  // A live booking pays the fare the database settled at drop-off; the demo flow keeps its estimate.
+  const estimate = quoteTrip(driver, routeDistanceKm);
+  const quote = settledFareMnt === null ? estimate : { ...estimate, farePerPassenger: settledFareMnt };
 
   async function confirm() {
     const confirmed = await confirmAction(

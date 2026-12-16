@@ -1,5 +1,5 @@
 import * as Location from 'expo-location';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { Linking, Platform } from 'react-native';
 import { create } from 'zustand';
 
@@ -95,4 +95,47 @@ export async function describePoint(point: GeoPoint): Promise<PlaceSuggestion> {
   const name = [address?.street, address?.name].filter((part, index, all) => part && all.indexOf(part) === index).join(' ') || address?.district || 'Газрын зураг дээр сонгосон цэг';
   const detail = [address?.district, address?.city].filter(Boolean).join(', ');
   return { id: `map-${point.latitude.toFixed(5)},${point.longitude.toFixed(5)}`, name, address: detail || `${point.latitude.toFixed(5)}, ${point.longitude.toFixed(5)}`, location: point };
+}
+
+const addressCache = new Map<string, Promise<string | null>>();
+let addressQueue: Promise<unknown> = Promise.resolve();
+
+function addressKey(point: GeoPoint): string {
+  return `${point.latitude.toFixed(4)},${point.longitude.toFixed(4)}`;
+}
+
+/**
+ * The street address of a stored point, looked up once and cached. Lookups run
+ * one at a time because the phone's geocoder throttles bursts; null where the
+ * platform has no geocoder (web) or the lookup fails.
+ */
+export function lookupAddress(point: GeoPoint): Promise<string | null> {
+  const key = addressKey(point);
+  const cached = addressCache.get(key);
+  if (cached) return cached;
+  const task = addressQueue.then(async () => {
+    const [address] = await Location.reverseGeocodeAsync(point).catch(() => []);
+    if (!address) return null;
+    const street = [address.street, address.streetNumber].filter(Boolean).join(' ');
+    const label = address.name && address.name !== street ? address.name : street;
+    return label || address.district || null;
+  });
+  addressQueue = task.catch(() => null);
+  addressCache.set(key, task);
+  return task;
+}
+
+/** `fallback` until the real address arrives. */
+export function useAddressLabel(point: GeoPoint | null | undefined, fallback: string): string {
+  const [label, setLabel] = useState<string | null>(null);
+  const key = point ? addressKey(point) : null;
+  useEffect(() => {
+    if (!point) return undefined;
+    let active = true;
+    void lookupAddress(point).then((value) => { if (active) setLabel(value); });
+    return () => { active = false; };
+    // The key covers the point's value; the object itself may be recreated each render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key]);
+  return label ?? fallback;
 }
