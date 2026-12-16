@@ -105,7 +105,8 @@ export type DriverRemote = {
   fetchSnapshot: (driverId: string) => Promise<DriverSnapshot>;
   createRoute: (driverId: string, input: NewRouteInput) => Promise<RemoteRoute>;
   updateRoute: (routeId: string, patch: RoutePatch) => Promise<void>;
-  setBookingStatus: (bookingId: string, status: BookingStatus) => Promise<void>;
+  /** `reason` applies to CANCELLED only; the database records a plain driver cancellation without it. */
+  setBookingStatus: (bookingId: string, status: BookingStatus, reason?: 'no_show') => Promise<void>;
   /** Checks the passenger's code on the server; the right one starts the ride. */
   startRide: (bookingId: string, pin: string) => Promise<StartRideResult>;
 };
@@ -239,9 +240,9 @@ export const supabaseDriverRemote: DriverRemote = {
     if (error) fail('Маршрут шинэчилж чадсангүй', routeError(error));
   },
 
-  async setBookingStatus(bookingId, status) {
+  async setBookingStatus(bookingId, status, reason) {
     // The database checks the transition, the deadline and the seats (bookings_guard).
-    const { error } = await client().from('bookings').update({ status }).eq('id', bookingId);
+    const { error } = await client().from('bookings').update(reason ? { status, cancel_reason: reason } : { status }).eq('id', bookingId);
     if (error) fail('Захиалгын төлөв өөрчилж чадсангүй', bookingErrors[error.message] ?? error.message);
   },
 
