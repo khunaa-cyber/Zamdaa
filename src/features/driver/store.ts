@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 
 import type { DriverSnapshot } from '@/features/database/driver-repository';
+import type { GeoPoint } from '@/features/maps/types';
 
 import {
   baseWeekHistory, defaultDocuments, defaultPreferences, defaultRoutes, requestTemplates,
@@ -13,8 +14,8 @@ export type RequestStatus = 'pending' | 'accepted' | 'declined' | 'expired' | 'i
 export type DriverRequest = RequestTemplate & { status: RequestStatus; expiresAt: number; routeId: string };
 export type ActiveTrip = { routeId: string; startedAt: number; stops: TripStop[] };
 export type PinResult = { ok: boolean; attemptsLeft: number };
-export type QuickOffer = { routeId: string; destination: string; waitMinutes: number; seats: number; createdAt: number; expiresAt: number };
-export type OfferInput = { destination: string; waitMinutes: number; seats: number; maxDetourKm?: number; routeId?: string; routeKm?: number };
+export type QuickOffer = { routeId: string; destination: string; destinationGeo?: GeoPoint; waitMinutes: number; seats: number; createdAt: number; expiresAt: number };
+export type OfferInput = { destination: string; destinationGeo?: GeoPoint; waitMinutes: number; seats: number; maxDetourKm?: number; routeId?: string; routeKm?: number };
 export type DataSource = 'demo' | 'supabase';
 
 type DriverState = {
@@ -134,8 +135,9 @@ export const useDriverStore = create<DriverState>((set, get) => ({
       maxDetourKm: input.maxDetourKm ?? 1.5,
       active: true,
       oneOff: true,
+      toGeo: input.destinationGeo,
     };
-    const offer: QuickOffer = { routeId, destination: route.to, waitMinutes: input.waitMinutes, seats: input.seats, createdAt: now, expiresAt: now + input.waitMinutes * 60_000 };
+    const offer: QuickOffer = { routeId, destination: route.to, destinationGeo: input.destinationGeo, waitMinutes: input.waitMinutes, seats: input.seats, createdAt: now, expiresAt: now + input.waitMinutes * 60_000 };
     set((state) => {
       // A new offer replaces the previous one; unanswered requests are re-sent for the new route.
       const kept = state.requests.filter((request) => request.status !== 'pending' && request.status !== 'accepted');

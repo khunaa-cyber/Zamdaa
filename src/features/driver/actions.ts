@@ -98,7 +98,7 @@ export async function publishOffer(input: OfferInput): Promise<{ ok: boolean; me
     store().publishOffer(input);
     return { ok: true };
   }
-  const destination = await resolvePlace(input.destination);
+  const destination = input.destinationGeo ?? await resolvePlace(input.destination);
   if (!destination) return { ok: false, message: 'Очих газрыг газрын зураг дээрээс олж чадсангүй. Жагсаалтаас сонгоно уу.' };
   const origin = await getCurrentPoint().catch(() => null);
   if (!origin) return { ok: false, message: 'Таны байршлыг тогтоож чадсангүй. Байршлын зөвшөөрөл өгөөд дахин оролдоно уу.' };
@@ -131,8 +131,8 @@ export async function saveRecurringRoute(route: RecurringRoute, isNew: boolean):
     store().saveRoute(route);
     return { ok: true };
   }
-  const [origin, destination] = await Promise.all([resolvePlace(route.from), resolvePlace(route.to)]);
-  if (!origin || !destination) return { ok: false, message: 'Хаанаас, хаашаа гэсэн газрыг олж чадсангүй. Жагсаалтад байгаа газар бичнэ үү.' };
+  const [origin, destination] = await Promise.all([route.fromGeo ?? resolvePlace(route.from), route.toGeo ?? resolvePlace(route.to)]);
+  if (!origin || !destination) return { ok: false, message: 'Хаанаас, хаашаа гэсэн газрыг олж чадсангүй. Санал болгосон жагсаалтаас сонгох эсвэл газрын зураг дээр дарна уу.' };
   const departureTime = nextDeparture(route.departureTime, route.days);
   const { driverId, preferences } = store();
   if (isNew) {

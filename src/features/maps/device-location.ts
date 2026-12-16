@@ -3,7 +3,7 @@ import { useEffect } from 'react';
 import { Linking, Platform } from 'react-native';
 import { create } from 'zustand';
 
-import type { GeoPoint } from './types';
+import type { GeoPoint, PlaceSuggestion } from './types';
 
 /** idle → locating → ready, or denied / unavailable when the phone can't give a position. */
 export type DeviceLocationStatus = 'idle' | 'locating' | 'ready' | 'denied' | 'unavailable';
@@ -86,4 +86,13 @@ export async function currentDevicePoint(): Promise<GeoPoint> {
   if (!permission.granted) throw new Error('Байршлын зөвшөөрөл олгогдоогүй байна.');
   const position = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High });
   return toPoint(position);
+}
+
+/** A name for a point tapped on the map: the street address when the phone can look it up. */
+export async function describePoint(point: GeoPoint): Promise<PlaceSuggestion> {
+  const addresses = await Location.reverseGeocodeAsync(point).catch(() => []);
+  const address = addresses[0];
+  const name = [address?.street, address?.name].filter((part, index, all) => part && all.indexOf(part) === index).join(' ') || address?.district || 'Газрын зураг дээр сонгосон цэг';
+  const detail = [address?.district, address?.city].filter(Boolean).join(', ');
+  return { id: `map-${point.latitude.toFixed(5)},${point.longitude.toFixed(5)}`, name, address: detail || `${point.latitude.toFixed(5)}, ${point.longitude.toFixed(5)}`, location: point };
 }

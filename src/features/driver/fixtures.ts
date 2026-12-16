@@ -21,6 +21,9 @@ export type RecurringRoute = {
   oneOff?: boolean;
   /** Seats still free in the database (reserve_seat decrements it). */
   availableSeats?: number;
+  /** Coordinates the driver picked (autocomplete or map tap); saved instead of guessing from the text. */
+  fromGeo?: GeoPoint;
+  toGeo?: GeoPoint;
   /** Present when the route lives in Supabase. */
   remote?: { origin: { latitude: number; longitude: number } | null; destination: { latitude: number; longitude: number } | null; departureIso: string; femaleOnly: boolean };
 };

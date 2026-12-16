@@ -53,6 +53,8 @@ export function toLocalRoute(route: RemoteRoute): RecurringRoute {
     maxDetourKm: route.maxDetourKm,
     active: route.status === 'published',
     oneOff: !route.isRecurring,
+    fromGeo: route.origin ?? undefined,
+    toGeo: route.destination ?? undefined,
     remote: { origin: route.origin, destination: route.destination, departureIso: route.departureTime, femaleOnly: route.femaleOnly },
   };
 }
