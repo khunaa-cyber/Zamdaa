@@ -11,6 +11,7 @@ import { toggleRoute as toggleRouteAction } from '@/features/driver/actions';
 import { demoDriverProfile, driverStartXY, weekdayLabels, type RecurringRoute, type Weekday } from '@/features/driver/fixtures';
 import { documentReminders, groupByStop, previewRequest, summarizeWeek, todaysRoutes } from '@/features/driver/logic';
 import { useDriverStore } from '@/features/driver/store';
+import { useGoogleRoute } from '@/features/maps/use-google-route';
 import { showNotice } from '@/features/ui/dialogs';
 import { driverColors as c } from '@/theme/tokens';
 
@@ -54,9 +55,26 @@ export default function DriverHomeScreen() {
   const reminders = documentReminders(documents);
 
   const startGeo = activeRoute?.remote?.origin ?? driverLocation;
+  // The recurring route the driver is on (or is next today) is drawn as a highlighted band.
+  const commuteRoute = activeRoute && !activeRoute.oneOff && activeRoute.active ? activeRoute : today.next;
+  const commuteFrom = commuteRoute?.fromGeo ?? commuteRoute?.remote?.origin ?? null;
+  const commuteTo = commuteRoute?.toGeo ?? commuteRoute?.remote?.destination ?? null;
+  const commuteEnds = commuteRoute && commuteFrom && commuteTo ? {
+    from: { id: `${commuteRoute.id}-from`, name: commuteRoute.from, address: '', location: commuteFrom },
+    to: { id: `${commuteRoute.id}-to`, name: commuteRoute.to, address: '', location: commuteTo },
+  } : null;
+  const commuteQuery = useGoogleRoute(commuteEnds?.from ?? null, commuteEnds?.to ?? null);
+  const commute = commuteEnds ? (commuteQuery.data?.coordinates.length ? commuteQuery.data.coordinates : [commuteEnds.from.location, commuteEnds.to.location]) : [];
   const geo = {
-    stops: groups.map((group) => ({ id: group.stop, label: `Авах: ${group.stop}`, badge: String(group.requests.length), location: group.requests[0].pickupGeo })),
+    stops: [
+      ...(commuteEnds ? [
+        { id: 'commute-from', label: `Эхлэл: ${short(commuteEnds.from.name)}`, tone: 'route' as const, location: commuteEnds.from.location },
+        { id: 'commute-to', label: `Төгсгөл: ${short(commuteEnds.to.name)}`, tone: 'route' as const, location: commuteEnds.to.location },
+      ] : []),
+      ...groups.map((group) => ({ id: group.stop, label: `Авах: ${group.stop}`, badge: String(group.requests.length), location: group.requests[0].pickupGeo })),
+    ],
     car: startGeo,
+    commute,
     radiusMeters: online ? 1500 : undefined,
   };
   const stops: MapStop[] = groups.map((group) => ({ id: group.stop, label: group.stop, x: group.xy.x, y: group.xy.y, badge: String(group.requests.length) }));
@@ -92,6 +110,12 @@ export default function DriverHomeScreen() {
             <Text style={styles.avatarText}>{driverName.slice(0, 1)}</Text>
           </Pressable>
         </View>
+        {commuteRoute && commuteEnds ? (
+          <View pointerEvents="none" style={styles.commutePill}>
+            <View style={styles.commuteSwatch} />
+            <Text style={styles.commuteText} numberOfLines={1}>{commuteRoute.departureTime} · {short(commuteRoute.from)} → {short(commuteRoute.to)}{commuteQuery.data ? ` · ${commuteQuery.data.distanceKm.toFixed(1)} км` : ''}</Text>
+          </View>
+        ) : null}
       </DriverMap>
 
       <Sheet>
@@ -243,6 +267,9 @@ export default function DriverHomeScreen() {
 const shadow = { shadowColor: '#000', shadowOpacity: 0.1, shadowRadius: 8, shadowOffset: { width: 0, height: 3 }, elevation: 2 };
 
 const styles = StyleSheet.create({
+  commutePill: { position: 'absolute', top: 66, left: 12, maxWidth: '86%', flexDirection: 'row', alignItems: 'center', gap: 8, height: 34, paddingHorizontal: 12, borderRadius: 17, backgroundColor: c.ink },
+  commuteSwatch: { width: 18, height: 6, borderRadius: 3, backgroundColor: c.lime },
+  commuteText: { flexShrink: 1, fontSize: 12, fontWeight: '800', color: '#FFFFFF' },
   topRow: { position: 'absolute', top: 12, left: 12, right: 12, flexDirection: 'row', alignItems: 'center', gap: 8 },
   pill: { height: 44, flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 14, borderRadius: 22, backgroundColor: '#FFFFFF', ...shadow },
   dot: { width: 8, height: 8, borderRadius: 4, backgroundColor: c.muted },
