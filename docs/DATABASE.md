@@ -17,6 +17,7 @@ The schema lives in `supabase/migrations/`, applied in this order:
 | `20261216022219_schedule_stale_requests.sql` | Runs `expire_stale_requests()` every minute with pg_cron |
 | `20261216020000_settle_completed_fares.sql` | Sets `bookings.final_price` when the driver drops a passenger off (same rule as `calculatePassengerFare`); trip history, driver earnings and the payment screen read it |
 | `20261216030000_ride_along_driver_route.sql` | Driver-first rides: `request_ride` accepts pickup/drop-off points only on the route's `route_polyline` (within 120 m, in driving order); detour 0, shared km measured along the path |
+| `20261216040000_roll_recurring_routes.sql` | Moves each published recurring route to its next Monday–Friday run 30 min after it leaves (pg_cron, every 10 min) |
 
 ## Deploy the migrations
 

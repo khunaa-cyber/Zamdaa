@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import type { DriverSummary } from '@/features/drivers/types';
-import { matchRoutes, planRideAlong } from '../ride-along';
+import { explainRoute, matchRoutes, nearMisses, planRideAlong } from '../ride-along';
 
 // Энхтайваны өргөн чөлөө, west → east, and the State Department Store → Sükhbaatar Square.
 const peaceAvenue = [
@@ -68,5 +68,25 @@ describe('matchRoutes', () => {
   it('falls back to a straight line for routes saved without a path', () => {
     const legacy = driver({ path: undefined, route: { origin: peaceAvenue[0], destination: peaceAvenue[2] } });
     expect(matchRoutes([legacy], { from: nearWestEnd, to: nearSquare })).toHaveLength(1);
+  });
+});
+
+describe('why a route does not fit', () => {
+  it('names a route going the other way', () => {
+    const reverse = driver({ path: [...peaceAvenue].reverse() });
+    expect(explainRoute(reverse, { from: nearWestEnd, to: nearSquare })?.reason.kind).toBe('wrong_way');
+  });
+
+  it('says how far a passing route is', () => {
+    const north = driver({ path: peaceAvenue.map((point) => ({ ...point, latitude: point.latitude + 0.02 })) });
+    const why = explainRoute(north, { from: nearWestEnd, to: nearSquare });
+    expect(why?.reason.kind).toBe('too_far');
+    expect(why?.walkMeters).toBeGreaterThan(3000);
+  });
+
+  it('lists the closest misses first', () => {
+    const near = driver({ id: 'near', path: [...peaceAvenue].reverse() });
+    const far = driver({ id: 'far', path: peaceAvenue.map((point) => ({ ...point, latitude: point.latitude + 0.05 })) });
+    expect(nearMisses([far, near], { from: nearWestEnd, to: nearSquare }).map((miss) => miss.driver.id)).toEqual(['near', 'far']);
   });
 });

@@ -174,7 +174,7 @@ export default function DriverRequestsScreen() {
                       <View style={[styles.check, isSelected && styles.checkOn]}>{isSelected ? <AppIcon name="check" size={14} color={c.sheet} /> : null}</View>
                       <Text style={[driverText.small, styles.grow]}>
                         <Text style={secondsLeft < 20 ? styles.urgent : undefined}>{secondsLeft < 100 ? `${secondsLeft}с` : formatClock(secondsLeft)}</Text>
-                        {` · ${request.passengerName} (${request.rating})${request.gender === 'female' ? ' · эмэгтэй' : ''} · +${request.detourKm} км, +${request.extraMinutes} мин${request.luggage ? ' · ачаатай' : ''}`}
+                        {` · ${request.passengerName} (${request.rating})${request.gender === 'female' ? ' · эмэгтэй' : ''} ${request.detourKm > 0 ? ` · +${request.detourKm} км, +${request.extraMinutes} мин` : ' · таны зам дээр'}${request.luggage ? ' · ачаатай' : ''}`}
                       </Text>
                     </View>
                   </Card>

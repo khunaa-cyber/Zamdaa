@@ -77,9 +77,9 @@ function QuickOfferEditor() {
   const MAP_HEIGHT = 250;
 
   const picked = mapDestinations.find((item) => item.name === destination.trim());
-  const fullFare = calculatePassengerFare({ passengerCount: seats, sharedDistanceKm: TYPICAL_SHARED_KM, additionalDetourKm: 1.5 }).farePerPassenger;
+  const fullFare = calculatePassengerFare({ passengerCount: seats, sharedDistanceKm: TYPICAL_SHARED_KM, additionalDetourKm: 0 }).farePerPassenger;
   const soloFare = calculatePassengerFare({ passengerCount: 1, sharedDistanceKm: TYPICAL_SHARED_KM, additionalDetourKm: 1 }).farePerPassenger;
-  const estimate = estimateDriverRoute({ routeKm: DEFAULT_ROUTE_KM, seats, maxDetourKm: 1.5 });
+  const estimate = estimateDriverRoute({ routeKm: DEFAULT_ROUTE_KM, seats, maxDetourKm: 0 });
 
   function tapMap(event: GestureResponderEvent) {
     if (!mapWidth) return;
@@ -202,7 +202,8 @@ function RecurringRouteEditor({ id }: { id?: string }) {
   const [departureTime, setDepartureTime] = useState(existing?.departureTime ?? '07:30');
   const [days, setDays] = useState<Weekday[]>(existing ? [...existing.days] : [1, 2, 3, 4, 5]);
   const [seats, setSeats] = useState(existing?.seats ?? 3);
-  const [maxDetourKm, setMaxDetourKm] = useState(existing?.maxDetourKm ?? 1.5);
+  // Driver-first: by default the route never bends; passengers walk to it.
+  const [maxDetourKm, setMaxDetourKm] = useState(existing?.maxDetourKm ?? 0);
   const [errors, setErrors] = useState<Partial<Record<'from' | 'to' | 'days', string>>>({});
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
@@ -326,7 +327,8 @@ function RecurringRouteEditor({ id }: { id?: string }) {
         <Text style={styles.label}>Суудлын тоо</Text>
         <View style={styles.wrap}>{[1, 2, 3, 4].map((value) => <Chip key={value} grow label={`${value}`} accessibilityLabel={`${value} суудал`} selected={seats === value} onPress={() => setSeats(value)} />)}</View>
         <Text style={styles.label}>Зөвшөөрөх тойруу зам</Text>
-        <View style={styles.wrap}>{[0.5, 1.5, 3].map((value) => <Chip key={value} grow label={`${value} км`} selected={maxDetourKm === value} onPress={() => setMaxDetourKm(value)} />)}</View>
+        <View style={styles.wrap}>{[0, 0.5, 1.5].map((value) => <Chip key={value} grow label={value === 0 ? 'Тойрохгүй' : `${value} км`} accessibilityLabel={value === 0 ? 'Тойруу замгүй' : `${value} км тойруу зам`} selected={maxDetourKm === value} onPress={() => setMaxDetourKm(value)} />)}</View>
+        <Text style={styles.helper}>{maxDetourKm === 0 ? 'Та замаа өөрчлөхгүй: зорчигч таны зам дээр алхаж ирж суугаад, зам дээр буух болно.' : `Замаасаа ${maxDetourKm} км хүртэл хазайж зорчигч авч болно.`}</Text>
         {saveError ? <Text style={[styles.helper, styles.errorText]}>{saveError}</Text> : null}
         <Card tone="lavender" style={styles.estimate}>
           <Row label={`Нэг аялал · ~${routeKm} км`} value={`${range(estimate.minPassengers, estimate.maxPassengers, String)} зорчигч`} />

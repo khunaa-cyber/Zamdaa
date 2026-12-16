@@ -99,8 +99,8 @@ export const demoDriverProfile = {
 export const driverStartGeo: GeoPoint = { latitude: 47.9145, longitude: 106.885 };
 
 export const defaultRoutes: readonly RecurringRoute[] = [
-  { id: 'route-morning', from: 'Гэр — 32-р хороо', to: 'Ажил — Сүхбаатарын талбай', fromGeo: driverStartGeo, toGeo: L.sukhbaatarSquare.location, departureTime: '07:30', days: [1, 2, 3, 4, 5], routeKm: 12, seats: 3, maxDetourKm: 1.5, active: true },
-  { id: 'route-evening', from: 'Ажил — Сүхбаатарын талбай', to: 'Гэр — 32-р хороо', fromGeo: L.sukhbaatarSquare.location, toGeo: driverStartGeo, departureTime: '18:10', days: [1, 2, 3, 4, 5], routeKm: 12, seats: 3, maxDetourKm: 1.5, active: false },
+  { id: 'route-morning', from: 'Гэр — 32-р хороо', to: 'Ажил — Сүхбаатарын талбай', fromGeo: driverStartGeo, toGeo: L.sukhbaatarSquare.location, departureTime: '07:30', days: [1, 2, 3, 4, 5], routeKm: 12, seats: 3, maxDetourKm: 0, active: true },
+  { id: 'route-evening', from: 'Ажил — Сүхбаатарын талбай', to: 'Гэр — 32-р хороо', fromGeo: L.sukhbaatarSquare.location, toGeo: driverStartGeo, departureTime: '18:10', days: [1, 2, 3, 4, 5], routeKm: 12, seats: 3, maxDetourKm: 0, active: false },
 ];
 
 export const defaultPreferences: DriverPreferences = { womenOnlyPassengers: false, noSmoking: true, luggageOk: true };

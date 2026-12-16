@@ -17,7 +17,7 @@ import { getAvailableDrivers } from '@/features/demo/service';
 import { useDemoStore } from '@/features/demo/store';
 import { useAddressLabel } from '@/features/maps/device-location';
 import { placeLabel } from '@/features/driver/remote-mapping';
-import { driverPath, matchRoutes, MAX_WALK_METERS, type RouteMatch } from '@/features/passenger/ride-along';
+import { driverPath, matchRoutes, MAX_WALK_METERS, nearMisses, type NoMatchReason, type RouteMatch } from '@/features/passenger/ride-along';
 import { formatMnt } from '@/features/passenger/selectors';
 import { useUserId } from '@/features/passenger/use-booking';
 import { showNotice } from '@/features/ui/dialogs';
@@ -26,6 +26,15 @@ import { colors, radii, spacing } from '@/theme/tokens';
 function clockIn(minutes: number, now = new Date()): string {
   const at = new Date(now.getTime() + minutes * 60_000);
   return `${String(at.getHours()).padStart(2, '0')}:${String(at.getMinutes()).padStart(2, '0')}`;
+}
+
+function missText(reason: NoMatchReason): string {
+  switch (reason.kind) {
+    case 'wrong_way': return 'Эсрэг чиглэлд явна: таны очих газрыг эхэлж өнгөрнө.';
+    case 'too_far': return `Таны зам руу ${(reason.walkMeters / 1000).toFixed(1)} км алхах шаардлагатай (дээд тал нь ${MAX_WALK_METERS / 1000} км).`;
+    case 'too_short': return 'Таны чиглэлээр хэт богино хэсэг явна: алхсан нь дээр.';
+    case 'too_late': return `Машин суух цэг дээр ${reason.carAtPickupMinutes} мин-д ирэх тул та амжиж алхахгүй.`;
+  }
 }
 
 /** A card for one route; the route's ends are named by their real street addresses. */
@@ -89,6 +98,10 @@ export default function MatchesScreen() {
     return matchRoutes(drivers, { from, to });
   }, [from, live, query.data?.drivers, route.womenOnly, to]);
   const selected = matches.find((match) => match.driver.id === selectedId) ?? matches[0] ?? null;
+  const misses = useMemo(() => {
+    if (!from || !to || matches.length > 0) return [];
+    return nearMisses(query.data?.drivers ?? [], { from, to });
+  }, [from, matches.length, query.data?.drivers, to]);
 
   const lines = useMemo<MapLineSpec[]>(() => {
     if (!selected || !from || !to) return [];
@@ -173,8 +186,22 @@ export default function MatchesScreen() {
         {!query.isPending && !query.isError && matches.length === 0 ? (
           <EmptyState
             title="Таны чиглэлд явах жолооч алга"
-            description={`Таны байрнаас ${MAX_WALK_METERS / 1000} км-ийн дотор өнгөрөх, очих газрын тань ойгуур явах маршрут одоогоор алга. Шинэ маршрут гармагц энд автоматаар харагдана.`}
+            description={`Таны байрнаас ${MAX_WALK_METERS / 1000} км-ийн дотор өнгөрч, очих газрын тань ойгуур мөн тэр чиглэлд явах маршрут одоогоор алга. Шинэ маршрут гармагц энд автоматаар харагдана.${live && userId ? ' Өөрийн нийтэлсэн маршрут энд харагдахгүй: зорчигчийг өөр бүртгэлээр шалгана уу.' : ''}`}
           />
+        ) : null}
+        {misses.length > 0 ? (
+          <View style={styles.misses}>
+            <AppText size={13} weight="800">Ойролцоох маршрутууд яагаад тохирохгүй байна</AppText>
+            {misses.map((miss) => (
+              <View key={miss.driver.id} style={styles.miss}>
+                <AppIcon name="info" size={16} color={colors.textSecondary} />
+                <View style={styles.grow}>
+                  <AppText size={13} weight="700">{miss.driver.name}</AppText>
+                  <AppText size={12} tone="secondary">{missText(miss.reason)}</AppText>
+                </View>
+              </View>
+            ))}
+          </View>
         ) : null}
 
         <View style={styles.list}>
@@ -209,5 +236,8 @@ const styles = StyleSheet.create({
   explainText: { flex: 1, color: colors.indigo, lineHeight: 17 },
   summaryRow: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', marginTop: spacing.xs },
   list: { gap: spacing.md },
+  grow: { flex: 1 },
+  misses: { gap: spacing.sm, padding: 14, borderRadius: radii.lg, backgroundColor: colors.surfaceMuted },
+  miss: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.sm },
   footer: { position: 'absolute', left: 0, right: 0, bottom: 0, gap: 6, paddingHorizontal: spacing.lg, paddingTop: spacing.md, borderTopWidth: 1, borderTopColor: colors.border, backgroundColor: colors.surface },
 });
