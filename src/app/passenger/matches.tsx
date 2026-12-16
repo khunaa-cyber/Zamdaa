@@ -1,28 +1,82 @@
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { router } from 'expo-router';
-import { StyleSheet, View } from 'react-native';
+import { useMemo, useState } from 'react';
+import { ScrollView, StyleSheet, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { TripMap } from '@/components/maps/TripMap';
-import { AppButton } from '@/components/ui/AppButton';
+import { GoogleRouteMap } from '@/components/maps/GoogleRouteMap';
+import { LimeButton, OfferCard, TopBar } from '@/components/passenger/PassengerUI';
 import { AppText } from '@/components/ui/AppText';
-import { BottomNav } from '@/components/ui/BottomNav';
-import { DriverCard } from '@/components/ui/DriverCard';
-import { ScreenContainer } from '@/components/ui/ScreenContainer';
-import { ScreenHeader } from '@/components/ui/ScreenHeader';
 import { EmptyState, ErrorState, LoadingState } from '@/components/ui/StateView';
+import { useAuthStore } from '@/features/auth/store';
+import { createBooking, fetchActiveBooking } from '@/features/database/booking-repository';
+import { isSupabaseConfigured } from '@/features/database/supabase';
+import { quoteTrip } from '@/features/demo/selectors';
 import { getAvailableDrivers } from '@/features/demo/service';
-import { calculateDemoFare } from '@/features/demo/selectors';
 import { useDemoStore } from '@/features/demo/store';
+import { placeLabel } from '@/features/driver/remote-mapping';
+import { suggestDrivers } from '@/features/passenger/live';
+import { useUserId } from '@/features/passenger/use-booking';
+import { formatMnt } from '@/features/passenger/selectors';
+import { showNotice } from '@/features/ui/dialogs';
 import { colors, radii, spacing } from '@/theme/tokens';
 
 export default function MatchesScreen() {
+  const insets = useSafeAreaInsets();
   const route = useDemoStore();
+  const queryClient = useQueryClient();
+  const userId = useUserId();
+  const leaveDemo = useAuthStore((state) => state.leaveDemo);
+  const [sending, setSending] = useState(false);
+  const [bookingError, setBookingError] = useState<string | null>(null);
+  const pickup = route.pickupPlace?.location;
+  const dropoff = route.destinationPlace?.location;
   const query = useQuery({
-    queryKey: ['available-drivers', route.pickup, route.destination, route.womenOnly],
-    queryFn: () => getAvailableDrivers(route.womenOnly),
+    queryKey: ['available-drivers', userId, route.womenOnly],
+    queryFn: () => getAvailableDrivers(route.womenOnly, userId),
+    // New offers appear on their own while the passenger is looking.
+    staleTime: 0,
+    refetchInterval: isSupabaseConfigured ? 5_000 : false,
   });
 
+  const live = query.data?.source === 'supabase';
+  const distanceKm = route.routeDetails?.distanceKm;
+  const offers = useMemo(() => {
+    const drivers = query.data?.drivers ?? [];
+    const suggested = live && pickup && dropoff && distanceKm != null ? suggestDrivers(drivers, { pickup, dropoff, distanceKm }) : drivers;
+    return suggested.map((driver) => ({ driver, fareMnt: quoteTrip(driver, live ? undefined : distanceKm).farePerPassenger }));
+  }, [distanceKm, dropoff, live, pickup, query.data?.drivers]);
+  const selected = offers.find((offer) => offer.driver.id === route.selectedDriver?.id) ?? null;
+
+  async function book() {
+    if (!selected || !userId || !pickup || !dropoff) return;
+    setSending(true);
+    setBookingError(null);
+    try {
+      const existing = await fetchActiveBooking(userId);
+      const bookingId = existing?.id ?? await createBooking({
+        routeId: selected.driver.id,
+        pickup,
+        dropoff,
+        sharedKm: selected.driver.sharedDistanceKm,
+      });
+      if (existing) void showNotice('Танд идэвхтэй захиалга байна', 'Шинээр захиалахын өмнө түүнийгээ дуусгах эсвэл цуцлана уу.');
+      void queryClient.invalidateQueries({ queryKey: ['active-booking'] });
+      router.replace({ pathname: '/passenger/active', params: { booking: bookingId } });
+    } catch (error) {
+      setBookingError(error instanceof Error ? error.message : 'Захиалга үүсгэж чадсангүй.');
+      void query.refetch();
+    } finally {
+      setSending(false);
+    }
+  }
+
   function continueWithDriver() {
+    if (live) {
+      if (userId) void book();
+      else leaveDemo();
+      return;
+    }
     if (!route.selectedDriver) return;
     route.setBookingStatus('DRIVER_ARRIVING');
     router.push('/passenger/active');
@@ -30,49 +84,80 @@ export default function MatchesScreen() {
 
   return (
     <View style={styles.page}>
-      <ScreenContainer>
-        <ScreenHeader title="Тохирох жолоочид" back />
+      <TopBar title="Санал болгосон такси" />
+
+      <ScrollView contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + (offers.length ? 120 : spacing.xxl) }]}>
         <View style={styles.routeCard}>
           <AppText size={12} tone="secondary">{route.departureTime} · {route.pickup}</AppText>
-          <AppText weight="800">→ {route.destination}</AppText>
-          {route.routeDetails ? <AppText size={12} weight="800" style={styles.routeMetric}>{route.routeDetails.distanceKm.toFixed(1)} км · ойролцоогоор {route.routeDetails.durationMinutes} мин</AppText> : null}
+          <AppText size={17} weight="800">→ {route.destination}</AppText>
+          {route.routeDetails ? (
+            <AppText size={12} weight="800" style={styles.indigo}>
+              {route.routeDetails.distanceKm.toFixed(1)} км · ойролцоогоор {route.routeDetails.durationMinutes} мин
+            </AppText>
+          ) : null}
         </View>
-        <TripMap compact />
+
+        <GoogleRouteMap
+          compact
+          origin={route.pickupPlace?.location}
+          destination={route.destinationPlace?.location}
+          routeCoordinates={route.routeDetails?.coordinates}
+          routeColor={colors.indigo}
+        />
 
         <View style={styles.summaryRow}>
-          <AppText weight="900">Ойрхон жолооч</AppText>
-          <AppText size={12} tone="secondary">Supabase-д нийтлэгдсэн маршрут</AppText>
+          <AppText size={17} weight="800">{offers.length ? `${offers.length} санал` : 'Ойрхон такси'}</AppText>
+          <AppText size={12} tone="secondary">{live ? 'Шууд шинэчлэгдэнэ' : 'Демо өгөгдөл'}</AppText>
         </View>
 
-        {query.isPending ? <LoadingState label="Жолооч хайж байна…" /> : null}
-        {query.isError ? <ErrorState title="Жолооч хайж чадсангүй" description={query.error.message} actionLabel="Дахин оролдох" onAction={() => query.refetch()} /> : null}
-        {query.data?.drivers.length === 0 ? <EmptyState title="Одоогоор жолооч алга" description="Supabase-д published төлөвтэй, сул суудалтай маршрут нэмнэ үү." /> : null}
+        {query.isPending ? <LoadingState label="Такси хайж байна…" /> : null}
+        {query.isError ? <ErrorState title="Такси хайж чадсангүй" description={query.error.message} actionLabel="Дахин оролдох" onAction={() => query.refetch()} /> : null}
+        {query.data?.drivers.length === 0 ? <EmptyState title="Одоогоор такси алга" description="Жолооч санал гаргамагц энд автоматаар гарч ирнэ." /> : null}
+
         <View style={styles.list}>
-          {query.data?.drivers.map((driver) => {
-            const distanceKm = route.routeDetails?.distanceKm ?? driver.sharedDistanceKm;
-            const fare = calculateDemoFare(distanceKm, driver.additionalDetourKm);
-            return <DriverCard key={driver.id} driver={driver} fareMnt={fare.farePerPassenger} distanceKm={distanceKm} selected={route.selectedDriver?.id === driver.id} onPress={() => route.selectDriver(driver)} />;
-          })}
+          {offers.map(({ driver, fareMnt }) => (
+            <OfferCard
+              key={driver.id}
+              selected={route.selectedDriver?.id === driver.id}
+              onPress={() => route.selectDriver(driver)}
+              offer={{
+                destination: live && driver.route ? `→ ${placeLabel(driver.route.destination)}` : route.destination,
+                detourKm: live ? driver.additionalDetourKm : undefined,
+                priceMnt: fareMnt,
+                departsInMin: driver.arrivalMinutes,
+                seatsLeft: driver.availableSeats,
+                driverName: driver.name,
+                rating: driver.rating,
+                vehicle: driver.vehicle,
+              }}
+            />
+          ))}
         </View>
+      </ScrollView>
 
-        {query.data?.drivers.length ? (
-          <View style={styles.actions}>
-            <AppButton title={route.selectedDriver ? 'Хүсэлт илгээх' : 'Жолоочоо сонгоно уу'} disabled={!route.selectedDriver} onPress={continueWithDriver} />
-            <AppText size={11} tone="secondary" style={styles.center}>{query.data.source === 'supabase' ? 'Supabase live data' : 'Демо fallback'} · Захиалга бодитоор үүсэхгүй</AppText>
-          </View>
-        ) : null}
-      </ScreenContainer>
-      <BottomNav />
+      {offers.length ? (
+        <View style={[styles.footer, { paddingBottom: insets.bottom + spacing.sm }]}>
+          <LimeButton
+            title={sending ? 'Илгээж байна…' : selected && live && !userId ? 'Нэвтэрч захиалах' : selected ? `Хүсэлт илгээх · ${formatMnt(selected.fareMnt)}` : 'Таксигаа сонгоно уу'}
+            disabled={!selected || sending}
+            onPress={continueWithDriver}
+          />
+          {bookingError ? <AppText size={12} style={[styles.center, styles.error]}>{bookingError}</AppText> : null}
+          <AppText size={11} tone="secondary" style={styles.center}>{live ? 'Жолооч зөвшөөрсний дараа захиалга баталгаажна' : 'Захиалга бодитоор үүсэхгүй · Демо горим'}</AppText>
+        </View>
+      ) : null}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  page: { flex: 1, backgroundColor: colors.background },
-  routeCard: { backgroundColor: colors.surface, borderRadius: radii.lg, padding: spacing.md, marginBottom: spacing.md, gap: spacing.xs },
-  routeMetric: { color: colors.primary },
-  summaryRow: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: spacing.md, marginTop: spacing.lg, marginBottom: spacing.sm },
-  list: { gap: spacing.md },
-  actions: { marginTop: spacing.lg, gap: spacing.sm },
+  page: { flex: 1, backgroundColor: colors.surface },
+  content: { width: '100%', maxWidth: 560, alignSelf: 'center', paddingHorizontal: spacing.lg, gap: spacing.md },
   center: { textAlign: 'center' },
+  error: { color: colors.danger },
+  indigo: { color: colors.indigo },
+  routeCard: { gap: spacing.xs, padding: 14, borderRadius: radii.lg, backgroundColor: colors.surfaceMuted },
+  summaryRow: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', marginTop: spacing.xs },
+  list: { gap: spacing.md },
+  footer: { position: 'absolute', left: 0, right: 0, bottom: 0, gap: 6, paddingHorizontal: spacing.lg, paddingTop: spacing.md, borderTopWidth: 1, borderTopColor: colors.border, backgroundColor: colors.surface },
 });

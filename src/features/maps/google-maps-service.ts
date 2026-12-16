@@ -129,12 +129,17 @@ export async function computeGoogleRoute(origin: GeoPoint, destination: GeoPoint
   };
 }
 
-export async function getCurrentPlace(): Promise<PlaceSuggestion> {
+export async function getCurrentPoint(): Promise<GeoPoint> {
   const permission = await Location.requestForegroundPermissionsAsync();
   if (!permission.granted) throw new Error('Байршлын зөвшөөрөл олгогдоогүй байна.');
   const position = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
-  const location = { latitude: position.coords.latitude, longitude: position.coords.longitude };
-  const addresses = await Location.reverseGeocodeAsync(location);
+  return { latitude: position.coords.latitude, longitude: position.coords.longitude };
+}
+
+export async function getCurrentPlace(): Promise<PlaceSuggestion> {
+  const location = await getCurrentPoint();
+  // The address is optional: reverse geocoding is unavailable on web.
+  const addresses = await Location.reverseGeocodeAsync(location).catch(() => []);
   const address = addresses[0];
   const label = [address?.district, address?.street, address?.name].filter(Boolean).join(', ');
   return { id: 'current-location', name: 'Одоогийн байршил', address: label || 'Таны одоогийн байршил', location };

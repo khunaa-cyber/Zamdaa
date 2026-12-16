@@ -1,0 +1,61 @@
+import { useQuery } from '@tanstack/react-query';
+
+import { fetchFinishedBookings } from '@/features/database/booking-repository';
+import { supabaseDriverRemote } from '@/features/database/driver-repository';
+import { quoteTrip } from '@/features/demo/selectors';
+import { placeLabel, toHistory } from '@/features/driver/remote-mapping';
+import { bookingDriver } from '@/features/passenger/live';
+import { useUserId } from '@/features/passenger/use-booking';
+import { demoTripHistory } from './fixtures';
+import type { TripRecord } from './types';
+
+async function fetchTrips(userId: string): Promise<TripRecord[]> {
+  const [bookings, driver] = await Promise.all([fetchFinishedBookings(userId), supabaseDriverRemote.fetchSnapshot(userId)]);
+  const asPassenger = bookings.map((booking): TripRecord => {
+    const quote = quoteTrip(bookingDriver(booking));
+    return {
+      id: booking.id,
+      role: 'passenger',
+      from: placeLabel(booking.pickup),
+      to: placeLabel(booking.dropoff),
+      dateIso: booking.createdAt,
+      amountMnt: quote.farePerPassenger,
+      taxiBenchmarkMnt: quote.taxiMnt,
+      co2SavedKg: 0,
+      seats: 1,
+      counterpartName: booking.route?.driverName ?? '',
+      status: booking.status === 'COMPLETED' ? 'completed' : 'cancelled',
+    };
+  });
+  const earnings = new Map(toHistory(driver.routes, driver.bookings).map((entry) => [entry.id, entry]));
+  const asDriver = driver.routes.flatMap((route): TripRecord[] => {
+    const entry = earnings.get(route.id);
+    if (!entry) return [];
+    return [{
+      id: route.id,
+      role: 'driver',
+      from: placeLabel(route.origin),
+      to: placeLabel(route.destination),
+      dateIso: route.departureTime,
+      amountMnt: entry.earningsMnt,
+      taxiBenchmarkMnt: 0,
+      co2SavedKg: 0,
+      seats: entry.passengers,
+      counterpartName: `${entry.passengers} зорчигч`,
+      status: 'completed',
+    }];
+  });
+  return [...asPassenger, ...asDriver].sort((a, b) => Date.parse(b.dateIso) - Date.parse(a.dateIso));
+}
+
+/** Signed-in users see their own trips; guests keep the demo history. */
+export function useTripHistory(): { trips: readonly TripRecord[]; isLoading: boolean; errorMessage: string | null; retry: () => void } {
+  const userId = useUserId();
+  const query = useQuery({ queryKey: ['trip-history', userId], queryFn: () => fetchTrips(userId as string), enabled: userId !== null, staleTime: 0 });
+  return {
+    trips: userId ? query.data ?? [] : demoTripHistory,
+    isLoading: userId !== null && query.isPending,
+    errorMessage: query.error?.message ?? null,
+    retry: () => { void query.refetch(); },
+  };
+}

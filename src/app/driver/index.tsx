@@ -1,13 +1,14 @@
 import { router } from 'expo-router';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { DriverMap, MapPill, type MapStop } from '@/components/driver/DriverMap';
-import { Card, Chip, DriverScreen, LimeButton, Meter, Sheet, Tag, driverText, formatClock, mnt, useNow } from '@/components/driver/DriverUi';
+import { DriverMap, type MapStop } from '@/components/driver/DriverMap';
+import { Card, Chip, DriverScreen, LimeButton, Meter, Sheet, Tag, driverText, formatClock, mnt, useDriverLocation, useNow } from '@/components/driver/DriverUi';
+import { AppIcon } from '@/components/ui/AppIcon';
 import { signOut } from '@/features/auth/service';
 import { useAuthStore } from '@/features/auth/store';
 import { isSupabaseConfigured } from '@/features/database/supabase';
 import { toggleRoute as toggleRouteAction } from '@/features/driver/actions';
-import { demoDriverProfile, driverStartGeo, driverStartXY, weekdayLabels, type RecurringRoute, type Weekday } from '@/features/driver/fixtures';
+import { demoDriverProfile, driverStartXY, weekdayLabels, type RecurringRoute, type Weekday } from '@/features/driver/fixtures';
 import { documentReminders, groupByStop, previewRequest, summarizeWeek, todaysRoutes } from '@/features/driver/logic';
 import { useDriverStore } from '@/features/driver/store';
 import { showNotice } from '@/features/ui/dialogs';
@@ -24,6 +25,7 @@ function daysLabel(days: readonly Weekday[]): string {
 
 export default function DriverHomeScreen() {
   const now = useNow(1000);
+  const driverLocation = useDriverLocation();
   const online = useDriverStore((state) => state.online);
   const setOnline = useDriverStore((state) => state.setOnline);
   const routes = useDriverStore((state) => state.routes);
@@ -51,7 +53,7 @@ export default function DriverHomeScreen() {
   const week = summarizeWeek(history);
   const reminders = documentReminders(documents);
 
-  const startGeo = activeRoute?.remote?.origin ?? driverStartGeo;
+  const startGeo = activeRoute?.remote?.origin ?? driverLocation;
   const geo = {
     stops: groups.map((group) => ({ id: group.stop, label: `Авах: ${group.stop}`, badge: String(group.requests.length), location: group.requests[0].pickupGeo })),
     car: startGeo,
@@ -65,7 +67,7 @@ export default function DriverHomeScreen() {
 
   return (
     <DriverScreen>
-      <DriverMap height={400} stops={stops} car={driverStartXY} radius={online ? { ...driverStartXY, size: 210 } : null} geo={geo} accessibilityLabel={`Газрын зураг: ойролцоо ${waiting} зорчигч хүлээж байна`}>
+      <DriverMap height={430} stops={stops} car={driverStartXY} radius={online ? { ...driverStartXY, size: 210 } : null} geo={geo} accessibilityLabel={`Газрын зураг: ойролцоо ${waiting} зорчигч хүлээж байна`}>
         <View style={styles.topRow}>
           <Pressable
             accessibilityRole="switch"
@@ -75,45 +77,26 @@ export default function DriverHomeScreen() {
             style={styles.pill}>
             <View style={[styles.dot, online && styles.dotOn]} />
             <Text style={[styles.pillText, online && styles.onlineText]}>{online ? 'Онлайн' : 'Офлайн'}</Text>
-            <Text style={styles.swap}>⇅</Text>
+            <AppIcon name="swap" size={16} color={c.muted} />
           </Pressable>
           <View style={styles.grow} />
           <Pressable accessibilityRole="button" accessibilityLabel={reminders.length ? `Мэдэгдэл, ${reminders.length}` : 'Мэдэгдэл'} onPress={() => void showNotice('Мэдэгдэл', reminders.length ? reminders.map((item) => `${item.title} ${item.expiresInDays} хоногийн дараа дуусна.`).join('\n') : 'Шинэ мэдэгдэл алга.')} style={styles.round}>
-            <Text style={styles.bell}>🔔</Text>
+            <AppIcon name="bell" color={c.text} />
             {reminders.length ? <View style={styles.redDot} /> : null}
           </Pressable>
-          <Pressable accessibilityRole="button" accessibilityLabel={`Энэ долоо хоногийн орлого ${mnt(week.earningsMnt)}`} onPress={() => router.replace('/driver/earnings')} style={styles.pill}>
-            <Text style={styles.earnText}>{mnt(week.earningsMnt)} ılı</Text>
+          <Pressable accessibilityRole="button" accessibilityLabel={`Энэ долоо хоногийн орлого ${mnt(week.earningsMnt)}`} onPress={() => router.push('/driver/earnings')} style={styles.pill}>
+            <Text style={styles.earnText}>{mnt(week.earningsMnt)}</Text>
+            <AppIcon name="chart" size={16} color={c.indigo} />
           </Pressable>
-          <Pressable accessibilityRole="button" accessibilityLabel="Профайл ба горим солих" onPress={() => router.push('/profile')} style={[styles.round, styles.avatar]}>
+          <Pressable accessibilityRole="button" accessibilityLabel="Профайл ба зорчигч горим руу шилжих" onPress={() => router.push('/profile')} style={[styles.round, styles.avatar]}>
             <Text style={styles.avatarText}>{driverName.slice(0, 1)}</Text>
           </Pressable>
         </View>
-        {online && waiting > 0 ? <MapPill label={`${waiting} хүн хүлээж байна`} style={styles.waitingPill} /> : null}
-        {!online ? <MapPill tone="ink" label="Онлайн болж зорчигч хар" style={styles.waitingPill} /> : null}
       </DriverMap>
 
       <Sheet>
-        {source === 'supabase' && user ? (
-          <Card tone="success">
-            <View style={styles.rowBetween}>
-              <View style={styles.grow}>
-                <Text style={driverText.h3}>{driverName} · өгөгдлийн сан</Text>
-                <Text style={driverText.small}>{user.email} · маршрут, захиалга Supabase-ээс уншигдаж байна</Text>
-              </View>
-              <Pressable accessibilityRole="button" accessibilityLabel="Гарах" onPress={() => void signOut()} style={styles.link}><Text style={styles.linkText}>Гарах</Text></Pressable>
-            </View>
-          </Card>
-        ) : isSupabaseConfigured && authStatus === 'demo' ? (
-          <Card tone="muted">
-            <Text style={driverText.h3}>Демо өгөгдөл харагдаж байна</Text>
-            <Text style={driverText.small}>Жолоочийн бүртгэлээрээ нэвтэрвэл бодит маршрут, захиалгууд өгөгдлийн сангаас ирнэ.</Text>
-            <LimeButton title="Нэвтэрч өгөгдлийн сантай холбогдох" tone="ink" onPress={leaveDemo} />
-          </Card>
-        ) : null}
-
         {trip ? (
-          <Pressable accessibilityRole="button" accessibilityLabel="Идэвхтэй аялал руу очих" onPress={() => router.replace('/driver/trip')}>
+          <Pressable accessibilityRole="button" accessibilityLabel="Идэвхтэй аялал руу очих" onPress={() => router.push('/driver/trip')}>
             <Card tone="ink">
               <Text style={styles.inkKicker}>ИДЭВХТЭЙ АЯЛАЛ</Text>
               <Text style={styles.inkTitle}>{trip.stops.filter((stop) => stop.status !== 'pending' && stop.status !== 'arrived').length}/{trip.stops.length} зогсоол дууссан · үргэлжлүүлэх ›</Text>
@@ -122,7 +105,7 @@ export default function DriverHomeScreen() {
         ) : null}
 
         {!trip && (offer || accepted.length > 0) && activeRoute ? (
-          <Pressable accessibilityRole="button" accessibilityLabel="Идэвхтэй санал руу очих" onPress={() => router.replace('/driver/trip')}>
+          <Pressable accessibilityRole="button" accessibilityLabel="Идэвхтэй санал руу очих" onPress={() => router.push('/driver/trip')}>
             <Card tone="lime">
               <View style={styles.rowBetween}>
                 <Text style={driverText.h3}>Идэвхтэй санал · → {short(activeRoute.to)}</Text>
@@ -136,12 +119,17 @@ export default function DriverHomeScreen() {
           </Pressable>
         ) : null}
 
+        <View style={styles.sheetHead}>
+          <AppIcon name="bus" color={c.indigoBright} />
+          <Text accessibilityRole="header" style={[styles.sheetTitle, styles.grow]}>Ойролцоох буудлууд</Text>
+          {!trip ? (
+            <Pressable accessibilityRole="button" accessibilityLabel={offer ? 'Саналаа шинэчлэх' : 'Хурдан санал өгөх'} hitSlop={6} onPress={() => router.push('/driver/publish')} style={({ pressed }) => [styles.offerPill, pressed && styles.pressed]}>
+              <Text style={styles.offerPillText}>{offer ? 'Санал засах' : '+ Санал өгөх'}</Text>
+            </Pressable>
+          ) : null}
+        </View>
         {online ? (
           <>
-            <View style={styles.sheetHead}>
-              <Text style={styles.sheetTitle}>🚌  Ойролцоох буудлууд</Text>
-              {activeRoute ? <Text style={driverText.small}>→ {short(activeRoute.to)}</Text> : null}
-            </View>
             {groups.length === 0 ? (
               <Card tone="muted">
                 <Text style={driverText.h3}>Одоогоор хүлээж буй зорчигч алга</Text>
@@ -149,22 +137,24 @@ export default function DriverHomeScreen() {
               </Card>
             ) : null}
             {groups.map((group) => (
-              <Pressable key={group.stop} accessibilityRole="button" accessibilityLabel={`${group.stop}, ${group.requests.length} хүн хүлээж байна`} onPress={() => router.replace('/driver/requests')}>
+              <Pressable key={group.stop} accessibilityRole="button" accessibilityLabel={`${group.stop}, ${group.requests.length} хүн хүлээж байна`} onPress={() => router.push('/driver/requests')}>
                 <Card>
                   <View style={styles.rowBetween}>
                     <View style={styles.grow}>
                       <Text style={driverText.h3}>{group.stop}</Text>
-                      <Text style={driverText.small}>Авах цэг · танаас {group.distanceKm.toFixed(1)} км</Text>
+                      <Text style={driverText.small}>Авах цэг{activeRoute ? ` · ${short(activeRoute.from)} – ${short(activeRoute.to)}` : ''}</Text>
                     </View>
+                    <Text style={driverText.small}>{group.distanceKm.toFixed(1)} км</Text>
                     <Tag tone="success" label={`${group.requests.length} хүн`} />
                   </View>
+                  <View style={styles.divider} />
                   {group.requests.map((request) => {
                     const fare = previewRequest(routeKm, accepted, request).after.shares.find((share) => share.id === request.id)?.fareMnt ?? 0;
                     return (
                       <View key={request.id} style={styles.destRow}>
                         <Text style={styles.arrow}>→</Text>
                         <Text style={[driverText.body, styles.grow]} numberOfLines={1}>Буух: {request.dropoff}</Text>
-                        <Text style={[driverText.body, driverText.bold]}>1 хүн</Text>
+                        <Text style={driverText.small}>1 хүн</Text>
                         <Text style={styles.fare}>{mnt(fare)}</Text>
                       </View>
                     );
@@ -180,8 +170,6 @@ export default function DriverHomeScreen() {
             <LimeButton title="Онлайн болох" onPress={() => setOnline(true)} />
           </Card>
         )}
-
-        {!trip ? <LimeButton icon="⚡" title={offer ? 'Санал шинэчлэх' : 'Хурдан санал гаргах'} tone="ink" onPress={() => router.push('/driver/publish')} style={styles.offerButton} /> : null}
 
         {reminders.map((document) => (
           <Card key={document.id} tone="amber">
@@ -211,7 +199,7 @@ export default function DriverHomeScreen() {
           </Card>
         ))}
 
-        <Pressable accessibilityRole="button" accessibilityLabel="Орлогын дэлгэрэнгүй" onPress={() => router.replace('/driver/earnings')}>
+        <Pressable accessibilityRole="button" accessibilityLabel="Орлогын дэлгэрэнгүй" onPress={() => router.push('/driver/earnings')}>
           <Card>
             <View style={styles.rowBetween}>
               <View style={styles.grow}>
@@ -227,7 +215,25 @@ export default function DriverHomeScreen() {
             <Text style={driverText.small}>{week.trips} аялал · {week.passengers} зорчигч · ≈ {week.co2Kg} кг CO₂ бууруулсан</Text>
           </Card>
         </Pressable>
-        <Text style={styles.footnote}>Зардал хуваалт: орлого машины зардлаас хэтрэхгүй (≤100%) · Демо горим</Text>
+        {source === 'supabase' && user ? (
+          <Card tone="success">
+            <View style={styles.rowBetween}>
+              <View style={styles.grow}>
+                <Text style={driverText.h3}>{driverName} · өгөгдлийн сан</Text>
+                <Text style={driverText.small}>{user.email} · маршрут, захиалга Supabase-ээс уншигдаж байна</Text>
+              </View>
+              <Pressable accessibilityRole="button" accessibilityLabel="Гарах" onPress={() => void signOut()} style={styles.link}><Text style={styles.linkText}>Гарах</Text></Pressable>
+            </View>
+          </Card>
+        ) : isSupabaseConfigured && authStatus === 'demo' ? (
+          <Card tone="muted">
+            <Text style={driverText.h3}>Демо өгөгдөл харагдаж байна</Text>
+            <Text style={driverText.small}>Жолоочийн бүртгэлээрээ нэвтэрвэл бодит маршрут, захиалгууд өгөгдлийн сангаас ирнэ.</Text>
+            <LimeButton title="Нэвтэрч өгөгдлийн сантай холбогдох" tone="ink" onPress={leaveDemo} />
+          </Card>
+        ) : null}
+
+        <Text style={styles.footnote}>Зардал хуваалт: орлого машины зардлаас хэтрэхгүй (≤100%)</Text>
       </Sheet>
     </DriverScreen>
   );
@@ -237,21 +243,16 @@ const shadow = { shadowColor: '#000', shadowOpacity: 0.1, shadowRadius: 8, shado
 
 const styles = StyleSheet.create({
   topRow: { position: 'absolute', top: 12, left: 12, right: 12, flexDirection: 'row', alignItems: 'center', gap: 8 },
-  logo: { width: 44, height: 44, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: c.ink, ...shadow },
-  logoText: { color: c.lime, fontSize: 22, fontWeight: '900' },
   pill: { height: 44, flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 14, borderRadius: 22, backgroundColor: '#FFFFFF', ...shadow },
   dot: { width: 8, height: 8, borderRadius: 4, backgroundColor: c.muted },
   dotOn: { backgroundColor: c.success },
-  pillText: { fontSize: 14, fontWeight: '800', color: c.muted },
-  onlineText: { color: c.success },
-  swap: { fontSize: 12, color: c.muted },
-  earnText: { fontSize: 13, fontWeight: '900', color: c.indigo },
+  pillText: { fontSize: 13, fontWeight: '800', color: c.muted },
+  onlineText: { color: c.text },
+  earnText: { fontSize: 13, fontWeight: '800', color: c.text },
   round: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: '#FFFFFF', ...shadow },
-  bell: { fontSize: 16 },
   redDot: { position: 'absolute', top: 9, right: 10, width: 9, height: 9, borderRadius: 5, backgroundColor: c.danger, borderWidth: 1.5, borderColor: '#FFFFFF' },
   avatar: { backgroundColor: c.indigoSoft },
   avatarText: { fontSize: 16, fontWeight: '900', color: c.indigo },
-  waitingPill: { right: 14, top: '46%' },
   grow: { flex: 1 },
   right: { alignItems: 'flex-end' },
   rowBetween: { flexDirection: 'row', alignItems: 'center', gap: 12 },
@@ -259,12 +260,15 @@ const styles = StyleSheet.create({
   inkKicker: { color: c.lime, fontSize: 11, fontWeight: '900', letterSpacing: 1 },
   inkTitle: { color: '#FFFFFF', fontSize: 16, fontWeight: '800' },
   tags: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  sheetHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 6, marginBottom: 10 },
-  sheetTitle: { fontSize: 17, fontWeight: '900', color: c.indigo },
+  sheetHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginTop: 6, marginBottom: 10 },
+  sheetTitle: { fontSize: 17, fontWeight: '800', color: c.text },
+  divider: { height: 1, backgroundColor: c.line },
+  offerPill: { minHeight: 34, justifyContent: 'center', paddingHorizontal: 14, borderRadius: 17, backgroundColor: c.lime },
+  offerPillText: { fontSize: 12, fontWeight: '800', color: c.ink },
+  pressed: { opacity: 0.75 },
   destRow: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 30 },
   arrow: { color: c.muted, fontSize: 14 },
   fare: { minWidth: 70, textAlign: 'right', fontSize: 14, color: c.muted, fontWeight: '700' },
-  offerButton: { marginVertical: 8 },
   link: { minHeight: 36, justifyContent: 'center' },
   linkText: { fontSize: 14, fontWeight: '900', color: c.indigo },
   time: { fontSize: 22, fontWeight: '900', color: c.text },

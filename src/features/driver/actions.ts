@@ -1,5 +1,5 @@
 import { supabaseDriverRemote, type DriverRemote, type RoutePatch } from '@/features/database/driver-repository';
-import { searchPlaces } from '@/features/maps/google-maps-service';
+import { getCurrentPoint, searchPlaces } from '@/features/maps/google-maps-service';
 import type { GeoPoint } from '@/features/maps/types';
 import { ubLandmarks } from '@/features/maps/ub-landmarks';
 
@@ -12,8 +12,9 @@ import { useDriverStore, type OfferInput } from './store';
  * Supabase sign-in they also write to `driver_routes` / `bookings` and then
  * re-read the database so the screen shows what the server accepted.
  *
- * NOTE: booking transitions are written by the client under RLS for now. The
- * project rule (AGENTS.md, D07) moves them to server functions in production.
+ * Booking transitions are written by the client, but the database checks each
+ * one (who, from which state, before the deadline, seats left) and keeps
+ * `available_seats` itself: see supabase/migrations/20261215065650_ride_request_flow.sql.
  */
 
 let remote: DriverRemote = supabaseDriverRemote;
@@ -99,9 +100,11 @@ export async function publishOffer(input: OfferInput): Promise<{ ok: boolean; me
   }
   const destination = await resolvePlace(input.destination);
   if (!destination) return { ok: false, message: 'Очих газрыг газрын зураг дээрээс олж чадсангүй. Жагсаалтаас сонгоно уу.' };
+  const origin = await getCurrentPoint().catch(() => null);
+  if (!origin) return { ok: false, message: 'Таны байршлыг тогтоож чадсангүй. Байршлын зөвшөөрөл өгөөд дахин оролдоно уу.' };
   const { driverId, preferences, offer } = store();
   const created = await guarded(() => remote.createRoute(driverId as string, {
-    origin: DEFAULT_ORIGIN,
+    origin,
     destination,
     departureTime: new Date(Date.now() + input.waitMinutes * 60_000),
     isRecurring: false,
@@ -118,7 +121,7 @@ export async function publishOffer(input: OfferInput): Promise<{ ok: boolean; me
       await remote.updateRoute(previous, { status: 'cancelled' });
     });
   }
-  store().publishOffer({ ...input, routeId: created.id, routeKm: roadKm(DEFAULT_ORIGIN, destination, 12) });
+  store().publishOffer({ ...input, routeId: created.id, routeKm: roadKm(origin, destination, 12) });
   await refreshDriverData();
   return { ok: true };
 }
@@ -138,7 +141,8 @@ export async function saveRecurringRoute(route: RecurringRoute, isNew: boolean):
     return created ? { ok: true } : { ok: false, message: store().syncError ?? undefined };
   }
   const booked = route.availableSeats !== undefined ? Math.max(0, (store().routes.find((item) => item.id === route.id)?.seats ?? route.seats) - route.availableSeats) : 0;
-  const patch: RoutePatch = { origin, destination, departureTime, totalSeats: Math.max(route.seats, booked), availableSeats: Math.max(0, route.seats - booked), maxDetourKm: route.maxDetourKm };
+  // available_seats is recomputed by the database from the accepted bookings.
+  const patch: RoutePatch = { origin, destination, departureTime, totalSeats: Math.max(route.seats, booked), maxDetourKm: route.maxDetourKm };
   const ok = await write(() => remote.updateRoute(route.id, patch));
   return ok ? { ok } : { ok, message: store().syncError ?? undefined };
 }
@@ -149,29 +153,35 @@ export async function toggleRoute(routeId: string): Promise<void> {
   if (route) await write(() => remote.updateRoute(routeId, { status: route.active ? 'draft' : 'published' }));
 }
 
+/**
+ * Accepts requests one by one: the database refuses a request that expired,
+ * was cancelled meanwhile or no longer fits in the car, and the others still go
+ * through. Returns how many the server (or the demo store) accepted.
+ */
 export async function acceptRequests(ids: readonly string[]): Promise<number> {
   const before = new Set(store().requests.filter((request) => request.status === 'accepted').map((request) => request.id));
   const count = store().acceptMany(ids);
+  if (!isRemote()) return count;
   const accepted = store().requests.filter((request) => request.status === 'accepted' && !before.has(request.id));
-  await write(() => Promise.all(accepted.map((request) => remote.setBookingStatus(request.id, 'ACCEPTED'))));
-  return count;
+  let confirmed = 0;
+  const failures: string[] = [];
+  for (const request of accepted) {
+    try {
+      await remote.setBookingStatus(request.id, 'ACCEPTED');
+      confirmed += 1;
+    } catch (error) {
+      failures.push(error instanceof Error ? error.message : String(error));
+    }
+  }
+  await refreshDriverData();
+  if (failures.length) store().setSync({ syncError: failures[0] });
+  return confirmed;
 }
 
-/** Cancels bookings and gives their seats back to the route. */
-async function releaseSeats(bookingIds: readonly string[]): Promise<void> {
-  const requests = store().requests.filter((request) => bookingIds.includes(request.id));
-  await Promise.all(requests.map((request) => remote.setBookingStatus(request.id, 'CANCELLED')));
-  const perRoute = new Map<string, number>();
-  for (const request of requests) perRoute.set(request.routeId, (perRoute.get(request.routeId) ?? 0) + 1);
-  await Promise.all([...perRoute].map(([routeId, freed]) => {
-    const route = store().routes.find((item) => item.id === routeId);
-    return remote.updateRoute(routeId, { availableSeats: Math.min(route?.seats ?? freed, (route?.availableSeats ?? 0) + freed) });
-  }));
-}
-
+/** The driver says no: the passenger sees "declined" and can pick another car. */
 export async function declineRequests(ids: readonly string[]): Promise<void> {
   ids.forEach((id) => store().declineRequest(id));
-  await write(() => releaseSeats(ids));
+  await write(() => Promise.all(ids.map((id) => remote.setBookingStatus(id, 'REJECTED'))));
 }
 
 export function startTrip(): boolean {
@@ -188,7 +198,8 @@ export async function verifyPickupPin(stopId: string, pin: string) {
 export async function markNoShow(stopId: string): Promise<void> {
   const bookingId = store().trip?.stops.find((stop) => stop.id === stopId)?.requestId;
   store().markNoShow(stopId);
-  if (bookingId) await write(() => releaseSeats([bookingId]));
+  // The database gives the seat back when the booking leaves ACCEPTED.
+  if (bookingId) await write(() => remote.setBookingStatus(bookingId, 'CANCELLED'));
 }
 
 export async function completeDropoff(stopId: string): Promise<void> {

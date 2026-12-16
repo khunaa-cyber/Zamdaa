@@ -2,13 +2,16 @@ import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { DriverMap, MapPill, type MapStop } from '@/components/driver/DriverMap';
+import { DriverMap, type MapStop } from '@/components/driver/DriverMap';
 import { Card, DriverScreen, LimeButton, Sheet, Tag, driverText, formatClock, mnt, useNow } from '@/components/driver/DriverUi';
-import { driverStartGeo, driverStartXY } from '@/features/driver/fixtures';
+import { AppIcon } from '@/components/ui/AppIcon';
+import { useAuthStore } from '@/features/auth/store';
+import { demoDriverProfile, driverStartGeo, driverStartXY } from '@/features/driver/fixtures';
 import { acceptRequests, declineRequests } from '@/features/driver/actions';
 import { tripEconomics } from '@/features/driver/logic';
 import { useDriverStore, type DriverRequest } from '@/features/driver/store';
 import { showNotice } from '@/features/ui/dialogs';
+import { goBack } from '@/features/ui/navigation';
 import { driverColors as c } from '@/theme/tokens';
 
 const short = (place: string) => place.split(' — ')[0];
@@ -23,6 +26,9 @@ export default function DriverRequestsScreen() {
   const trip = useDriverStore((state) => state.trip);
   const expireRequests = useDriverStore((state) => state.expireRequests);
   const refreshRequests = useDriverStore((state) => state.refreshRequests);
+  const session = useAuthStore((state) => state.session);
+  const metadataName = session?.user.user_metadata?.full_name;
+  const driverName = typeof metadataName === 'string' && metadataName.trim() ? metadataName.trim() : session?.user.email ?? demoDriverProfile.name;
   const [selected, setSelected] = useState<string[]>([]);
 
   useEffect(() => {
@@ -37,7 +43,6 @@ export default function DriverRequestsScreen() {
   const seats = route?.seats ?? 3;
   const used = accepted.length + chosen.length;
   const routeKm = route?.routeKm ?? 12;
-  const before = tripEconomics(routeKm, accepted);
   const after = tripEconomics(routeKm, [...accepted, ...chosen]);
   const fareOf = (request: DriverRequest) => tripEconomics(routeKm, [...accepted, ...chosen.filter((item) => item.id !== request.id), request]).shares.find((share) => share.id === request.id)?.fareMnt ?? 0;
 
@@ -90,22 +95,21 @@ export default function DriverRequestsScreen() {
   }
 
   const footer = trip ? null : chosen.length > 0 ? (
-    <View style={styles.footerRow}>
-      <LimeButton title="Татгалзах" tone="outline" style={styles.declineButton} accessibilityLabel="Сонгосон хүсэлтээс татгалзах" onPress={declineSelected} />
-      <LimeButton icon="👥" title={`${chosen.length} зорчигч авч явах`} style={styles.grow} onPress={() => void takeSelected()} />
-    </View>
+    <LimeButton icon="people" title={`${chosen.length} зорчигч авч явах`} onPress={() => void takeSelected()} />
   ) : accepted.length > 0 ? (
-    <LimeButton icon="➤" title={`Идэвхтэй санал руу · ${accepted.length}/${seats}`} tone="ink" onPress={() => router.replace('/driver/trip')} />
+    <LimeButton title={`Идэвхтэй санал руу · ${accepted.length}/${seats}`} tone="ink" onPress={() => router.replace('/driver/trip')} />
   ) : null;
 
   return (
     <DriverScreen footer={footer}>
-      <DriverMap height={280} stops={mapStops} car={driverStartXY} route={routePoints.length > 1 ? routePoints : []} geo={geo} accessibilityLabel="Хүсэлт ирсэн буудлууд">
+      <DriverMap height={300} stops={mapStops} car={driverStartXY} route={routePoints.length > 1 ? routePoints : []} geo={geo} accessibilityLabel="Хүсэлт ирсэн буудлууд">
         <View style={styles.topRow}>
+          <Pressable accessibilityRole="button" accessibilityLabel="Буцах" onPress={() => goBack('/driver')} style={styles.back}><AppIcon name="back" size={22} color={c.lime} /></Pressable>
           <View style={styles.pill}><View style={[styles.dot, online && styles.dotOn]} /><Text style={[styles.pillText, online && styles.onlineText]}>{online ? 'Онлайн' : 'Офлайн'}</Text></View>
           <View style={styles.pill}><Text style={styles.earn}>↑ {mnt(after.revenueMnt)}</Text></View>
+          <View style={styles.grow} />
+          <Pressable accessibilityRole="button" accessibilityLabel="Профайл ба горим солих" onPress={() => router.push('/profile')} style={styles.avatar}><Text style={styles.avatarText}>{driverName.slice(0, 1).toUpperCase()}</Text></Pressable>
         </View>
-        <MapPill label={`${used}/${seats} суудал`} style={styles.seatPill} />
       </DriverMap>
 
       <Sheet>
@@ -130,21 +134,21 @@ export default function DriverRequestsScreen() {
             <View style={styles.head}>
               <View style={styles.grow}>
                 <Text style={driverText.h2}>{route ? `${short(route.from)}  →  ${short(route.to)}` : 'Хүсэлтүүд'}</Text>
-                <Text style={driverText.small}>Хүссэн зорчигчоо сонгоод “Авах”-г дараарай</Text>
+                <Text style={driverText.small}>Хүссэн зорчигчоо сонгоод “Авч явах”-г дараарай</Text>
               </View>
-              <Tag tone="success" label={`👥 ${pending.length} хүн`} />
+              <Tag tone="success" label={`${pending.length} хүн`} />
             </View>
 
             {accepted.map((request) => (
               <Card key={request.id} style={styles.acceptedCard}>
                 <View style={styles.rowBetween}>
+                  <View style={styles.chevron}><AppIcon name="forward" size={14} color={c.indigoBright} /></View>
                   <Text style={[driverText.h3, styles.grow]} numberOfLines={2}>{request.pickup}  →  {request.dropoff}</Text>
                   <Text style={driverText.price}>{mnt(fareOf(request))}</Text>
                 </View>
                 <View style={styles.inner}>
-                  <View style={[styles.check, styles.checkOn]}><Text style={styles.checkMark}>✓</Text></View>
-                  <Tag tone="success" label="Авахаар болсон" />
-                  <Text style={[driverText.body, driverText.bold]}>{request.passengerName}</Text>
+                  <View style={[styles.check, styles.checkOn]}><AppIcon name="check" size={14} color={c.sheet} /></View>
+                  <Text style={[driverText.small, styles.grow]}>{request.passengerName} · Авахаар болсон</Text>
                 </View>
               </Card>
             ))}
@@ -162,16 +166,16 @@ export default function DriverRequestsScreen() {
                   onPress={() => toggle(request)}>
                   <Card style={[isSelected && styles.selectedCard, full && styles.fullCard]}>
                     <View style={styles.rowBetween}>
+                      <View style={styles.chevron}><AppIcon name="forward" size={14} color={c.indigoBright} /></View>
                       <Text style={[driverText.h3, styles.grow]} numberOfLines={2}>{request.pickup}  →  {request.dropoff}</Text>
                       <Text style={driverText.price}>{mnt(fareOf(request))}</Text>
                     </View>
                     <View style={styles.inner}>
-                      <View style={[styles.check, isSelected && styles.checkOn]}>{isSelected ? <Text style={styles.checkMark}>✓</Text> : null}</View>
-                      <View style={[styles.timer, secondsLeft < 20 && styles.timerUrgent]}><Text style={styles.timerText}>⏱ {secondsLeft < 100 ? `${secondsLeft}с` : formatClock(secondsLeft)}</Text></View>
-                      <View style={styles.grow}>
-                        <Text style={[driverText.body, driverText.bold]}>{request.passengerName} · ★ {request.rating}{request.gender === 'female' ? ' · ♀' : ''}</Text>
-                        <Text style={driverText.small}>+{request.detourKm} км тойрох · +{request.extraMinutes} мин{request.luggage ? ' · ачаатай' : ''}</Text>
-                      </View>
+                      <View style={[styles.check, isSelected && styles.checkOn]}>{isSelected ? <AppIcon name="check" size={14} color={c.sheet} /> : null}</View>
+                      <Text style={[driverText.small, styles.grow]}>
+                        <Text style={secondsLeft < 20 ? styles.urgent : undefined}>{secondsLeft < 100 ? `${secondsLeft}с` : formatClock(secondsLeft)}</Text>
+                        {` · ${request.passengerName} ★ ${request.rating}${request.gender === 'female' ? ' · ♀' : ''} · +${request.detourKm} км, +${request.extraMinutes} мин${request.luggage ? ' · ачаатай' : ''}`}
+                      </Text>
                     </View>
                   </Card>
                 </Pressable>
@@ -186,7 +190,7 @@ export default function DriverRequestsScreen() {
               </Card>
             ) : null}
 
-            <Card tone="lime">
+            <Card tone="lavender">
               <View style={styles.rowBetween}>
                 <View>
                   <Text style={driverText.small}>Багтаамж</Text>
@@ -197,8 +201,12 @@ export default function DriverRequestsScreen() {
                   <Text style={driverText.priceBig}>{mnt(after.revenueMnt)}</Text>
                 </View>
               </View>
-              <Text style={driverText.small}>Шатахууны нөхөлт {before.coveragePercent}% → <Text style={styles.successText}>{after.coveragePercent}%</Text> · машины зардлаас хэтрэхгүй</Text>
             </Card>
+            {chosen.length > 0 ? (
+              <Pressable accessibilityRole="button" accessibilityLabel="Сонгосон хүсэлтээс татгалзах" onPress={declineSelected} style={styles.decline}>
+                <Text style={styles.declineText}>Сонгосон хүсэлтээс татгалзах</Text>
+              </Pressable>
+            ) : null}
           </>
         ) : null}
       </Sheet>
@@ -209,29 +217,28 @@ export default function DriverRequestsScreen() {
 const shadow = { shadowColor: '#000', shadowOpacity: 0.1, shadowRadius: 8, shadowOffset: { width: 0, height: 3 }, elevation: 2 };
 
 const styles = StyleSheet.create({
-  topRow: { position: 'absolute', top: 12, left: 12, right: 12, flexDirection: 'row', gap: 8 },
+  topRow: { position: 'absolute', top: 12, left: 12, right: 12, flexDirection: 'row', alignItems: 'center', gap: 8 },
+  back: { width: 44, height: 44, borderRadius: 8, alignItems: 'center', justifyContent: 'center', backgroundColor: c.ink },
+  avatar: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: c.amberSoft, ...shadow },
+  avatarText: { fontSize: 16, fontWeight: '900', color: c.amber },
+  chevron: { width: 24, height: 24, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: c.indigoSoft },
+  urgent: { color: c.danger, fontWeight: '800' },
+  decline: { minHeight: 44, alignItems: 'center', justifyContent: 'center' },
+  declineText: { fontSize: 13, fontWeight: '700', color: c.danger },
   pill: { height: 40, flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 14, borderRadius: 20, backgroundColor: '#FFFFFF', ...shadow },
   dot: { width: 8, height: 8, borderRadius: 4, backgroundColor: c.muted },
   dotOn: { backgroundColor: c.success },
   pillText: { fontSize: 14, fontWeight: '800', color: c.muted },
-  onlineText: { color: c.success },
+  onlineText: { color: c.text },
   earn: { fontSize: 13, fontWeight: '900', color: c.text },
-  seatPill: { right: 14, top: 70 },
   head: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 12 },
   grow: { flex: 1 },
   right: { alignItems: 'flex-end' },
   rowBetween: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
-  inner: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 10, borderRadius: 14, backgroundColor: c.cardMuted },
+  inner: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 10, borderRadius: 8, backgroundColor: c.cardMuted },
   check: { width: 28, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: c.line, backgroundColor: '#FFFFFF' },
   checkOn: { backgroundColor: c.success, borderColor: c.success },
-  checkMark: { color: '#FFFFFF', fontWeight: '900', fontSize: 14 },
-  timer: { paddingHorizontal: 8, paddingVertical: 4, borderRadius: 999, backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: c.line },
-  timerUrgent: { backgroundColor: c.amberSoft, borderColor: '#F5DDAE' },
-  timerText: { fontSize: 12, fontWeight: '700', color: c.text },
-  selectedCard: { borderColor: c.indigo, borderWidth: 1.5 },
+  selectedCard: { borderColor: c.indigoBright, borderWidth: 1.5 },
   fullCard: { opacity: 0.45 },
   acceptedCard: { borderColor: '#9FD7B3' },
-  successText: { color: c.success, fontWeight: '900' },
-  footerRow: { flexDirection: 'row', gap: 10 },
-  declineButton: { paddingHorizontal: 18 },
 });

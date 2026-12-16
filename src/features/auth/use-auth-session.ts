@@ -1,8 +1,12 @@
 import { useEffect } from 'react';
+import * as Linking from 'expo-linking';
 import { AppState, Platform } from 'react-native';
 
 import { isSupabaseConfigured, supabase } from '@/features/database/supabase';
 import { useAuthStore } from './store';
+import { isEmailConfirmationUrl } from './email-confirmation';
+import { clearEmailConfirmationUrl } from './email-redirect';
+import { completeEmailConfirmation } from './service';
 
 /** Restores the saved session and keeps the auth store in sync. Mount once in the root layout. */
 export function useAuthSession(): void {
@@ -17,11 +21,34 @@ export function useAuthSession(): void {
     }
 
     let active = true;
+    let receivedAuthEvent = false;
+    const { data: listener } = client.auth.onAuthStateChange((_event, session) => {
+      receivedAuthEvent = true;
+      if (active) setSession(session);
+    });
     client.auth.getSession()
-      .then(({ data }) => { if (active) setSession(data.session); })
-      .catch(() => { if (active) setSession(null); });
+      .then(({ data }) => { if (active && !receivedAuthEvent) setSession(data.session); })
+      .catch(() => { if (active && !receivedAuthEvent) setSession(null); });
 
-    const { data: listener } = client.auth.onAuthStateChange((_event, session) => setSession(session));
+    let linkSequence = 0;
+    async function handleEmailLink(url: string | null) {
+      if (!active || !url || !isEmailConfirmationUrl(url)) return;
+      const sequence = ++linkSequence;
+      useAuthStore.getState().setEmailConfirmation({ status: 'pending' });
+      const result = await completeEmailConfirmation(url);
+      if (!active || sequence !== linkSequence) return;
+      clearEmailConfirmationUrl();
+      useAuthStore.getState().setEmailConfirmation(result.ok
+        ? { status: 'complete' }
+        : { status: 'error', message: result.message });
+    }
+    const initialUrl = Platform.OS === 'web' && typeof window !== 'undefined'
+      ? Promise.resolve(window.location.href)
+      : Linking.getInitialURL();
+    void initialUrl.then(handleEmailLink).catch(() => {
+      if (active) useAuthStore.getState().setEmailConfirmation({ status: 'error', message: 'Холбоосыг нээж чадсангүй. Шинэ холбоос аваад дахин оролдоно уу.' });
+    });
+    const linkListener = Linking.addEventListener('url', ({ url }) => { void handleEmailLink(url); });
 
     // React Native has no visibility events: refresh tokens only while the app is in the foreground.
     const appState = Platform.OS === 'web' ? null : AppState.addEventListener('change', (state) => {
@@ -32,6 +59,7 @@ export function useAuthSession(): void {
     return () => {
       active = false;
       listener.subscription.unsubscribe();
+      linkListener.remove();
       appState?.remove();
     };
   }, [enterDemo, setSession]);

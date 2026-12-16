@@ -30,13 +30,14 @@ type DemoStore = {
     destinationPlace?: PlaceSuggestion | null,
     routeDetails?: RouteDetails | null,
   ) => void;
+  setPickupPlace: (place: PlaceSuggestion) => void;
   setWomenOnly: (enabled: boolean) => void;
   selectDriver: (driver: DriverSummary) => void;
   setBookingStatus: (status: BookingStatus) => void;
   setPaymentMethod: (method: DemoPaymentMethod) => void;
   completePayment: () => void;
   setImpactAnswer: (answer: ImpactAnswer) => void;
-  approveDriver: () => void;
+  setDriverApproved: (approved: boolean) => void;
   /** Clears the finished booking so the next search starts clean. */
   resetTrip: () => void;
   resetDemo: () => void;
@@ -61,6 +62,7 @@ export const useDemoStore = create<DemoStore>((set) => ({
   setRole: (role) => set({ role }),
   setRoute: (pickup, destination, departureTime, pickupPlace = null, destinationPlace = null, routeDetails = null) =>
     set({ pickup, destination, departureTime, pickupPlace, destinationPlace, routeDetails }),
+  setPickupPlace: (pickupPlace) => set({ pickupPlace, pickup: pickupPlace.name }),
   setWomenOnly: (womenOnly) => set({ womenOnly }),
   selectDriver: (selectedDriver) =>
     set({ selectedDriver, bookingStatus: 'ACCEPTED' }),
@@ -68,7 +70,7 @@ export const useDemoStore = create<DemoStore>((set) => ({
   setPaymentMethod: (paymentMethod) => set({ paymentMethod }),
   completePayment: () => set({ paymentCompleted: true, bookingStatus: 'COMPLETED' }),
   setImpactAnswer: (impactAnswer) => set({ impactAnswer }),
-  approveDriver: () => set({ driverApproved: true }),
+  setDriverApproved: (driverApproved) => set({ driverApproved }),
   resetTrip: () =>
     set({
       selectedDriver: null,

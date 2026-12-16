@@ -1,11 +1,18 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
+import { Redirect } from 'expo-router';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { BottomNav } from '@/components/ui/BottomNav';
+import { AppIcon, type IconName } from '@/components/ui/AppIcon';
+import { ErrorState, LoadingState } from '@/components/ui/StateView';
 import { useAuthStore } from '@/features/auth/store';
+import { subscribeToBookings } from '@/features/database/realtime';
 import { refreshDriverData } from '@/features/driver/actions';
+import { driverStartGeo } from '@/features/driver/fixtures';
 import { useDriverStore } from '@/features/driver/store';
+import { useDriverAccess } from '@/features/driver/use-driver-access';
+import { getCurrentPoint } from '@/features/maps/google-maps-service';
+import type { GeoPoint } from '@/features/maps/types';
 import { driverColors as c } from '@/theme/tokens';
 
 export const mnt = (value: number) => `₮${Math.round(value).toLocaleString('mn-MN')}`;
@@ -25,6 +32,7 @@ export function formatClock(totalSeconds: number): string {
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
 }
 
+/** Fallback polling; new requests normally arrive at once through Realtime. */
 const SYNC_INTERVAL_MS = 15_000;
 
 /**
@@ -43,8 +51,25 @@ export function useDriverSync(): void {
     if (source !== 'supabase') return undefined;
     void refreshDriverData();
     const id = setInterval(() => void refreshDriverData(), SYNC_INTERVAL_MS);
-    return () => clearInterval(id);
+    const unsubscribe = subscribeToBookings(() => void refreshDriverData());
+    return () => {
+      clearInterval(id);
+      unsubscribe();
+    };
   }, [source]);
+}
+
+/** GPS position of a signed-in driver; demo mode and a denied permission use the demo start. */
+export function useDriverLocation(): GeoPoint {
+  const signedIn = useAuthStore((state) => state.status === 'signedIn');
+  const [point, setPoint] = useState<GeoPoint>(driverStartGeo);
+  useEffect(() => {
+    if (!signedIn) return undefined;
+    let active = true;
+    getCurrentPoint().then((next) => { if (active) setPoint(next); }).catch(() => undefined);
+    return () => { active = false; };
+  }, [signedIn]);
+  return point;
 }
 
 function SyncBanner() {
@@ -62,26 +87,52 @@ function SyncBanner() {
   return (
     <View style={styles.sync}>
       <View style={[styles.syncDot, syncing && styles.syncDotBusy]} />
-      <Text style={styles.syncText}>{syncing ? 'Өгөгдлийн сантай синк хийж байна…' : 'Supabase-тэй холбогдсон'}</Text>
+      <Text style={styles.syncText}>{syncing ? 'Шинэчилж байна…' : 'Холбогдсон'}</Text>
     </View>
   );
 }
 
-/** Page shell for driver screens: safe area, scroll, bottom tabs, Supabase sync. */
-export function DriverScreen({ children, top, footer }: { children: ReactNode; top?: ReactNode; footer?: ReactNode }) {
+type DriverScreenProps = { children: ReactNode; top?: ReactNode; footer?: ReactNode };
+
+/**
+ * Page shell for driver screens. Only a user with a driver profile gets in:
+ * anyone else is sent to registration, and a signed-in user never sees the demo fixtures.
+ */
+export function DriverScreen(props: DriverScreenProps) {
+  const access = useDriverAccess();
+  const source = useDriverStore((state) => state.source);
+  if (access.status === 'none') return <Redirect href="/driver/onboarding" />;
+  if (access.status === 'error') {
+    return (
+      <SafeAreaView style={[styles.page, styles.gate]}>
+        <ErrorState title="Жолоочийн мэдээлэл уншиж чадсангүй" description={access.errorMessage ?? ''} actionLabel="Дахин оролдох" onAction={access.retry} />
+      </SafeAreaView>
+    );
+  }
+  if (access.status === 'loading') {
+    return <SafeAreaView style={[styles.page, styles.gate]}><LoadingState label="Жолоочийн бүртгэл шалгаж байна…" /></SafeAreaView>;
+  }
+  return <DriverScreenBody {...props} hideUntilRemote={access.mode === 'account' && source !== 'supabase'} />;
+}
+
+function DriverScreenBody({ children, top, footer, hideUntilRemote }: DriverScreenProps & { hideUntilRemote: boolean }) {
   useDriverSync();
+  const insets = useSafeAreaInsets();
+  if (hideUntilRemote) {
+    // The store still holds demo fixtures until useDriverSync switches it to this account.
+    return <SafeAreaView style={[styles.page, styles.gate]}><LoadingState label="Таны маршрутуудыг уншиж байна…" /></SafeAreaView>;
+  }
   return (
-    <View style={styles.page}>
+    <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.page}>
       <SafeAreaView edges={['top', 'left', 'right']} style={styles.safe}>
         {top}
         <SyncBanner />
-        <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} contentContainerStyle={styles.scroll}>
+        <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} contentContainerStyle={[styles.scroll, !footer && { paddingBottom: 28 + insets.bottom }]}>
           <View style={styles.column}>{children}</View>
         </ScrollView>
-        {footer ? <View style={styles.footer}><View style={styles.column}>{footer}</View></View> : null}
+        {footer ? <View style={[styles.footer, { paddingBottom: 10 + insets.bottom }]}><View style={styles.column}>{footer}</View></View> : null}
       </SafeAreaView>
-      <BottomNav />
-    </View>
+    </KeyboardAvoidingView>
   );
 }
 
@@ -92,7 +143,7 @@ export function TopBar({ title, onBack, right }: { title: string; onBack?: () =>
       <View style={styles.topSide}>
         {onBack ? (
           <Pressable accessibilityRole="button" accessibilityLabel="Буцах" onPress={onBack} style={styles.iconButton}>
-            <Text style={styles.chevron}>‹</Text>
+            <AppIcon name="back" size={22} color={c.text} />
           </Pressable>
         ) : null}
       </View>
@@ -102,8 +153,9 @@ export function TopBar({ title, onBack, right }: { title: string; onBack?: () =>
   );
 }
 
-export function LimeButton({ title, onPress, disabled, loading, icon, tone = 'lime', accessibilityLabel, style }: { title: string; onPress: () => void; disabled?: boolean; loading?: boolean; icon?: string; tone?: 'lime' | 'ink' | 'outline' | 'danger'; accessibilityLabel?: string; style?: StyleProp<ViewStyle> }) {
+export function LimeButton({ title, onPress, disabled, loading, icon, tone = 'lime', accessibilityLabel, style }: { title: string; onPress: () => void; disabled?: boolean; loading?: boolean; icon?: IconName; tone?: 'lime' | 'ink' | 'outline' | 'danger'; accessibilityLabel?: string; style?: StyleProp<ViewStyle> }) {
   const off = disabled || loading;
+  const inverse = tone === 'ink' || tone === 'danger';
   return (
     <Pressable
       accessibilityRole="button"
@@ -113,13 +165,16 @@ export function LimeButton({ title, onPress, disabled, loading, icon, tone = 'li
       onPress={onPress}
       style={({ pressed }) => [styles.button, styles[`button_${tone}`], pressed && styles.pressed, off && styles.disabled, style]}>
       {loading ? <ActivityIndicator color={c.ink} /> : (
-        <Text style={[styles.buttonText, (tone === 'ink' || tone === 'danger') && styles.buttonTextInverse]}>{icon ? `${icon}  ` : ''}{title}</Text>
+        <View style={styles.buttonContent}>
+          {icon ? <AppIcon name={icon} color={inverse ? c.sheet : c.ink} /> : null}
+          <Text style={[styles.buttonText, inverse && styles.buttonTextInverse]}>{title}</Text>
+        </View>
       )}
     </Pressable>
   );
 }
 
-export function Card({ children, tone = 'surface', style }: { children: ReactNode; tone?: 'surface' | 'lime' | 'indigo' | 'amber' | 'success' | 'muted' | 'ink'; style?: StyleProp<ViewStyle> }) {
+export function Card({ children, tone = 'surface', style }: { children: ReactNode; tone?: 'surface' | 'lime' | 'lavender' | 'amber' | 'success' | 'muted' | 'ink'; style?: StyleProp<ViewStyle> }) {
   return <View style={[styles.card, styles[`card_${tone}`], style]}>{children}</View>;
 }
 
@@ -195,14 +250,10 @@ export function Stepper({ steps, current }: { steps: readonly string[]; current:
         const state: StepState = index < current ? 'done' : index === current ? 'current' : 'todo';
         return (
           <View key={step} style={styles.step}>
-            <View style={styles.stepLineRow}>
-              <View style={[styles.stepLine, index === 0 && styles.invisible, index <= current && styles.stepLineOn]} />
-              <View style={[styles.stepDot, state === 'done' && styles.stepDotDone, state === 'current' && styles.stepDotCurrent]}>
-                {state === 'done' ? <Text style={styles.stepCheck}>✓</Text> : state === 'current' ? <View style={styles.stepInner} /> : null}
-              </View>
-              <View style={[styles.stepLine, index === steps.length - 1 && styles.invisible, index < current && styles.stepLineOn]} />
+            <View style={[styles.stepDot, state !== 'todo' && styles.stepDotOn]}>
+              {state === 'done' ? <AppIcon name="check" size={14} color={c.sheet} /> : <View style={state === 'current' ? styles.stepInner : styles.stepIdle} />}
             </View>
-            <Text numberOfLines={1} style={[styles.stepLabel, state === 'current' && styles.stepLabelCurrent]}>{step}</Text>
+            <Text numberOfLines={2} style={[styles.stepLabel, state === 'current' && styles.stepLabelCurrent]}>{step}</Text>
           </View>
         );
       })}
@@ -216,14 +267,15 @@ export const driverText = StyleSheet.create({
   h3: { fontSize: 16, lineHeight: 21, fontWeight: '800', color: c.text },
   body: { fontSize: 14, lineHeight: 19, color: c.text },
   small: { fontSize: 12, lineHeight: 16, color: c.muted },
-  price: { fontSize: 17, fontWeight: '900', color: c.indigo },
-  priceBig: { fontSize: 24, fontWeight: '900', color: c.indigo },
+  price: { fontSize: 17, fontWeight: '800', color: c.text },
+  priceBig: { fontSize: 24, fontWeight: '900', color: c.indigoBright },
   bold: { fontWeight: '800' },
 });
 
 const styles = StyleSheet.create({
   sync: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 16, paddingVertical: 5, backgroundColor: c.successSoft, width: '100%', maxWidth: 560, alignSelf: 'center' },
   syncError: { backgroundColor: c.amberSoft, minHeight: 36 },
+  gate: { justifyContent: 'center', padding: 20 },
   syncDot: { width: 7, height: 7, borderRadius: 4, backgroundColor: c.success },
   syncDotBusy: { backgroundColor: c.amber },
   syncText: { fontSize: 11, fontWeight: '700', color: c.success },
@@ -232,13 +284,13 @@ const styles = StyleSheet.create({
   safe: { flex: 1 },
   scroll: { paddingBottom: 28 },
   column: { width: '100%', maxWidth: 560, alignSelf: 'center' },
-  footer: { paddingHorizontal: 16, paddingTop: 10, paddingBottom: 10, backgroundColor: c.sheet, borderTopWidth: 1, borderTopColor: c.line },
+  footer: { paddingHorizontal: 16, paddingTop: 10, paddingBottom: 10, backgroundColor: c.sheet },
   topBar: { flexDirection: 'row', alignItems: 'center', height: 52, paddingHorizontal: 8, backgroundColor: c.sheet, width: '100%', maxWidth: 560, alignSelf: 'center' },
   topSide: { width: 92, flexDirection: 'row' },
   topRight: { justifyContent: 'flex-end' },
   topTitle: { flex: 1, textAlign: 'center', fontSize: 17, fontWeight: '800', color: c.text },
   iconButton: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
-  chevron: { fontSize: 32, lineHeight: 34, fontWeight: '400', color: c.text },
+  buttonContent: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   button: { minHeight: 56, borderRadius: 999, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 20 },
   button_lime: { backgroundColor: c.lime },
   button_ink: { backgroundColor: c.ink },
@@ -251,8 +303,8 @@ const styles = StyleSheet.create({
   card: { borderRadius: 18, padding: 14, gap: 8, marginBottom: 10, borderWidth: 1, borderColor: c.line },
   card_surface: { backgroundColor: c.card },
   card_lime: { backgroundColor: c.limeSoft, borderColor: c.limeBorder },
-  card_indigo: { backgroundColor: c.card, borderColor: c.indigo, borderWidth: 1.5 },
-  card_amber: { backgroundColor: c.amberSoft, borderColor: '#F5DDAE' },
+  card_lavender: { backgroundColor: c.indigoSoft, borderColor: c.indigoSoft },
+  card_amber: { backgroundColor: c.amberSoft, borderColor: c.amberSoft },
   card_success: { backgroundColor: c.successSoft, borderColor: '#9FD7B3', borderWidth: 1.5 },
   card_muted: { backgroundColor: c.cardMuted, borderColor: c.cardMuted },
   card_ink: { backgroundColor: c.ink, borderColor: c.ink },
@@ -291,18 +343,13 @@ const styles = StyleSheet.create({
   section: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 14, marginBottom: 8 },
   sectionText: { fontSize: 15, fontWeight: '800', color: c.text },
   sheet: { marginTop: -26, borderTopLeftRadius: 26, borderTopRightRadius: 26, backgroundColor: c.sheet, paddingHorizontal: 16, paddingTop: 8, paddingBottom: 12, minHeight: 200 },
-  handle: { alignSelf: 'center', width: 40, height: 4, borderRadius: 2, backgroundColor: c.line, marginBottom: 12 },
+  handle: { alignSelf: 'center', width: 40, height: 4, borderRadius: 2, backgroundColor: c.handle, marginBottom: 12 },
   stepper: { flexDirection: 'row', paddingVertical: 8 },
   step: { flex: 1, alignItems: 'center', gap: 6 },
-  stepLineRow: { flexDirection: 'row', alignItems: 'center', alignSelf: 'stretch' },
-  stepLine: { flex: 1, height: 2, backgroundColor: c.line },
-  stepLineOn: { backgroundColor: c.indigo },
-  invisible: { opacity: 0 },
-  stepDot: { width: 24, height: 24, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: c.line },
-  stepDotDone: { backgroundColor: c.indigo },
-  stepDotCurrent: { backgroundColor: c.indigoSoft, borderWidth: 2, borderColor: c.indigo },
-  stepInner: { width: 10, height: 10, borderRadius: 5, backgroundColor: c.indigo },
-  stepCheck: { color: '#FFFFFF', fontSize: 12, fontWeight: '900' },
-  stepLabel: { fontSize: 10, color: c.muted, fontWeight: '600' },
+  stepDot: { width: 28, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: c.indigoSoft },
+  stepDotOn: { backgroundColor: c.indigo },
+  stepInner: { width: 10, height: 10, borderRadius: 5, backgroundColor: c.sheet },
+  stepIdle: { width: 6, height: 6, borderRadius: 3, backgroundColor: c.muted },
+  stepLabel: { fontSize: 11, textAlign: 'center', color: c.muted, fontWeight: '600' },
   stepLabelCurrent: { color: c.text, fontWeight: '900' },
 });

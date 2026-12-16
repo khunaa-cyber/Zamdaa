@@ -27,7 +27,7 @@ function StopMarker({ stop }: { stop: GeoStop }) {
   );
 }
 
-export function DriverGeoMap({ height, stops, car, route = EMPTY, radiusMeters, onPress, children, accessibilityLabel = 'Газрын зураг' }: DriverGeoMapProps) {
+export function DriverGeoMap({ height, stops, car, route = EMPTY, radiusMeters, radiusTone = 'indigo', onPress, children, accessibilityLabel = 'Газрын зураг' }: DriverGeoMapProps) {
   const mapRef = useRef<MapView>(null);
   const [ready, setReady] = useState(false);
   const points = useMemo(() => [...(car ? [car] : []), ...stops.map((stop) => stop.location), ...route], [car, stops, route]);
@@ -53,7 +53,7 @@ export function DriverGeoMap({ height, stops, car, route = EMPTY, radiusMeters, 
         showsPointsOfInterests={false}
         toolbarEnabled={false}
         style={StyleSheet.absoluteFill}>
-        {car && radiusMeters ? <Circle center={car} radius={radiusMeters} strokeColor="rgba(150,190,60,0.9)" fillColor="rgba(215,243,107,0.18)" strokeWidth={1.5} /> : null}
+        {car && radiusMeters ? <Circle center={car} radius={radiusMeters} strokeColor={radiusTone === 'lime' ? c.limePressed : c.indigoBorder} fillColor={radiusTone === 'lime' ? 'rgba(208,250,66,0.24)' : 'rgba(53,37,205,0.06)'} strokeWidth={1.5} /> : null}
         {route.length > 1 ? <Polyline coordinates={[...route]} strokeColor={c.indigo} strokeWidth={5} /> : null}
         {stops.map((stop) => (
           <Marker key={stop.id} coordinate={stop.location} anchor={{ x: 0.5, y: 1 }} title={stop.label}>
@@ -86,7 +86,7 @@ const styles = StyleSheet.create({
   pinPickup: { width: 16, height: 16, borderRadius: 8, backgroundColor: c.lime, borderColor: c.ink },
   pinDropoff: { width: 16, height: 16, borderRadius: 8, backgroundColor: c.indigo },
   pinDone: { backgroundColor: c.success },
-  carHalo: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(91,76,230,0.18)' },
+  carHalo: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(53,37,205,0.14)' },
   car: { width: 28, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: c.indigo, borderWidth: 3, borderColor: '#FFFFFF' },
   carGlass: { width: 10, height: 6, borderRadius: 2, backgroundColor: '#FFFFFF' },
 });

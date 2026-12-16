@@ -10,7 +10,7 @@ type Props = {
   eyebrow?: string;
   title: string;
   back?: boolean;
-  /** Where "back" goes when there is no navigation history (opened from a tab). */
+  /** Where "back" goes when there is no navigation history. */
   backFallback?: Href;
   /** Custom back behaviour, e.g. leaving driver mode. */
   onBack?: () => void;

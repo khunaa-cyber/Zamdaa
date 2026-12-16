@@ -1,190 +1,120 @@
 import { router } from 'expo-router';
-import { useState } from 'react';
-import { Controller, useForm, useWatch } from 'react-hook-form';
-import { Pressable, StyleSheet, Switch, View } from 'react-native';
-import { z } from 'zod';
+import { useEffect, useMemo, useState } from 'react';
+import { Pressable, StyleSheet, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { GoogleRouteMap } from '@/components/maps/GoogleRouteMap';
-import { RouteSearchCard } from '@/components/maps/RouteSearchCard';
-import { AppButton } from '@/components/ui/AppButton';
+import { GoogleRouteMap, type MapMarkerSpec } from '@/components/maps/GoogleRouteMap';
+import { CircleButton, LimeButton, Logo, Sheet } from '@/components/passenger/PassengerUI';
+import { AppIcon } from '@/components/ui/AppIcon';
 import { AppText } from '@/components/ui/AppText';
-import { BottomNav } from '@/components/ui/BottomNav';
-import { ScreenContainer } from '@/components/ui/ScreenContainer';
-import { ScreenHeader } from '@/components/ui/ScreenHeader';
-import { demoPassenger, selectedDemoDriver } from '@/features/demo/fixtures';
-import { quoteTrip } from '@/features/demo/selectors';
 import { useDemoStore } from '@/features/demo/store';
-import { hasGoogleMapsApiKey } from '@/features/maps/google-maps-service';
-import type { PlaceSuggestion } from '@/features/maps/types';
-import { useGoogleRoute } from '@/features/maps/use-google-route';
+import { isSupabaseConfigured } from '@/features/database/supabase';
+import { getCurrentPlace } from '@/features/maps/google-maps-service';
+import { demoCurrentPlace } from '@/features/passenger/fixtures';
+import { useActiveBooking } from '@/features/passenger/use-booking';
+import { showNotice } from '@/features/ui/dialogs';
 import { colors, radii, spacing } from '@/theme/tokens';
 
-const searchSchema = z.object({
-  pickup: z.string().trim().min(3, 'Авах газраа оруулна уу.'),
-  destination: z.string().trim().min(3, 'Очих газраа оруулна уу.'),
-  departureTime: z.string().regex(/^\d{2}:\d{2}$/, 'Цагаа сонгоно уу.'),
-});
-
-type SearchForm = z.infer<typeof searchSchema>;
-const timeOptions = ['Одоо', '+30 мин', '+60 мин'] as const;
-
-function departureValue(option: (typeof timeOptions)[number], now = new Date()): string {
-  const minutes = option === 'Одоо' ? 0 : option === '+30 мин' ? 30 : 60;
-  const time = new Date(now.getTime() + minutes * 60_000);
-  return `${String(time.getHours()).padStart(2, '0')}:${String(time.getMinutes()).padStart(2, '0')}`;
+function openSearch(field: 'pickup' | 'destination') {
+  router.push({ pathname: '/passenger/destination', params: { field } });
 }
 
 export default function HomeScreen() {
-  const initialRoute = useDemoStore.getState();
-  const setRoute = useDemoStore((state) => state.setRoute);
-  const womenOnly = useDemoStore((state) => state.womenOnly);
-  const setWomenOnly = useDemoStore((state) => state.setWomenOnly);
-  const [pickupPlace, setPickupPlace] = useState<PlaceSuggestion | null>(initialRoute.pickupPlace);
-  const [destinationPlace, setDestinationPlace] = useState<PlaceSuggestion | null>(initialRoute.destinationPlace);
-  const resetTrip = useDemoStore((state) => state.resetTrip);
-  const [timeChoices] = useState(() => timeOptions.map((option) => ({ option, value: departureValue(option) })));
-  const [locationError, setLocationError] = useState<string | null>(null);
-  const routeQuery = useGoogleRoute(pickupPlace, destinationPlace);
-  // With live search available, start empty so the user picks real places.
-  const keepInitialText = !hasGoogleMapsApiKey();
-  const { control, handleSubmit, setError, setValue, formState: { errors, isSubmitting } } = useForm<SearchForm>({
-    defaultValues: {
-      pickup: initialRoute.pickupPlace || keepInitialText ? initialRoute.pickup : '',
-      destination: initialRoute.destinationPlace || keepInitialText ? initialRoute.destination : '',
-      departureTime: timeChoices[0].value,
-    },
-  });
-  const departureTime = useWatch({ control, name: 'departureTime' });
+  const insets = useSafeAreaInsets();
+  const pickupPlace = useDemoStore((state) => state.pickupPlace);
+  const destinationPlace = useDemoStore((state) => state.destinationPlace);
+  const setPickupPlace = useDemoStore((state) => state.setPickupPlace);
+  const activeBooking = useActiveBooking().data;
+  const [locationFailed, setLocationFailed] = useState(false);
+  // The demo position is only a map centre here; a real booking needs the passenger's own point.
+  const here = pickupPlace ?? demoCurrentPlace;
+  const pickupName = pickupPlace || !isSupabaseConfigured ? here.name : locationFailed ? 'Авах цэгээ сонгоно уу' : 'Байршил тогтоож байна…';
 
-  function submit(values: SearchForm) {
-    const parsed = searchSchema.safeParse(values);
-    if (!parsed.success) {
-      for (const issue of parsed.error.issues) {
-        const field = issue.path[0];
-        if (field === 'pickup' || field === 'destination' || field === 'departureTime') {
-          setError(field, { message: issue.message });
-        }
-      }
-      return;
-    }
-    if (!pickupPlace || !destinationPlace) {
-      setLocationError('Хайлтын үр дүнгээс эхлэх болон очих газраа сонгоно уу.');
-      return;
-    }
-    if (!routeQuery.data) {
-      setLocationError(routeQuery.error instanceof Error ? routeQuery.error.message : 'Маршрутын зайг тооцоолж дуусаагүй байна.');
-      return;
-    }
-    resetTrip();
-    setRoute(parsed.data.pickup, parsed.data.destination, parsed.data.departureTime, pickupPlace, destinationPlace, routeQuery.data);
-    router.push('/passenger/matches');
-  }
+  useEffect(() => {
+    if (!isSupabaseConfigured || pickupPlace) return undefined;
+    let active = true;
+    getCurrentPlace()
+      .then((place) => { if (active) setPickupPlace(place); })
+      .catch(() => { if (active) setLocationFailed(true); });
+    return () => { active = false; };
+  }, [pickupPlace, setPickupPlace]);
+
+  const markers = useMemo<MapMarkerSpec[]>(
+    () => [{ id: 'me', coordinate: here.location, title: pickupPlace || !isSupabaseConfigured ? 'Авах цэг' : 'Улаанбаатар', color: colors.indigo, variant: 'dot' }],
+    [here.location, pickupPlace],
+  );
 
   return (
     <View style={styles.page}>
-      <ScreenContainer>
-        <ScreenHeader eyebrow={`Сайн байна уу, ${demoPassenger.name}`} title="Хаашаа явах вэ?" />
-        <GoogleRouteMap
-          compact
-          origin={pickupPlace?.location}
-          destination={destinationPlace?.location}
-          routeCoordinates={routeQuery.data?.coordinates}
-        />
-
-        <View style={styles.section}>
-          <Controller
-            control={control}
-            name="pickup"
-            render={({ field: pickupField }) => (
-              <Controller
-                control={control}
-                name="destination"
-                render={({ field: destinationField }) => (
-                  <RouteSearchCard
-                    pickup={pickupField.value}
-                    destination={destinationField.value}
-                    pickupError={errors.pickup?.message}
-                    destinationError={errors.destination?.message}
-                    onPickupChange={pickupField.onChange}
-                    onDestinationChange={destinationField.onChange}
-                    onPickupPlaceChange={(place) => { setPickupPlace(place); setLocationError(null); }}
-                    onDestinationPlaceChange={(place) => { setDestinationPlace(place); setLocationError(null); }}
-                  />
-                )}
-              />
-            )}
-          />
-        </View>
-        <View style={styles.timeRow}>
-          {timeChoices.map(({ option: time, value }) => {
-            const selected = departureTime === value;
-            return (
-              <Pressable
-                key={time}
-                accessibilityRole="button"
-                accessibilityState={{ selected }}
-                accessibilityLabel={`${time} · ${value}`}
-                onPress={() => setValue('departureTime', value, { shouldValidate: true })}
-                style={[styles.timeChip, selected && styles.timeChipSelected]}>
-                <AppText size={12} weight="800" tone={selected ? 'inverse' : 'primary'}>{time}</AppText>
-                <AppText size={10} tone={selected ? 'inverse' : 'secondary'}>{value}</AppText>
-              </Pressable>
-            );
-          })}
-        </View>
-
-        <View style={styles.preference}>
-          <View style={styles.grow}>
-            <AppText weight="800">Зөвхөн эмэгтэйчүүдийн маршрут</AppText>
-            <AppText size={11} tone="secondary">Supabase-ийн female only маршрутаар шүүнэ</AppText>
-          </View>
-          <Switch
-            accessibilityLabel="Зөвхөн эмэгтэйчүүдийн маршрут"
-            value={womenOnly}
-            onValueChange={setWomenOnly}
-            trackColor={{ false: colors.border, true: colors.mintStrong }}
-            thumbColor={womenOnly ? colors.primary : colors.surface}
-          />
-        </View>
-
-        <View style={styles.fareCard}>
-          <View>
-            <AppText size={11} tone="secondary">Авто замын зай</AppText>
-            <AppText size={22} weight="900">{routeQuery.data ? `${routeQuery.data.distanceKm.toFixed(1)} км` : '—'}</AppText>
-            <AppText size={11} tone="secondary">{routeQuery.data ? `Ойролцоогоор ${routeQuery.data.durationMinutes} минут` : 'Хайлтаас байршлуудаа сонгоно уу'}</AppText>
-          </View>
-          <View style={styles.savings}>
-            <AppText size={11} tone="secondary">Тооцоолсон хөлс</AppText>
-            <AppText weight="900" style={styles.green}>{routeQuery.data ? `${quoteTrip(selectedDemoDriver, routeQuery.data.distanceKm).farePerPassenger.toLocaleString('mn-MN')}₮` : 'Жолооч сонгоход'}</AppText>
+      <View style={styles.mapArea}>
+        <GoogleRouteMap fill markers={markers} />
+        <View pointerEvents="box-none" style={[styles.header, { top: insets.top + spacing.sm }]}>
+          <Logo />
+          <View style={styles.headerActions}>
+            <CircleButton icon="bell" label="Мэдэгдэл" onPress={() => void showNotice('Мэдэгдэл', 'Шинэ мэдэгдэл алга.')} />
+            <CircleButton icon="person" label="Профайл" onPress={() => router.push('/profile')} />
           </View>
         </View>
+      </View>
 
-        {routeQuery.isError ? <AppText size={12} style={styles.error}>{routeQuery.error.message}</AppText> : null}
-        {locationError ? <AppText size={12} style={styles.error}>{locationError}</AppText> : null}
-        <AppButton
-          title={routeQuery.data ? 'Жолооч хайх' : 'Байршлуудаа сонгоно уу'}
-          disabled={!routeQuery.data}
-          loading={isSubmitting || routeQuery.isFetching}
-          onPress={handleSubmit(submit)}
-        />
-        <AppText style={styles.disclaimer} size={11} tone="secondary">Демо горим · Бодит захиалга, төлбөр үүсэхгүй</AppText>
-      </ScreenContainer>
-      <BottomNav />
+      <Sheet>
+        <AppText accessibilityRole="header" size={19} weight="800" style={styles.center}>Сайн байна уу, та хаашаа явах вэ?</AppText>
+
+        {activeBooking ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Идэвхтэй захиалга руу очих"
+            onPress={() => router.push({ pathname: '/passenger/active', params: { booking: activeBooking.id } })}
+            style={({ pressed }) => [styles.active, pressed && styles.pressed]}>
+            <View style={styles.grow}>
+              <AppText size={15} weight="800">Идэвхтэй захиалга</AppText>
+              <AppText size={12} tone="secondary">{activeBooking.route?.driverName ?? 'Жолооч'} · {activeBooking.status === 'REQUESTED' ? 'хариу хүлээж байна' : activeBooking.status === 'ACCEPTED' ? 'зөвшөөрсөн' : 'аялж байна'}</AppText>
+            </View>
+            <AppIcon name="forward" color={colors.textSecondary} />
+          </Pressable>
+        ) : null}
+
+        <View style={styles.points}>
+          <Pressable accessibilityRole="button" accessibilityLabel={`Авах цэг: ${pickupName}`} onPress={() => openSearch('pickup')} style={({ pressed }) => [styles.point, pressed && styles.pressed]}>
+            <View style={styles.pointIcon}><View style={[styles.dot, { backgroundColor: colors.indigoBright }]} /></View>
+            <View style={styles.grow}>
+              <AppText size={12} tone="secondary">Авах цэг</AppText>
+              <AppText size={16} weight="800" numberOfLines={1}>{pickupName}</AppText>
+            </View>
+            <AppIcon name="locate" color={colors.textSecondary} />
+          </Pressable>
+          <View style={styles.divider} />
+          <Pressable accessibilityRole="button" accessibilityLabel={`Очих цэг: ${destinationPlace?.name ?? 'сонгоогүй'}`} onPress={() => openSearch('destination')} style={({ pressed }) => [styles.point, pressed && styles.pressed]}>
+            <View style={[styles.pointIcon, styles.destinationIcon]}><View style={[styles.dot, { backgroundColor: colors.danger }]} /></View>
+            <View style={styles.grow}>
+              <AppText size={12} tone="secondary">Очих цэг</AppText>
+              <AppText size={16} weight={destinationPlace ? '800' : '600'} tone={destinationPlace ? 'primary' : 'secondary'} numberOfLines={1}>{destinationPlace?.name ?? 'Хаашаа явах вэ?'}</AppText>
+            </View>
+            <AppIcon name="forward" color={colors.textSecondary} />
+          </Pressable>
+        </View>
+
+        <LimeButton icon="search" title="Такси хайх" onPress={() => openSearch('destination')} />
+      </Sheet>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  page: { flex: 1, backgroundColor: colors.background },
-  section: { marginTop: spacing.md, zIndex: 20 },
-  timeRow: { flexDirection: 'row', gap: spacing.sm, marginTop: spacing.md },
-  timeChip: { minHeight: 44, minWidth: 84, paddingVertical: 4, alignItems: 'center', justifyContent: 'center', borderRadius: radii.pill, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border },
-  timeChipSelected: { backgroundColor: colors.primaryDark, borderColor: colors.primaryDark },
+  page: { flex: 1, backgroundColor: colors.surface },
+  mapArea: { flex: 1 },
   grow: { flex: 1 },
-  preference: { flexDirection: 'row', alignItems: 'center', backgroundColor: colors.surfaceMuted, borderRadius: radii.lg, padding: spacing.md, marginTop: spacing.sm },
-  fareCard: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: colors.mint, borderRadius: radii.lg, padding: spacing.lg, marginVertical: spacing.md },
-  savings: { alignItems: 'flex-end' },
-  green: { color: colors.primary },
-  error: { color: colors.danger, textAlign: 'center', marginBottom: spacing.sm },
-  disclaimer: { textAlign: 'center', marginTop: spacing.md },
+  center: { textAlign: 'center' },
+  pressed: { opacity: 0.7 },
+
+  header: { position: 'absolute', left: spacing.lg, right: spacing.lg, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  headerActions: { flexDirection: 'row', gap: spacing.sm },
+
+  active: { minHeight: 56, flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingHorizontal: spacing.md, paddingVertical: spacing.sm, borderRadius: radii.lg, borderWidth: 1.5, borderColor: colors.indigoLine, backgroundColor: colors.surface },
+  points: { borderRadius: radii.lg, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.indigoSoft },
+  point: { minHeight: 64, flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingHorizontal: spacing.md },
+  pointIcon: { width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surface },
+  destinationIcon: { backgroundColor: colors.dangerSoft },
+  dot: { width: 12, height: 12, borderRadius: 6 },
+  divider: { height: 1, backgroundColor: colors.border },
 });

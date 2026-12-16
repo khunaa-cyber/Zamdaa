@@ -13,6 +13,7 @@ export type DriverGeoMapProps = {
   route?: readonly GeoPoint[];
   /** A circle around the car showing the pickup radius. */
   radiusMeters?: number;
+  radiusTone?: 'indigo' | 'lime';
   onPress?: (point: GeoPoint) => void;
   /** Overlays (pills, search hint) drawn above the map. */
   children?: ReactNode;
