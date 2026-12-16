@@ -13,9 +13,10 @@ The schema lives in `supabase/migrations/`, applied in this order:
 | `20261215072020_release_abandoned_bookings.sql` | `expire_stale_requests()` also cancels abandoned rides |
 | `20261215074554_driver_vehicle_seats.sql` | Adds `driver_kyc.vehicle_seats` (1–8) |
 | `20261215075249_protect_driver_kyc_columns.sql` | Lets users change only the car details on their own `driver_kyc` row |
+| `20261216020000_settle_completed_fares.sql` | Sets `bookings.final_price` when the driver drops a passenger off (same rule as `calculatePassengerFare`); trip history, driver earnings and the payment screen read it |
 | `20261216022216_enforce_driver_rules.sql` | Requires a registered car to publish a route; hides the boarding code and checks it in `start_ride`; blocks API calls to internal functions; limits who reads GPS points |
 | `20261216022219_schedule_stale_requests.sql` | Runs `expire_stale_requests()` every minute with pg_cron |
-| `20261216020000_settle_completed_fares.sql` | Sets `bookings.final_price` when the driver drops a passenger off (same rule as `calculatePassengerFare`); trip history, driver earnings and the payment screen read it |
+| `20261216023200_ride_vehicle_and_cancel_reason.sql` | `my_ride_vehicle` shows the passenger the car; `bookings.cancel_reason`; notifies the passenger when the driver cancels |
 | `20261216030000_ride_along_driver_route.sql` | Driver-first rides: `request_ride` accepts pickup/drop-off points only on the route's `route_polyline` (within 120 m, in driving order); detour 0, shared km measured along the path |
 | `20261216040000_roll_recurring_routes.sql` | Moves each published recurring route to its next Monday–Friday run 30 min after it leaves (pg_cron, every 10 min) |
 
@@ -80,9 +81,17 @@ A pg_cron job calls `expire_stale_requests()` every minute. The function also ru
 
 Neither side can select `bookings.pin_code`. The passenger reads their own code through `my_boarding_code(p_booking_id)` while the booking is unfinished. The driver types it in and the app calls `start_ride(p_booking_id, p_pin)`, which returns `{ ok, attempts_left }`. After 5 wrong codes the booking can no longer start; the driver can only cancel it as a no-show.
 
-New `bookings` columns are private until a migration grants access to them, `select *` on the table is refused, and users may update only `status` and `updated_at`.
+New `bookings` columns are private until a migration grants access to them, `select *` on the table is refused, and users may update only `status`, `updated_at` and `cancel_reason`.
 
-Both apps listen to `bookings` through Realtime, limited by RLS. Polling is the fallback: every 10 seconds for passengers and 15 seconds for drivers. Status changes also add rows to `notifications`, but the app does not read them yet.
+### Car details
+
+`driver_kyc` stays readable only by its owner. While a ride is `ACCEPTED` or `IN_PROGRESS`, its passenger gets the car model and plate from `my_ride_vehicle(p_booking_id)`. The car's colour is not recorded.
+
+### Cancellation reason
+
+`bookings_guard` sets `cancel_reason` itself: `passenger`, `driver`, or `no_show` when the driver's app asks for it on an `ACCEPTED` booking. `expire_stale_requests()` writes `abandoned`. Older cancelled bookings have no reason.
+
+Both apps listen to `bookings` through Realtime, limited by RLS. Polling is the fallback: every 10 seconds for passengers and 15 seconds for drivers. Status changes also add rows to `notifications`, which the app lists behind the bell on the home screen. A passenger is told when the driver accepts, declines, cancels or marks a no-show, and when nobody answers; a driver is told about new requests and passenger cancellations. An abandoned ride notifies nobody. There are no push notifications yet, so nothing arrives while the app is closed.
 
 The SQL Editor and the service role bypass the transition checks.
 
@@ -96,7 +105,7 @@ Drivers use the app-wide Supabase sign-in (`/auth/sign-in`, `features/auth`). Af
 | Recurring route add / edit / pause | `insert` / `update driver_routes` (`is_recurring = true`, `published` ↔ `draft`) |
 | Accept passengers | `bookings.status = ACCEPTED` |
 | Decline a request | `bookings.status = REJECTED` |
-| No-show | `bookings.status = CANCELLED`; the database returns the seat |
+| No-show | `bookings.status = CANCELLED`, `cancel_reason = no_show`; the database returns the seat |
 | PIN verified at pickup | `start_ride(booking, code)` sets `bookings.status = IN_PROGRESS` |
 | Drop-off | `bookings.status = COMPLETED` |
 | Finish a quick offer | route `completed`, waiting requests `CANCELLED` (a recurring route stays `published`) |

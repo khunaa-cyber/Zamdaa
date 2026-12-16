@@ -230,7 +230,7 @@ export async function markNoShow(stopId: string): Promise<void> {
   const bookingId = store().trip?.stops.find((stop) => stop.id === stopId)?.requestId;
   store().markNoShow(stopId);
   // The database gives the seat back when the booking leaves ACCEPTED.
-  if (bookingId) await write(() => remote.setBookingStatus(bookingId, 'CANCELLED'));
+  if (bookingId) await write(() => remote.setBookingStatus(bookingId, 'CANCELLED', 'no_show'));
 }
 
 export async function completeDropoff(stopId: string): Promise<void> {

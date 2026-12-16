@@ -34,10 +34,11 @@ export function TopBar({ title, left = 'back', right, softBack = false }: TopBar
   );
 }
 
-export function CircleButton({ icon, label, onPress }: { icon: IconName; label: string; onPress: () => void }) {
+export function CircleButton({ icon, label, badge = 0, onPress }: { icon: IconName; label: string; badge?: number; onPress: () => void }) {
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={({ pressed }) => [styles.circle, pressed && styles.pressed]}>
       <AppIcon name={icon} />
+      {badge > 0 ? <View style={styles.badge}><AppText size={11} weight="800" style={styles.badgeText}>{badge > 9 ? '9+' : badge}</AppText></View> : null}
     </Pressable>
   );
 }
@@ -285,6 +286,8 @@ const styles = StyleSheet.create({
   topRight: { alignItems: 'flex-end' },
   topTitle: { flex: 1, textAlign: 'center' },
 
+  badge: { position: 'absolute', top: -2, right: -2, minWidth: 18, height: 18, paddingHorizontal: 4, borderRadius: 9, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.danger },
+  badgeText: { color: colors.surface, lineHeight: 14 },
   circle: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surface, ...shadows.card },
 
   sheet: { backgroundColor: colors.surface, borderTopLeftRadius: radii.xl, borderTopRightRadius: radii.xl, paddingHorizontal: spacing.lg, paddingTop: spacing.sm, gap: spacing.md, marginTop: -radii.xl, ...shadows.card },

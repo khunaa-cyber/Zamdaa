@@ -13,6 +13,10 @@ import { supabase } from './supabase';
  * is taken only when the driver accepts.
  */
 
+/** Who ended a CANCELLED booking; 'abandoned' means the server closed an unfinished ride. */
+const CANCEL_REASONS = ['passenger', 'driver', 'no_show', 'abandoned'] as const;
+export type CancelReason = (typeof CANCEL_REASONS)[number];
+
 const numeric = z.union([z.number(), z.string()]).transform(Number).pipe(z.number().finite());
 const driverSchema = z.object({ full_name: z.string().nullable(), rating_avg: numeric, is_verified: z.boolean() });
 const routeSchema = z.object({
@@ -36,6 +40,7 @@ const bookingSchema = z.object({
   created_at: z.string(),
   updated_at: z.string(),
   expires_at: z.string().nullable().optional(),
+  cancel_reason: z.enum(CANCEL_REASONS).nullable().optional(),
   driver_routes: routeSchema.nullable(),
 });
 
@@ -47,6 +52,9 @@ export type BookedRoute = {
   /** Seats already taken, this passenger included. */
   seatsTaken: number;
 };
+
+const vehicleSchema = z.object({ vehicle_model: z.string().nullable(), vehicle_plate: z.string().nullable() });
+export type RideVehicle = { model: string; plate: string };
 
 export type PassengerBooking = {
   id: string;
@@ -62,6 +70,10 @@ export type PassengerBooking = {
   updatedAt: string;
   /** Until when the driver can answer a REQUESTED booking. */
   expiresAt: string | null;
+  /** Null on open bookings and on those cancelled before the reason was recorded. */
+  cancelReason: CancelReason | null;
+  /** The driver's car, only between the driver's yes and the drop-off. */
+  vehicle: RideVehicle | null;
   /** The fare the database settled at drop-off; null before that or on older rows. */
   finalPriceMnt: number | null;
   /** Null once the driver closes the route: RLS then hides it from passengers. */
@@ -70,13 +82,13 @@ export type PassengerBooking = {
 
 export type NewBooking = { routeId: string; pickup: GeoPoint; dropoff: GeoPoint; sharedKm: number };
 
-const COLUMNS = `id, route_id, pickup, dropoff, shared_km, detour_km, status, final_price, created_at, updated_at, expires_at,
+const COLUMNS = `id, route_id, pickup, dropoff, shared_km, detour_km, status, final_price, created_at, updated_at, expires_at, cancel_reason,
   driver_routes(origin, destination, departure_time, total_seats, available_seats, profiles!driver_routes_driver_id_fkey(full_name, rating_avg, is_verified))`;
 const ACTIVE: BookingStatus[] = ['REQUESTED', 'ACCEPTED', 'IN_PROGRESS'];
 /** Keep equal to c_abandoned_after in the expire_stale_requests() migration. */
 const ABANDONED_AFTER_MS = 12 * 3600_000;
 
-export function passengerBookingFromRow(raw: unknown, pin: string | null = null): PassengerBooking {
+export function passengerBookingFromRow(raw: unknown, pin: string | null = null, vehicle: RideVehicle | null = null): PassengerBooking {
   const row = bookingSchema.parse(raw);
   const route = row.driver_routes;
   return {
@@ -91,6 +103,8 @@ export function passengerBookingFromRow(raw: unknown, pin: string | null = null)
     createdAt: row.created_at,
     updatedAt: row.updated_at,
     expiresAt: row.expires_at ?? null,
+    cancelReason: row.cancel_reason ?? null,
+    vehicle,
     finalPriceMnt: row.final_price ?? null,
     route: route && {
       driverName: route.profiles?.full_name?.trim() || 'Жолооч',
@@ -121,20 +135,35 @@ const reserveErrors: Record<string, string> = {
   'Active booking exists': 'Танд идэвхтэй захиалга байна. Шинээр захиалахын өмнө түүнийгээ дуусгах эсвэл цуцлана уу.',
 };
 
-/** Adds the boarding code, which only the passenger may read and only through this function. */
-async function withBoardingCode(raw: unknown): Promise<PassengerBooking> {
+export function rideVehicleFromRows(raw: unknown): RideVehicle | null {
+  const [row] = z.array(vehicleSchema).parse(raw);
+  const plate = row?.vehicle_plate?.trim();
+  return plate ? { model: row.vehicle_model?.trim() ?? '', plate } : null;
+}
+
+/** A missing car must not hide the ride itself, so a failure reads as "unknown". */
+async function fetchRideVehicle(bookingId: string): Promise<RideVehicle | null> {
+  const { data, error } = await client().rpc('my_ride_vehicle', { p_booking_id: bookingId });
+  return error ? null : rideVehicleFromRows(data);
+}
+
+/** Adds the boarding code and the car, which only this passenger may read and only through functions. */
+async function withRideDetails(raw: unknown): Promise<PassengerBooking> {
   const booking = passengerBookingFromRow(raw);
   if (!ACTIVE.includes(booking.status)) return booking;
-  const { data, error } = await client().rpc('my_boarding_code', { p_booking_id: booking.id });
+  const [{ data, error }, vehicle] = await Promise.all([
+    client().rpc('my_boarding_code', { p_booking_id: booking.id }),
+    booking.status === 'REQUESTED' ? null : fetchRideVehicle(booking.id),
+  ]);
   if (error) throw new Error(`Суух кодыг уншиж чадсангүй: ${error.message}`);
-  return passengerBookingFromRow(raw, z.string().nullable().parse(data));
+  return passengerBookingFromRow(raw, z.string().nullable().parse(data), vehicle);
 }
 
 export async function fetchBooking(id: string): Promise<PassengerBooking> {
   const { data, error } = await client().from('bookings').select(COLUMNS).eq('id', id).maybeSingle();
   if (error) throw new Error(`Захиалга уншиж чадсангүй: ${error.message}`);
   if (!data) throw new Error('Захиалга олдсонгүй.');
-  return withBoardingCode(data);
+  return withRideDetails(data);
 }
 
 /** True when the server is due to close this booking: nobody answered, or the ride was left unfinished. */
@@ -154,7 +183,7 @@ async function readActiveBooking(passengerId: string): Promise<PassengerBooking 
     .order('created_at', { ascending: false })
     .limit(1);
   if (error) throw new Error(`Захиалга уншиж чадсангүй: ${error.message}`);
-  return data.length ? withBoardingCode(data[0]) : null;
+  return data.length ? withRideDetails(data[0]) : null;
 }
 
 /**

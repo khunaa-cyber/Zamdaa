@@ -94,8 +94,8 @@ describe('driver actions against a fake database', () => {
       calls.push(`route:${routeId}:${JSON.stringify(patch)}`);
       snapshot.routes = snapshot.routes.map((item) => (item.id === routeId ? { ...item, status: patch.status ?? item.status, availableSeats: patch.availableSeats ?? item.availableSeats } : item));
     }),
-    setBookingStatus: vi.fn(async (bookingId, status) => {
-      calls.push(`booking:${bookingId}:${status}`);
+    setBookingStatus: vi.fn(async (bookingId, status, reason) => {
+      calls.push(`booking:${bookingId}:${status}${reason ? `:${reason}` : ''}`);
       snapshot.bookings = snapshot.bookings.map((item) => (item.id === bookingId ? { ...item, status } : item));
     }),
     startRide: vi.fn(async (bookingId, pin) => {
@@ -160,6 +160,15 @@ describe('driver actions against a fake database', () => {
     expect(stop()).toMatchObject({ status: 'arrived', pinAttemptsLeft: 2 });
     expect((await actions.verifyPickupPin('b-1:pickup', '1234')).ok).toBe(true);
     expect(stop()?.status).toBe('boarded');
+  });
+
+  it('tells a no-show apart from a driver who cancels', async () => {
+    await actions.refreshDriverData();
+    await actions.acceptRequests(['b-1', 'b-2']);
+    actions.startTrip();
+    useDriverStore.getState().arriveAtStop('b-1:pickup');
+    await actions.markNoShow('b-1:pickup');
+    expect(calls).toContain('booking:b-1:CANCELLED:no_show');
   });
 
   it('publishes a quick offer as a new database route', async () => {
