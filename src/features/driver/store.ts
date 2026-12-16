@@ -237,7 +237,7 @@ export const useDriverStore = create<DriverState>((set, get) => ({
     if (!trip || !route || trip.stops.some((stop) => stop.status === 'pending' || stop.status === 'arrived')) return null;
     const tripRequestIds = new Set(trip.stops.map((stop) => stop.requestId));
     const accepted = state.requests.filter((request) => tripRequestIds.has(request.id));
-    const entry = summarizeTrip({ id: `trip-${now}`, dayIndex: weekdayOf(new Date(now)) - 1, route, accepted, stops: trip.stops });
+    const entry = { ...summarizeTrip({ id: `trip-${now}`, dayIndex: weekdayOf(new Date(now)) - 1, route, accepted, stops: trip.stops }), dateIso: new Date(now).toISOString() };
     set({
       trip: null,
       offer: null,

@@ -161,7 +161,18 @@ export type WeekSummary = {
   byDay: number[];
 };
 
-export function summarizeWeek(history: readonly HistoryEntry[]): WeekSummary {
+/** Monday 00:00 of the week that contains `now`, local time. */
+export function startOfWeek(now: Date): Date {
+  const start = new Date(now);
+  start.setHours(0, 0, 0, 0);
+  start.setDate(start.getDate() - (weekdayOf(start) - 1));
+  return start;
+}
+
+/** This week's trips only: a dated entry from last week must not land on this week's bars. */
+export function summarizeWeek(allHistory: readonly HistoryEntry[], now = new Date()): WeekSummary {
+  const weekStart = startOfWeek(now).getTime();
+  const history = allHistory.filter((entry) => !entry.dateIso || Date.parse(entry.dateIso) >= weekStart);
   const byDay = [0, 0, 0, 0, 0, 0, 0];
   for (const entry of history) byDay[entry.dayIndex] += entry.earningsMnt;
   const vehicleKm = history.reduce((sum, entry) => sum + entry.vehicleKm, 0);

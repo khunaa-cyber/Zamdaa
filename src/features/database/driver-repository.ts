@@ -151,7 +151,7 @@ export function mapBookingRow(row: z.infer<typeof bookingRowSchema>): RemoteBook
 
 const ROUTE_COLUMNS = 'id, origin, destination, departure_time, is_recurring, total_seats, available_seats, max_detour_km, female_only, status';
 const BOOKING_COLUMNS = 'id, route_id, passenger_id, pickup, dropoff, shared_km, detour_km, pin_code, status, created_at, updated_at, expires_at, profiles!bookings_passenger_id_fkey(full_name, gender, rating_avg)';
-const HISTORY_DAYS = 7;
+const HISTORY_DAYS = 30;
 
 function client() {
   if (!supabase) throw new Error('Supabase тохируулаагүй байна.');
@@ -189,8 +189,10 @@ export const supabaseDriverRemote: DriverRemote = {
       .from('bookings')
       .select(BOOKING_COLUMNS)
       .in('route_id', routes.map((route) => route.id))
+      // Live requests, plus whatever finished inside the history window.
+      .or(`status.in.(REQUESTED,ACCEPTED,IN_PROGRESS),updated_at.gte."${since}"`)
       .order('created_at', { ascending: true })
-      .limit(200);
+      .limit(300);
     if (bookingError) fail('Захиалга уншиж чадсангүй', bookingError.message);
     return { routes, bookings: z.array(bookingRowSchema).parse(bookingRows).map(mapBookingRow) };
   },

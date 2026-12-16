@@ -7,6 +7,7 @@ import { getCurrentPoint } from '@/features/maps/google-maps-service';
 import * as actions from '../actions';
 import { placeLabel, projectToMap, toHistory, toLocalRoute, toLocalStatus, toRequestTemplate } from '../remote-mapping';
 import { useDriverStore } from '../store';
+import { startOfWeek, summarizeWeek } from '../logic';
 
 // Hoisted by Vitest above the imports.
 vi.mock('@/features/database/supabase', () => ({ supabase: null, isSupabaseConfigured: false }));
@@ -184,5 +185,49 @@ describe('driver actions against a fake database', () => {
     vi.mocked(fake.fetchSnapshot).mockRejectedValueOnce(new Error('Захиалга уншиж чадсангүй: permission denied'));
     expect(await actions.refreshDriverData()).toBe(false);
     expect(useDriverStore.getState().syncError).toMatch(/permission denied/);
+  });
+});
+
+describe('trip history from completed bookings', () => {
+  it('counts a recurring route that stays published for its next run', () => {
+    const recurring = route({ id: 'r-rec', isRecurring: true, status: 'published' });
+    const done = '2026-12-16T00:40:00.000Z';
+    const history = toHistory([recurring], [
+      booking({ id: 'b-1', routeId: 'r-rec', status: 'COMPLETED', updatedAt: done }),
+      booking({ id: 'b-2', routeId: 'r-rec', status: 'COMPLETED', updatedAt: done }),
+      booking({ id: 'b-3', routeId: 'r-rec', status: 'ACCEPTED', updatedAt: done }),
+    ]);
+    expect(history).toHaveLength(1);
+    expect(history[0]).toMatchObject({ passengers: 2, dateIso: done });
+    expect(history[0].earningsMnt).toBeGreaterThan(0);
+  });
+
+  it('splits the same route into one row per day', () => {
+    const recurring = route({ id: 'r-rec', isRecurring: true });
+    const history = toHistory([recurring], [
+      booking({ id: 'b-1', routeId: 'r-rec', status: 'COMPLETED', updatedAt: '2026-12-15T00:30:00.000Z' }),
+      booking({ id: 'b-2', routeId: 'r-rec', status: 'COMPLETED', updatedAt: '2026-12-16T00:30:00.000Z' }),
+    ]);
+    expect(history.map((entry) => entry.passengers)).toEqual([1, 1]);
+    expect(new Set(history.map((entry) => entry.id)).size).toBe(2);
+  });
+
+  it('leaves a route nobody finished out of the history', () => {
+    expect(toHistory([route({ status: 'completed' })], [booking({ status: 'CANCELLED' })])).toEqual([]);
+  });
+});
+
+describe('weekly earnings', () => {
+  it("adds this week's dated trips and ignores last week's", () => {
+    const now = new Date('2026-12-16T12:00:00'); // Wednesday
+    const entry = (id: string, dateIso: string | undefined, earningsMnt: number) => ({ id, dayIndex: 2, dateIso, label: '07:30 A → B', passengers: 1, noShows: 0, passengerKm: 5, vehicleKm: 10, earningsMnt, waitingFeeMnt: 0, co2Kg: null });
+    const week = summarizeWeek([entry('old', '2026-12-09T09:00:00', 5000), entry('new', '2026-12-16T09:00:00', 3000), entry('demo', undefined, 1000)], now);
+    expect(week.earningsMnt).toBe(4000);
+    expect(week.trips).toBe(2);
+  });
+
+  it('starts the week on Monday', () => {
+    expect(startOfWeek(new Date('2026-12-16T12:00:00')).getDate()).toBe(14);
+    expect(startOfWeek(new Date('2026-12-20T12:00:00')).getDate()).toBe(14);
   });
 });

@@ -67,6 +67,8 @@ export type RequestTemplate = {
 export type HistoryEntry = {
   id: string;
   dayIndex: number; // 0 = Даваа
+  /** When the trip ended; the fixed demo week has none. */
+  dateIso?: string;
   label: string;
   passengers: number;
   noShows: number;
