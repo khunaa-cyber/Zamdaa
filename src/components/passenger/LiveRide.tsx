@@ -134,7 +134,7 @@ function RideDetails({ booking, offline }: { booking: PassengerBooking; offline:
           <View style={styles.grow}>
             <AppText size={18} weight="800">{driver.name}</AppText>
             <AppText size={13} tone="secondary">
-              {driver.rating > 0 ? `★ ${driver.rating.toFixed(1)}` : 'Шинэ жолооч'}{route ? ` · ${formatBookingTime(new Date(route.departureTime))} хөдөлнө` : ''}
+              {driver.rating > 0 ? `Үнэлгээ ${driver.rating.toFixed(1)}` : 'Шинэ жолооч'}{route ? ` · ${formatBookingTime(new Date(route.departureTime))} хөдөлнө` : ''}
             </AppText>
           </View>
         </View>

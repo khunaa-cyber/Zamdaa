@@ -11,7 +11,7 @@ import { refreshDriverData } from '@/features/driver/actions';
 import { driverStartGeo } from '@/features/driver/fixtures';
 import { useDriverStore } from '@/features/driver/store';
 import { useDriverAccess } from '@/features/driver/use-driver-access';
-import { getCurrentPoint } from '@/features/maps/google-maps-service';
+import { useDeviceLocation } from '@/features/maps/device-location';
 import type { GeoPoint } from '@/features/maps/types';
 import { driverColors as c } from '@/theme/tokens';
 
@@ -59,17 +59,24 @@ export function useDriverSync(): void {
   }, [source]);
 }
 
-/** GPS position of a signed-in driver; demo mode and a denied permission use the demo start. */
+/** The phone's live GPS position; only a refused or missing fix falls back to the demo start. */
 export function useDriverLocation(): GeoPoint {
-  const signedIn = useAuthStore((state) => state.status === 'signedIn');
-  const [point, setPoint] = useState<GeoPoint>(driverStartGeo);
-  useEffect(() => {
-    if (!signedIn) return undefined;
-    let active = true;
-    getCurrentPoint().then((next) => { if (active) setPoint(next); }).catch(() => undefined);
-    return () => { active = false; };
-  }, [signedIn]);
-  return point;
+  return useDeviceLocation().point ?? driverStartGeo;
+}
+
+/** Tells the driver when the map is showing the demo start instead of their phone's position. */
+export function LocationNotice() {
+  const { status, retry } = useDeviceLocation();
+  if (status !== 'denied' && status !== 'unavailable') return null;
+  return (
+    <Pressable accessibilityRole="button" accessibilityLabel="Байршил асаах" onPress={retry} style={styles.locationNotice}>
+      <AppIcon name="locate" size={18} color={c.text} />
+      <View style={styles.grow}>
+        <Text style={styles.locationTitle}>{status === 'denied' ? 'Байршил ашиглах зөвшөөрөл алга' : 'Байршил тогтоогдсонгүй'}</Text>
+        <Text style={styles.small}>Одоогоор жишээ байршил харуулж байна. Дарж байршлаа асаана уу.</Text>
+      </View>
+    </Pressable>
+  );
 }
 
 function SyncBanner() {
@@ -80,7 +87,7 @@ function SyncBanner() {
   if (syncError) {
     return (
       <Pressable accessibilityRole="button" accessibilityLabel="Дахин синк хийх" onPress={() => void refreshDriverData()} style={[styles.sync, styles.syncError]}>
-        <Text style={styles.syncErrorText} numberOfLines={2}>⚠ {syncError} · дахин оролдох</Text>
+        <Text style={styles.syncErrorText} numberOfLines={2}>{syncError} · дахин оролдох</Text>
       </Pressable>
     );
   }
@@ -352,4 +359,6 @@ const styles = StyleSheet.create({
   stepIdle: { width: 6, height: 6, borderRadius: 3, backgroundColor: c.muted },
   stepLabel: { fontSize: 11, textAlign: 'center', color: c.muted, fontWeight: '600' },
   stepLabelCurrent: { color: c.text, fontWeight: '900' },
+  locationNotice: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12, borderRadius: 16, backgroundColor: '#FFF3CE', borderWidth: 1, borderColor: '#F1D58A' },
+  locationTitle: { fontSize: 14, fontWeight: '800', color: c.text },
 });

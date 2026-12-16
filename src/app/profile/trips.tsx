@@ -10,6 +10,7 @@ import { formatMnt, formatTripDate } from '@/features/profile/selectors';
 import type { TripRecord } from '@/features/profile/types';
 import { useTripHistory } from '@/features/profile/use-trip-history';
 import { colors, radii, shadows, spacing } from '@/theme/tokens';
+import { AppIcon } from '@/components/ui/AppIcon';
 
 type Filter = 'all' | 'passenger' | 'driver';
 const filterOptions = [
@@ -41,7 +42,7 @@ function TripCard({ trip }: { trip: TripRecord }) {
         </AppText>
       </View>
       {!cancelled && trip.co2SavedKg > 0 ? (
-        <AppText size={11} style={styles.impact}>🌱 {trip.co2SavedKg.toFixed(1)} кг CO₂ бууруулсан</AppText>
+        <View style={styles.impactRow}><AppIcon name="leaf" size={12} color={colors.primary} /><AppText size={11} style={styles.impact}>{trip.co2SavedKg.toFixed(1)} кг CO₂ бууруулсан</AppText></View>
       ) : null}
     </View>
   );
@@ -84,4 +85,5 @@ const styles = StyleSheet.create({
   amount: { color: colors.primaryDark },
   strike: { color: colors.textSecondary, textDecorationLine: 'line-through' },
   impact: { color: colors.primary },
+  impactRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
 });

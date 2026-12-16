@@ -172,23 +172,23 @@ export default function ProfileScreen() {
               />
             </View>
             {mode === 'account' ? (
-              <MenuRow icon="🚗" title={driverApproved ? 'Машины мэдээлэл' : 'Жолоочоор бүртгүүлэх'} detail={driverApproved ? 'Марк, улсын дугаар, суудал' : 'Нэр, утас, машинаа оруулна'} onPress={() => router.push('/driver/onboarding')} last={!driverApproved} />
+              <MenuRow icon="car" title={driverApproved ? 'Машины мэдээлэл' : 'Жолоочоор бүртгүүлэх'} detail={driverApproved ? 'Марк, улсын дугаар, суудал' : 'Нэр, утас, машинаа оруулна'} onPress={() => router.push('/driver/onboarding')} last={!driverApproved} />
             ) : (
-              <MenuRow icon="🪪" title="Баталгаажуулалт" detail={driverApproved ? '5/5 алхам дууссан' : 'Демо баримтаа илгээнэ үү'} onPress={() => router.push('/driver/onboarding')} last={!driverApproved} />
+              <MenuRow icon="idCard" title="Баталгаажуулалт" detail={driverApproved ? '5/5 алхам дууссан' : 'Демо баримтаа илгээнэ үү'} onPress={() => router.push('/driver/onboarding')} last={!driverApproved} />
             )}
-            {driverApproved ? <MenuRow icon="₮" title="Орлогын тайлан" detail="7 хоногийн орлого, зардал" onPress={() => router.push('/driver/earnings')} last /> : null}
+            {driverApproved ? <MenuRow icon="money" title="Орлогын тайлан" detail="7 хоногийн орлого, зардал" onPress={() => router.push('/driver/earnings')} last /> : null}
           </SectionCard>
         ) : null}
 
         <SectionCard title="Аялал">
-          <MenuRow icon="🕘" title="Аяллын түүх" detail={`${trips.length} аялал`} onPress={() => router.push('/profile/trips')} />
-          <MenuRow icon="✎" title="Хувийн мэдээлэл" detail="Нэр, утас, хүйс" onPress={() => router.push('/profile/edit')} last={isDriver} />
-          {isDriver ? null : <MenuRow icon="🚗" title="Жолооч болох" detail="Замдаа зорчигч аваад зардлаа хуваа" onPress={() => { setRole('driver'); openDriverFlow(); }} last />}
+          <MenuRow icon="history" title="Аяллын түүх" detail={`${trips.length} аялал`} onPress={() => router.push('/profile/trips')} />
+          <MenuRow icon="edit" title="Хувийн мэдээлэл" detail="Нэр, утас, хүйс" onPress={() => router.push('/profile/edit')} last={isDriver} />
+          {isDriver ? null : <MenuRow icon="car" title="Жолооч болох" detail="Замдаа зорчигч аваад зардлаа хуваа" onPress={() => { setRole('driver'); openDriverFlow(); }} last />}
         </SectionCard>
 
         <SectionCard title="Тохиргоо">
-          <ToggleRow icon="🔔" title="Мэдэгдэл" detail="Жолооч ирэх, аялал эхлэх үед" value={notificationsEnabled} onValueChange={setNotificationsEnabled} />
-          <ToggleRow icon="♀" title="Зөвхөн эмэгтэй жолооч" detail="Тохирох жолоочийг шүүнэ" value={womenOnly} onValueChange={setWomenOnly} last />
+          <ToggleRow icon="bell" title="Мэдэгдэл" detail="Жолооч ирэх, аялал эхлэх үед" value={notificationsEnabled} onValueChange={setNotificationsEnabled} />
+          <ToggleRow icon="women" title="Зөвхөн эмэгтэй жолооч" detail="Тохирох жолоочийг шүүнэ" value={womenOnly} onValueChange={setWomenOnly} last />
         </SectionCard>
 
         {mode === 'account' ? (

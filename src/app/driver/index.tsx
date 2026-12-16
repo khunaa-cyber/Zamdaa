@@ -2,7 +2,7 @@ import { router } from 'expo-router';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { DriverMap, type MapStop } from '@/components/driver/DriverMap';
-import { Card, Chip, DriverScreen, LimeButton, Meter, Sheet, Tag, driverText, formatClock, mnt, useDriverLocation, useNow } from '@/components/driver/DriverUi';
+import { Card, Chip, DriverScreen, LimeButton, LocationNotice, Meter, Sheet, Tag, driverText, formatClock, mnt, useDriverLocation, useNow } from '@/components/driver/DriverUi';
 import { AppIcon } from '@/components/ui/AppIcon';
 import { signOut } from '@/features/auth/service';
 import { useAuthStore } from '@/features/auth/store';
@@ -48,7 +48,7 @@ export default function DriverHomeScreen() {
   const accepted = requests.filter((request) => request.status === 'accepted');
   const activeRoute = routes.find((route) => route.id === (offer?.routeId ?? pending[0]?.routeId ?? accepted[0]?.routeId)) ?? today.next;
   const routeKm = activeRoute?.routeKm ?? 12;
-  const groups = groupByStop(pending);
+  const groups = groupByStop(pending, driverLocation);
   const waiting = pending.length;
   const week = summarizeWeek(history);
   const reminders = documentReminders(documents);
@@ -95,6 +95,7 @@ export default function DriverHomeScreen() {
       </DriverMap>
 
       <Sheet>
+        <LocationNotice />
         {trip ? (
           <Pressable accessibilityRole="button" accessibilityLabel="Идэвхтэй аялал руу очих" onPress={() => router.push('/driver/trip')}>
             <Card tone="ink">
@@ -173,7 +174,7 @@ export default function DriverHomeScreen() {
 
         {reminders.map((document) => (
           <Card key={document.id} tone="amber">
-            <Text style={driverText.h3}>⚠ {document.title} {document.expiresInDays} хоногийн дараа дуусна</Text>
+            <View style={styles.warnRow}><AppIcon name="warning" size={16} color={c.text} /><Text style={[driverText.h3, styles.grow]}>{document.title} {document.expiresInDays} хоногийн дараа дуусна</Text></View>
             <Text style={driverText.small}>Хугацаа дуусвал санал гаргах түр хаагдана. 14 хоногийн өмнөөс сануулж байна.</Text>
           </Card>
         ))}
@@ -254,6 +255,7 @@ const styles = StyleSheet.create({
   avatar: { backgroundColor: c.indigoSoft },
   avatarText: { fontSize: 16, fontWeight: '900', color: c.indigo },
   grow: { flex: 1 },
+  warnRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 8 },
   right: { alignItems: 'flex-end' },
   rowBetween: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   chev: { fontSize: 22, color: c.text },

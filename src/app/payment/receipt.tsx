@@ -12,6 +12,7 @@ import { calculateTripImpactKg, findDemoDriver, quoteTrip } from '@/features/dem
 import { useDemoStore } from '@/features/demo/store';
 import { finishFlow } from '@/features/ui/navigation';
 import { colors, radii, spacing } from '@/theme/tokens';
+import { AppIcon } from '@/components/ui/AppIcon';
 
 const mnt = (value: number) => `${value.toLocaleString('mn-MN')}₮`;
 
@@ -36,7 +37,7 @@ export default function ReceiptScreen() {
     <ScreenContainer>
       <ScreenHeader title="Баримт ба нөлөөлөл" demo={false} />
       <View style={styles.success}>
-        <View style={styles.check}><AppText tone="inverse" size={24} weight="900">✓</AppText></View>
+        <View style={styles.check}><AppIcon name="check" size={24} color={colors.surface} /></View>
         <View><AppText size={19} weight="900">Төлбөр амжилттай</AppText><AppText size={12} tone="secondary">Демо гүйлгээ · {paymentMethod === 'qpay' ? 'QPay' : 'Бэлэн'} · {driver.name}</AppText></View>
       </View>
       <FareBreakdown
@@ -63,7 +64,7 @@ export default function ReceiptScreen() {
       <View style={styles.rating}>
         {[1, 2, 3, 4, 5].map((star) => (
           <Pressable key={star} accessibilityRole="button" accessibilityLabel={`${star} од`} accessibilityState={{ selected: star <= rating }} hitSlop={8} onPress={() => setRating(star)}>
-            <AppText size={30} style={star <= rating ? styles.starOn : styles.starOff}>★</AppText>
+            <AppIcon name="star" size={30} color={star <= rating ? colors.accent : colors.border} />
           </Pressable>
         ))}
         {rating ? <AppText size={12} tone="secondary" style={styles.ratingLabel}>{rating}/5 · баярлалаа!</AppText> : null}
@@ -83,7 +84,5 @@ const styles = StyleSheet.create({
   placeholder: { minHeight: 90, justifyContent: 'center', padding: spacing.lg, borderRadius: radii.lg, borderWidth: 1, borderStyle: 'dashed', borderColor: colors.border },
   ratingTitle: { marginTop: spacing.xl },
   rating: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginVertical: spacing.md },
-  starOn: { color: colors.accent },
-  starOff: { color: colors.border },
   ratingLabel: { marginLeft: spacing.sm },
 });

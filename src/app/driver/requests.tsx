@@ -106,7 +106,7 @@ export default function DriverRequestsScreen() {
         <View style={styles.topRow}>
           <Pressable accessibilityRole="button" accessibilityLabel="Буцах" onPress={() => goBack('/driver')} style={styles.back}><AppIcon name="back" size={22} color={c.lime} /></Pressable>
           <View style={styles.pill}><View style={[styles.dot, online && styles.dotOn]} /><Text style={[styles.pillText, online && styles.onlineText]}>{online ? 'Онлайн' : 'Офлайн'}</Text></View>
-          <View style={styles.pill}><Text style={styles.earn}>↑ {mnt(after.revenueMnt)}</Text></View>
+          <View style={styles.pill}><AppIcon name="arrowUp" size={13} color={c.text} /><Text style={styles.earn}>{mnt(after.revenueMnt)}</Text></View>
           <View style={styles.grow} />
           <Pressable accessibilityRole="button" accessibilityLabel="Профайл ба горим солих" onPress={() => router.push('/profile')} style={styles.avatar}><Text style={styles.avatarText}>{driverName.slice(0, 1).toUpperCase()}</Text></Pressable>
         </View>
@@ -174,7 +174,7 @@ export default function DriverRequestsScreen() {
                       <View style={[styles.check, isSelected && styles.checkOn]}>{isSelected ? <AppIcon name="check" size={14} color={c.sheet} /> : null}</View>
                       <Text style={[driverText.small, styles.grow]}>
                         <Text style={secondsLeft < 20 ? styles.urgent : undefined}>{secondsLeft < 100 ? `${secondsLeft}с` : formatClock(secondsLeft)}</Text>
-                        {` · ${request.passengerName} ★ ${request.rating}${request.gender === 'female' ? ' · ♀' : ''} · +${request.detourKm} км, +${request.extraMinutes} мин${request.luggage ? ' · ачаатай' : ''}`}
+                        {` · ${request.passengerName} (${request.rating})${request.gender === 'female' ? ' · эмэгтэй' : ''} · +${request.detourKm} км, +${request.extraMinutes} мин${request.luggage ? ' · ачаатай' : ''}`}
                       </Text>
                     </View>
                   </Card>

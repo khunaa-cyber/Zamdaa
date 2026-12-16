@@ -17,7 +17,7 @@ export function DriverCard({ driver, fareMnt, distanceKm, selected, onPress }: P
       <View style={styles.avatar}><AppText size={20} weight="900" tone="primary">{driver.name.slice(0, 1)}</AppText></View>
       <View style={styles.info}>
         <View style={styles.nameRow}>
-          <AppText weight="900">{driver.name} · ★ {driver.rating}</AppText>
+          <AppText weight="900">{driver.name} · үнэлгээ {driver.rating}</AppText>
           {driver.verified ? <StatusBadge label="Баталгаатай" tone="neutral" /> : null}
         </View>
         <AppText size={12} tone="secondary">{driver.vehicle} · {driver.plateNumber}</AppText>

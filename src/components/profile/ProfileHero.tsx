@@ -2,6 +2,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 
 import { AppText } from '@/components/ui/AppText';
 import { colors, radii, spacing } from '@/theme/tokens';
+import { AppIcon } from '@/components/ui/AppIcon';
 
 type Props = {
   eyebrow: string;
@@ -33,9 +34,10 @@ export function ProfileHero({ eyebrow, name, initials, subtitle, rating, verifie
           <AppText size={24} weight="900" tone="inverse" numberOfLines={1}>{name}</AppText>
           <AppText size={13} style={styles.muted}>{subtitle}</AppText>
           <View style={styles.badges}>
-            <View style={styles.badge}><AppText size={12} weight="900" style={styles.badgeHighlight}>★ {rating.toFixed(1)}</AppText></View>
+            <View style={styles.badge}><AppIcon name="star" size={12} color={colors.highlight} /><AppText size={12} weight="900" style={styles.badgeHighlight}>{rating.toFixed(1)}</AppText></View>
             <View style={[styles.badge, verified ? styles.badgeVerified : null]}>
-              <AppText size={12} weight="800" style={verified ? styles.badgeVerifiedText : styles.muted}>{verified ? '✓ Баталгаажсан' : 'Баталгаажаагүй'}</AppText>
+              {verified ? <AppIcon name="check" size={12} color={colors.primary} /> : null}
+              <AppText size={12} weight="800" style={verified ? styles.badgeVerifiedText : styles.muted}>{verified ? 'Баталгаажсан' : 'Баталгаажаагүй'}</AppText>
             </View>
           </View>
         </View>
@@ -59,7 +61,7 @@ const styles = StyleSheet.create({
   flex: { flex: 1, gap: 2 },
   muted: { color: colors.textOnDarkMuted },
   badges: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs, marginTop: spacing.xs },
-  badge: { borderRadius: radii.pill, paddingHorizontal: spacing.sm, paddingVertical: 3, backgroundColor: 'rgba(255, 255, 255, 0.08)' },
+  badge: { flexDirection: 'row', alignItems: 'center', gap: 4, borderRadius: radii.pill, paddingHorizontal: spacing.sm, paddingVertical: 3, backgroundColor: 'rgba(255, 255, 255, 0.08)' },
   badgeHighlight: { color: colors.highlight },
   badgeVerified: { backgroundColor: colors.mint },
   badgeVerifiedText: { color: colors.primary },

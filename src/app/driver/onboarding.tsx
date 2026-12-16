@@ -17,6 +17,7 @@ import { useDriverAccess, useSaveDriverProfile } from '@/features/driver/use-dri
 import { useProfile } from '@/features/profile/use-profile';
 import { finishFlow, goBack } from '@/features/ui/navigation';
 import { colors, radii, spacing } from '@/theme/tokens';
+import { AppIcon } from '@/components/ui/AppIcon';
 
 function DemoChecklist() {
   const [step, setStep] = useState(0);
@@ -57,10 +58,10 @@ function DemoChecklist() {
         </View>
         <AppText size={12} tone="secondary">Алхам {step + 1} / {demoVerificationSteps.length}</AppText>
         <View style={styles.card}>
-          <View style={styles.document}><AppText size={42}>▧</AppText><AppText size={11} tone="secondary">ДЕМО БАРИМТ</AppText></View>
+          <View style={styles.document}><AppIcon name="document" size={40} color={colors.primary} /><AppText size={11} tone="secondary">ДЕМО БАРИМТ</AppText></View>
           <AppText size={21} weight="900">{item.title}</AppText>
           <AppText tone="secondary" style={styles.center}>{item.description}</AppText>
-          <View style={styles.checkRow}><View style={styles.check}><AppText tone="inverse" weight="900">✓</AppText></View><AppText size={12}>Демо баримт бэлэн</AppText></View>
+          <View style={styles.checkRow}><View style={styles.check}><AppIcon name="check" size={13} color={colors.surface} /></View><AppText size={12}>Демо баримт бэлэн</AppText></View>
         </View>
         <AppButton title={lastStep ? 'Демо зөвшөөрөл авах' : 'Баталгаажуулаад үргэлжлүүлэх'} onPress={next} />
         {step > 0 ? <AppButton title="Өмнөх алхам" variant="ghost" onPress={() => setStep((value) => value - 1)} /> : null}

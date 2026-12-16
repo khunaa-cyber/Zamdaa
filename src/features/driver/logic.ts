@@ -1,5 +1,8 @@
 import { calculatePassengerFare, PRICING_PARAMETERS } from '@domain/engines/pricing';
 
+import { distanceBetweenPointsKm } from '@/features/database/postgis';
+import type { GeoPoint } from '@/features/maps/types';
+
 import type { DriverDocument, HistoryEntry, RecurringRoute, RequestTemplate, Weekday } from './fixtures';
 
 /** AI-92 3,330₮/L × 0.09 L/km (project spec). */
@@ -190,10 +193,11 @@ export type StopGroup<T extends Pick<RequestTemplate, 'pickup' | 'stopDistanceKm
 };
 
 /** "Ойролцоох буудлууд": waiting passengers grouped by pickup stop, nearest first. */
-export function groupByStop<T extends Pick<RequestTemplate, 'pickup' | 'stopDistanceKm' | 'pickupXY'>>(requests: readonly T[]): StopGroup<T>[] {
+export function groupByStop<T extends Pick<RequestTemplate, 'pickup' | 'stopDistanceKm' | 'pickupXY'> & { pickupGeo?: GeoPoint }>(requests: readonly T[], from?: GeoPoint): StopGroup<T>[] {
   const groups = new Map<string, StopGroup<T>>();
   for (const request of requests) {
-    const group: StopGroup<T> = groups.get(request.pickup) ?? { stop: request.pickup, distanceKm: request.stopDistanceKm, xy: request.pickupXY, requests: [] as T[] };
+    const distanceKm = from && request.pickupGeo ? Math.round(distanceBetweenPointsKm(from, request.pickupGeo) * 10) / 10 : request.stopDistanceKm;
+    const group: StopGroup<T> = groups.get(request.pickup) ?? { stop: request.pickup, distanceKm, xy: request.pickupXY, requests: [] as T[] };
     group.requests.push(request);
     groups.set(request.pickup, group);
   }

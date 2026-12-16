@@ -113,7 +113,7 @@ function DemoRide() {
           <CircleButton
             icon="info"
             label="Жолоочийн мэдээлэл"
-            onPress={() => void showNotice(driver.name, `★ ${driver.rating.toFixed(1)} · ${driver.completedTrips} аялал${driver.verified ? ' · Баталгаажсан' : ''}\nМашины улсын дугаар болон жолоочийн мэдээллийг тулгаж шалгаарай.`)}
+            onPress={() => void showNotice(driver.name, `Үнэлгээ ${driver.rating.toFixed(1)} · ${driver.completedTrips} аялал${driver.verified ? ' · Баталгаажсан' : ''}\nМашины улсын дугаар болон жолоочийн мэдээллийг тулгаж шалгаарай.`)}
           />
         </View>
 

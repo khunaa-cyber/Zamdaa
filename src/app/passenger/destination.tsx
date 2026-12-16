@@ -238,9 +238,9 @@ export default function DestinationScreen() {
             </View>
 
             <View style={styles.chips}>
-              <Chip label="♀ Эмэгтэй жолооч" active={womenOnly} onPress={() => setWomenOnly(!womenOnly)} />
+              <Chip label="Эмэгтэй жолооч" active={womenOnly} onPress={() => setWomenOnly(!womenOnly)} />
               <Chip label="Тогтмол үнэ" active={fixedPrice} onPress={() => setFixedPrice((value) => !value)} />
-              <Chip label={`◷ ${departureLabel}`} onPress={() => setTimeIndex((index) => (index + 1) % departureOptions.length)} />
+              <Chip label={departureLabel} onPress={() => setTimeIndex((index) => (index + 1) % departureOptions.length)} />
             </View>
 
             {fixedPrice ? (
