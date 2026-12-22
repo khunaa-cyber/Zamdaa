@@ -4,7 +4,8 @@ import type { DocumentPhoto } from '@/features/database/driver-verification-repo
 
 const MAX_BYTES = 8 * 1024 * 1024;
 
-export type PhotoResult = { ok: true; photo: DocumentPhoto } | { ok: false; message: string | null };
+/** uri is a local preview of the picked file, shown before it is uploaded. */
+export type PhotoResult = { ok: true; photo: DocumentPhoto; uri: string } | { ok: false; message: string | null };
 
 /** Takes or picks one photo and reads its bytes. message is null when the user simply closed the picker. */
 export async function pickPhoto(source: 'camera' | 'library', facing: 'front' | 'back' = 'back'): Promise<PhotoResult> {
@@ -28,5 +29,5 @@ export async function pickPhoto(source: 'camera' | 'library', facing: 'front' | 
   }
   const bytes = await (await fetch(asset.uri)).arrayBuffer();
   if (bytes.byteLength > MAX_BYTES) return { ok: false, message: 'Зураг 8 МБ-аас том байна.' };
-  return { ok: true, photo: { bytes, mimeType } };
+  return { ok: true, photo: { bytes, mimeType }, uri: asset.uri };
 }

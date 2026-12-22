@@ -1,7 +1,10 @@
 import { z } from 'zod';
 
 /** The photos an admin compares before a driver may carry passengers. Same list as driver_documents.kind. */
-export const documentKinds = ['license', 'vehicle_certificate', 'insurance', 'face'] as const;
+export const documentKinds = ['face', 'vehicle_photo', 'license', 'vehicle_certificate', 'insurance'] as const;
+/** Taken in the wizard's first two steps; the rest on the papers step. */
+export const wizardDocumentKinds = ['face', 'vehicle_photo'] as const satisfies readonly DocumentKind[];
+export const paperDocumentKinds = ['license', 'vehicle_certificate', 'insurance'] as const satisfies readonly DocumentKind[];
 export type DocumentKind = (typeof documentKinds)[number];
 
 export const documentText: Record<DocumentKind, { title: string; hint: string }> = {
@@ -9,6 +12,7 @@ export const documentText: Record<DocumentKind, { title: string; hint: string }>
   vehicle_certificate: { title: 'Тээврийн хэрэгслийн гэрчилгээ', hint: 'Улсын дугаар нь тод харагдсан байх' },
   insurance: { title: 'Жолоочийн хариуцлагын даатгал', hint: 'Дуусах хугацаа нь харагдсан байх' },
   face: { title: 'Таны царай', hint: 'Нүүрээ ил гаргаж яг одоо зургаа авна. Захиалга баталсан зорчигчид харагдана' },
+  vehicle_photo: { title: 'Машины зураг', hint: 'Гаднаас нь, улсын дугаар нь харагдахаар' },
 };
 
 export type ReviewStatus = 'incomplete' | 'submitted' | 'approved' | 'rejected' | 'expired';
@@ -35,13 +39,21 @@ export function parseDay(value: string): string | null {
   return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === day ? day : null;
 }
 
-export type SubmissionInput = { licenseExpiresAt: string; insuranceExpiresAt: string; consent: boolean; uploaded: readonly DocumentKind[] };
-export type SubmissionErrors = Partial<Record<'licenseExpiresAt' | 'insuranceExpiresAt' | 'consent' | 'documents', string>>;
+export type SubmissionInput = { licenseNumber: string; licenseExpiresAt: string; insuranceExpiresAt: string; consent: boolean; uploaded: readonly DocumentKind[] };
+export type SubmissionErrors = Partial<Record<'licenseNumber' | 'licenseExpiresAt' | 'insuranceExpiresAt' | 'consent' | 'documents', string>>;
+export type Submission = { licenseNumber: string; licenseExpiresAt: string; insuranceExpiresAt: string };
+
+/** "ab 123456" → "AB123456", the way submit_driver_documents() stores it. */
+export function normalizeLicenseNumber(value: string): string {
+  return value.replace(/\s/g, '').toUpperCase();
+}
 
 export function validateSubmission(input: SubmissionInput, today = todayInUlaanbaatar()):
-  | { ok: true; value: { licenseExpiresAt: string; insuranceExpiresAt: string } }
+  | { ok: true; value: Submission }
   | { ok: false; errors: SubmissionErrors } {
   const errors: SubmissionErrors = {};
+  const licenseNumber = normalizeLicenseNumber(input.licenseNumber);
+  if (!/^[0-9A-ZА-ЯӨҮЁ]{5,20}$/.test(licenseNumber)) errors.licenseNumber = 'Үнэмлэхийн дугаараа бичнэ үү (5–20 үсэг, тоо).';
   const days = { licenseExpiresAt: parseDay(input.licenseExpiresAt), insuranceExpiresAt: parseDay(input.insuranceExpiresAt) };
   for (const field of ['licenseExpiresAt', 'insuranceExpiresAt'] as const) {
     const day = days[field];
@@ -52,7 +64,7 @@ export function validateSubmission(input: SubmissionInput, today = todayInUlaanb
   if (missing.length) errors.documents = `Дутуу зураг: ${missing.map((kind) => documentText[kind].title).join(', ')}.`;
   if (!input.consent) errors.consent = 'Баримт шалгуулахын тулд зөвшөөрлөө өгнө үү.';
   if (Object.keys(errors).length || !days.licenseExpiresAt || !days.insuranceExpiresAt) return { ok: false, errors };
-  return { ok: true, value: { licenseExpiresAt: days.licenseExpiresAt, insuranceExpiresAt: days.insuranceExpiresAt } };
+  return { ok: true, value: { licenseNumber, licenseExpiresAt: days.licenseExpiresAt, insuranceExpiresAt: days.insuranceExpiresAt } };
 }
 
 /** Database refusals (raise exception '…') in plain words. */
@@ -63,6 +75,8 @@ const messages: Record<string, string> = {
   'Consent required': 'Баримт шалгуулахын тулд зөвшөөрлөө өгнө үү.',
   'Document expired': 'Баримтын хугацаа дууссан байна.',
   'Documents missing': 'Бүх зургаа оруулаагүй байна.',
+  'Details missing': 'Овог, нэр, төрсөн огноогоо эхний алхамд бөглөнө үү.',
+  'Invalid licence number': 'Үнэмлэхийн дугаар буруу байна.',
   'Admins only': 'Энэ хэсгийг зөвхөн админ нээнэ.',
   'Reason required': 'Буцаах шалтгаанаа бичнэ үү.',
   'Submission changed': 'Жолооч баримтаа өөрчилсөн байна. Жагсаалтыг шинэчлээд дахин шалгана уу.',
@@ -79,7 +93,13 @@ const queueRowSchema = z.object({
   user_id: z.string(),
   full_name: z.string().nullable(),
   phone: z.string().nullable(),
+  last_name: z.string().nullable(),
+  first_name: z.string().nullable(),
+  birth_date: z.string().nullable(),
+  gender: z.string().nullable(),
+  license_number: z.string().nullable(),
   vehicle_model: z.string().nullable(),
+  vehicle_year: z.number().nullable(),
   vehicle_plate: z.string().nullable(),
   vehicle_seats: z.number().nullable(),
   license_expires_at: z.string().nullable(),
@@ -93,7 +113,13 @@ export type DriverSubmission = {
   userId: string;
   fullName: string;
   phone: string;
+  lastName: string;
+  firstName: string;
+  birthDate: string;
+  gender: 'female' | 'male' | null;
+  licenseNumber: string;
   vehicleModel: string;
+  vehicleYear: number | null;
   vehiclePlate: string;
   seats: number | null;
   licenseExpiresAt: string;
@@ -108,7 +134,13 @@ export function mapSubmission(row: z.infer<typeof queueRowSchema>): DriverSubmis
     userId: row.user_id,
     fullName: row.full_name?.trim() || 'Нэргүй',
     phone: row.phone ?? '',
+    lastName: row.last_name ?? '',
+    firstName: row.first_name ?? '',
+    birthDate: row.birth_date ?? '',
+    gender: row.gender === 'female' || row.gender === 'male' ? row.gender : null,
+    licenseNumber: row.license_number ?? '',
     vehicleModel: row.vehicle_model ?? '',
+    vehicleYear: row.vehicle_year,
     vehiclePlate: row.vehicle_plate ?? '',
     seats: row.vehicle_seats,
     licenseExpiresAt: row.license_expires_at ?? '',

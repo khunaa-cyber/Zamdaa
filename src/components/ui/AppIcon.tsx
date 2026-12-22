@@ -43,6 +43,8 @@ const icons = {
   eye: { ios: 'eye', android: 'visibility', web: 'visibility' },
   eyeSlash: { ios: 'eye.slash', android: 'visibility_off', web: 'visibility_off' },
   arrowUp: { ios: 'arrow.up', android: 'arrow_upward', web: 'arrow_upward' },
+  hourglass: { ios: 'hourglass', android: 'hourglass_empty', web: 'hourglass_empty' },
+  shield: { ios: 'checkmark.shield', android: 'verified_user', web: 'verified_user' },
 } as const satisfies Record<string, SymbolViewProps['name']>;
 
 export type IconName = keyof typeof icons;

@@ -1,64 +1,125 @@
 import { z } from 'zod';
 
-import { todayInUlaanbaatar, type ReviewStatus } from './verification';
+import { parseDay, todayInUlaanbaatar, type ReviewStatus } from './verification';
+import { OTHER_VEHICLE, seatLimit, type VehicleColor } from './vehicles';
 
 /**
- * What a user fills in before the driver section opens: name, phone and car.
- * Publishing a route also needs approved documents (see verification.ts).
+ * What a user fills in before the driver section opens, in two wizard steps:
+ * who they are, then the car. Step three (photos of the papers) is in
+ * verification.ts; an admin approves the whole set before routes go live.
  */
-export type DriverRegistration = {
-  fullName: string;
+export type DriverPerson = {
+  lastName: string;
+  firstName: string;
+  /** YYYY-MM-DD */
+  birthDate: string;
+  gender: 'female' | 'male';
   phone: string;
-  vehicleModel: string;
-  vehiclePlate: string;
-  seats: number;
 };
 
-export type DriverRegistrationInput = Omit<DriverRegistration, 'seats'> & { seats: string };
+export type DriverVehicle = {
+  make: string;
+  model: string;
+  color: VehicleColor;
+  year: number;
+  seats: number;
+  plate: string;
+};
+
+export type DriverRegistration = DriverPerson & { vehicle: DriverVehicle };
 
 export const MAX_SEATS = 8;
+export const MIN_DRIVER_AGE = 18;
 
 /** "32 уна" → "32УНА": plates are compared and stored without spaces, in capitals. */
 export function normalizePlate(value: string): string {
   return value.replace(/[\s-]/g, '').toUpperCase();
 }
 
-export const driverRegistrationSchema = z.object({
-  fullName: z.string().trim().min(2, 'Нэр хамгийн багадаа 2 үсэг байна.').max(40, 'Нэр 40 тэмдэгтээс хэтрэхгүй.'),
-  phone: z
-    .string()
-    .transform((value) => value.replace(/\D/g, '').replace(/^976/, ''))
-    .pipe(z.string().regex(/^[6-9]\d{7}$/, 'Утасны дугаар 8 оронтой, 6–9-өөр эхэлнэ.')),
-  vehicleModel: z.string().trim().min(2, 'Машины марк, загвараа бичнэ үү.').max(60, 'Машины нэр 60 тэмдэгтээс хэтрэхгүй.'),
-  vehiclePlate: z
-    .string()
-    .transform(normalizePlate)
-    .pipe(z.string().regex(/^\d{4}[А-ЯЁӨҮ]{2,3}$/, 'Улсын дугаар: 4 тоо, 2–3 кирилл үсэг (жишээ: 1234УБА).')),
-  seats: z
-    .string()
-    .trim()
-    .regex(/^\d+$/, `Суудлын тоо 1–${MAX_SEATS}.`)
-    .transform(Number)
-    .pipe(z.number().int().min(1, `Суудлын тоо 1–${MAX_SEATS}.`).max(MAX_SEATS, `Суудлын тоо 1–${MAX_SEATS}.`)),
-});
+/** Latin letters a phone keyboard may type, read as the Cyrillic letters on Mongolian plates. */
+const latinToCyrillic: Record<string, string> = {
+  A: 'А', B: 'Б', V: 'В', G: 'Г', D: 'Д', E: 'Е', J: 'Ж', Z: 'З', I: 'И', K: 'К', L: 'Л', M: 'М', N: 'Н', O: 'О',
+  P: 'П', R: 'Р', S: 'С', T: 'Т', U: 'У', F: 'Ф', H: 'Х', C: 'Ц', Y: 'Ү', Q: 'Ө', W: 'В', X: 'Х',
+};
 
-export type DriverRegistrationErrors = Partial<Record<keyof DriverRegistration, string>>;
+/** "1234 unn" → "1234УНН". Keeps at most 4 digits followed by 3 letters, as typed so far. */
+export function formatPlateInput(value: string): string {
+  const upper = normalizePlate(value).replace(/[A-Z]/g, (letter) => latinToCyrillic[letter] ?? '');
+  const digits = (upper.match(/^\d{0,4}/) ?? [''])[0];
+  const letters = upper.slice(digits.length).replace(/[^А-ЯЁӨҮ]/g, '').slice(0, 3);
+  return digits.length === 4 ? digits + letters : digits;
+}
 
-export type DriverRegistrationResult =
-  | { ok: true; value: DriverRegistration }
-  | { ok: false; errors: DriverRegistrationErrors };
+/** What passengers see: "Мөнх", "Хунцэнгэл" → "М.Хунцэнгэл". */
+export function driverDisplayName(lastName: string, firstName: string): string {
+  const initial = lastName.trim().charAt(0).toUpperCase();
+  const first = firstName.trim();
+  return initial ? `${initial}.${first}` : first;
+}
 
-const fields = ['fullName', 'phone', 'vehicleModel', 'vehiclePlate', 'seats'] as const;
+/** Whole years between a YYYY-MM-DD birthday and today (YYYY-MM-DD). */
+export function ageOn(birthDate: string, today: string): number {
+  const [by, bm, bd] = birthDate.split('-').map(Number);
+  const [ty, tm, td] = today.split('-').map(Number);
+  return ty - by - (tm < bm || (tm === bm && td < bd) ? 1 : 0);
+}
 
-export function validateDriverRegistration(input: DriverRegistrationInput): DriverRegistrationResult {
-  const result = driverRegistrationSchema.safeParse(input);
-  if (result.success) return { ok: true, value: result.data };
-  const errors: DriverRegistrationErrors = {};
-  for (const issue of result.error.issues) {
-    const field = fields.find((name) => name === issue.path[0]);
-    if (field && !errors[field]) errors[field] = issue.message;
-  }
-  return { ok: false, errors };
+const name = (label: string) => z
+  .string()
+  .trim()
+  .min(2, `${label} хамгийн багадаа 2 үсэг байна.`)
+  .max(40, `${label} 40 тэмдэгтээс хэтрэхгүй.`)
+  .regex(/^[\p{L}][\p{L}\s-]*$/u, `${label}д зөвхөн үсэг бичнэ үү.`);
+
+const phoneSchema = z
+  .string()
+  .transform((value) => value.replace(/\D/g, '').replace(/^976/, ''))
+  .pipe(z.string().regex(/^[6-9]\d{7}$/, 'Утасны дугаар 8 оронтой, 6–9-өөр эхэлнэ.'));
+
+export type DriverPersonInput = { lastName: string; firstName: string; birthDate: string; gender: 'female' | 'male' | null; phone: string };
+export type DriverPersonErrors = Partial<Record<keyof DriverPersonInput | 'face', string>>;
+
+export function validateDriverPerson(input: DriverPersonInput, today = todayInUlaanbaatar()):
+  | { ok: true; value: DriverPerson }
+  | { ok: false; errors: DriverPersonErrors } {
+  const errors: DriverPersonErrors = {};
+  const lastName = name('Овог').safeParse(input.lastName);
+  const firstName = name('Нэр').safeParse(input.firstName);
+  const phone = phoneSchema.safeParse(input.phone);
+  if (!lastName.success) errors.lastName = lastName.error.issues[0]?.message;
+  if (!firstName.success) errors.firstName = firstName.error.issues[0]?.message;
+  if (!phone.success) errors.phone = phone.error.issues[0]?.message;
+  const birthDate = parseDay(input.birthDate);
+  if (!birthDate) errors.birthDate = 'Төрсөн огноогоо он-сар-өдөр гэж бичнэ үү (жишээ: 1995-04-21).';
+  else if (ageOn(birthDate, today) < MIN_DRIVER_AGE) errors.birthDate = `Жолооч ${MIN_DRIVER_AGE}-аас дээш настай байна.`;
+  else if (ageOn(birthDate, today) > 90) errors.birthDate = 'Төрсөн оноо шалгана уу.';
+  if (!input.gender) errors.gender = 'Хүйсээ сонгоно уу.';
+  if (Object.keys(errors).length || !lastName.success || !firstName.success || !phone.success || !birthDate || !input.gender) return { ok: false, errors };
+  return { ok: true, value: { lastName: lastName.data, firstName: firstName.data, birthDate, gender: input.gender, phone: phone.data } };
+}
+
+export type DriverVehicleInput = { make: string; model: string; color: VehicleColor | null; year: number | null; seats: number | null; plate: string };
+export type DriverVehicleErrors = Partial<Record<keyof DriverVehicleInput | 'photo', string>>;
+
+const PLATE = /^\d{4}[А-ЯЁӨҮ]{2,3}$/;
+
+export function validateDriverVehicle(input: DriverVehicleInput):
+  | { ok: true; value: DriverVehicle }
+  | { ok: false; errors: DriverVehicleErrors } {
+  const errors: DriverVehicleErrors = {};
+  const make = input.make.trim();
+  const model = input.model.trim();
+  const plate = formatPlateInput(input.plate);
+  if (!make) errors.make = 'Маркаа сонгоно уу.';
+  if (model.length < 2 || model.length > 30) errors.model = make === OTHER_VEHICLE ? 'Машины нэрээ бичнэ үү.' : 'Загвараа сонгоно уу.';
+  if (!input.color) errors.color = 'Өнгөө сонгоно уу.';
+  if (!input.year) errors.year = 'Үйлдвэрлэсэн оноо сонгоно уу.';
+  const limit = Math.min(MAX_SEATS, seatLimit(make, model));
+  if (!input.seats) errors.seats = 'Суудлын тоогоо сонгоно уу.';
+  else if (input.seats < 1 || input.seats > limit) errors.seats = `Энэ машинд ${limit} хүртэл зорчигч сууна.`;
+  if (!PLATE.test(plate)) errors.plate = 'Улсын дугаар: 4 тоо, 3 үсэг (жишээ: 1234УБА).';
+  if (Object.keys(errors).length || !input.color || !input.year || !input.seats) return { ok: false, errors };
+  return { ok: true, value: { make, model, color: input.color, year: input.year, seats: input.seats, plate } };
 }
 
 const kycRowSchema = z.object({
@@ -66,6 +127,11 @@ const kycRowSchema = z.object({
   vehicle_plate: z.string().nullable(),
   // Missing until supabase/migrations/20261215074554_driver_vehicle_seats.sql is applied.
   vehicle_seats: z.number().int().nullable().optional(),
+  vehicle_year: z.number().int().nullish(),
+  last_name: z.string().nullish(),
+  first_name: z.string().nullish(),
+  birth_date: z.string().nullish(),
+  license_number: z.string().nullish(),
   id_status: z.string(),
   license_status: z.string(),
   insurance_status: z.string(),
@@ -84,6 +150,11 @@ export function mapKycRow(raw: unknown): DriverProfile {
     vehicleModel: row.vehicle_model,
     vehiclePlate: row.vehicle_plate,
     seats: row.vehicle_seats ?? null,
+    vehicleYear: row.vehicle_year ?? null,
+    lastName: row.last_name ?? null,
+    firstName: row.first_name ?? null,
+    birthDate: row.birth_date ?? null,
+    licenseNumber: row.license_number ?? null,
     verified: row.review_status === 'approved',
     reviewStatus: row.review_status ?? 'incomplete',
     rejectReason: row.reject_reason ?? null,
@@ -98,6 +169,11 @@ export type DriverProfile = {
   vehicleModel: string | null;
   vehiclePlate: string | null;
   seats: number | null;
+  vehicleYear: number | null;
+  lastName: string | null;
+  firstName: string | null;
+  birthDate: string | null;
+  licenseNumber: string | null;
   /** True once an admin approved the documents. */
   verified: boolean;
   reviewStatus: ReviewStatus;

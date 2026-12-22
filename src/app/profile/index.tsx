@@ -171,11 +171,11 @@ export default function ProfileScreen() {
           <ListCard title="Жолооч">
             {driverAccess.status === 'registered' ? <MenuRow icon="car" title="Жолоочийн хэсэг рүү орох" detail={`${vehicleLine} · ${driverStatus}`} onPress={enterDriverSection} /> : null}
             {driverAccess.status === 'none' ? (
-              <MenuRow icon="car" title={mode === 'account' ? 'Жолоочоор бүртгүүлэх' : 'Демо баталгаажуулалт хийх'} detail="Нэр, утас, машинаа оруулна" onPress={() => router.push('/driver/onboarding')} />
+              <MenuRow icon="car" title={mode === 'account' ? 'Жолоочоор бүртгүүлэх' : 'Демо баталгаажуулалт хийх'} detail="3 алхам: та, машин, баримт" onPress={() => router.push('/driver/onboarding')} />
             ) : null}
             {driverAccess.status === 'loading' ? <View style={styles.inlineState}><LoadingState label="Жолоочийн бүртгэл шалгаж байна…" /></View> : null}
             {driverAccess.status === 'error' ? <MenuRow icon="warning" title="Жолоочийн мэдээлэл уншиж чадсангүй" detail="Дахин оролдох" onPress={driverAccess.retry} /> : null}
-            {driverApproved ? <MenuRow icon={mode === 'account' ? 'idCard' : 'document'} title={mode === 'account' ? 'Машины мэдээлэл' : 'Баталгаажуулалт'} detail={mode === 'account' ? 'Марк, улсын дугаар, суудал' : '5/5 алхам дууссан'} onPress={() => router.push('/driver/onboarding')} /> : null}
+            {driverApproved ? <MenuRow icon={mode === 'account' ? 'idCard' : 'document'} title={mode === 'account' ? 'Машины мэдээлэл' : 'Баталгаажуулалт'} detail={mode === 'account' ? 'Нэр, машин, зураг' : '5/5 алхам дууссан'} onPress={() => router.push('/driver/onboarding')} /> : null}
             {driverApproved && driverProfile ? <MenuRow icon="document" title="Баримт баталгаажуулах" detail={driverStatus} onPress={() => router.push('/driver/documents')} /> : null}
             {driverApproved ? <MenuRow icon="money" title="Орлогын тайлан" detail="7 хоногийн орлого, зардал" onPress={() => router.push('/driver/earnings')} last /> : null}
           </ListCard>
@@ -189,7 +189,7 @@ export default function ProfileScreen() {
 
         {mode === 'account' && profile.isAdmin ? (
           <ListCard title="Админ">
-            <MenuRow icon="idCard" title="Жолоочийн баримт шалгах" detail="Зөвшөөрөх, буцаах" onPress={() => router.push('/admin/drivers')} last />
+            <MenuRow icon="shield" title="Админ дашбоард" detail="Жолоочийн баримт шалгаж зөвшөөрөх" onPress={() => router.push('/admin/drivers')} last />
           </ListCard>
         ) : null}
 
