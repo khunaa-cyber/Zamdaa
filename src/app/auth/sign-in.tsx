@@ -9,12 +9,9 @@ import { AppInput } from '@/components/ui/AppInput';
 import { AppText } from '@/components/ui/AppText';
 import { type FieldErrors, type SignInInput, validateSignIn } from '@/features/auth/schema';
 import { signInWithEmail } from '@/features/auth/service';
-import { useAuthStore } from '@/features/auth/store';
-import { DEMO_ALLOWED } from '@/features/demo/guard';
 import { spacing } from '@/theme/tokens';
 
 export default function SignInScreen() {
-  const enterDemo = useAuthStore((state) => state.enterDemo);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [errors, setErrors] = useState<FieldErrors<SignInInput>>({});
@@ -53,7 +50,6 @@ export default function SignInScreen() {
             <AppText tone="secondary">Бүртгэлгүй юу?</AppText>
             <TextLink label="Бүртгүүлэх" onPress={() => router.replace('/auth/sign-up')} />
           </View>
-          {DEMO_ALLOWED ? <AppButton title="Демо горимоор үргэлжлүүлэх" variant="ghost" onPress={enterDemo} /> : null}
         </>
       )}>
       <AppText size={20} weight="900">Нэвтрэх</AppText>
