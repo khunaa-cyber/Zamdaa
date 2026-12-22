@@ -8,8 +8,8 @@
 2. Компьютер дээрээ:
 
    ```bash
-   git fetch
-   git switch driver-verification
+   git switch main
+   git pull
    npm install
    npm run demo
    ```
