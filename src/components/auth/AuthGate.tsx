@@ -19,17 +19,28 @@ export function AuthGate() {
   const previousUser = useRef(userId);
   const queryClient = useQueryClient();
   const confirmation = useAuthStore((state) => state.emailConfirmation);
-  const passwordRecovery = useAuthStore((state) => state.passwordRecovery);
   const segments: readonly string[] = useSegments();
-  const onResetScreen = segments[1] === 'reset-password';
   const inAuthGroup = segments[0] === 'auth';
   const inCallback = inAuthGroup && segments[1] === 'callback';
+  const inReset = inAuthGroup && segments[1] === 'reset';
+  const recovery = useAuthStore((state) => state.passwordRecovery.status);
 
   useEffect(() => {
     if (status === 'loading') return;
+    // A password reset keeps its screen until the new password is saved, even though its link signed the user in.
+    if (recovery === 'done') {
+      useAuthStore.getState().setPasswordRecovery({ status: 'idle' });
+      router.replace('/');
+      return;
+    }
+    if (recovery !== 'idle') {
+      if (!inReset) router.replace('/auth/reset');
+      return;
+    }
+    if (inReset) return;
     if (confirmation.status === 'complete') {
       useAuthStore.getState().setEmailConfirmation({ status: 'idle' });
-      router.replace(passwordRecovery ? '/auth/reset-password' : '/');
+      router.replace('/');
       return;
     }
     if (inCallback) return;
@@ -37,14 +48,9 @@ export function AuthGate() {
       router.replace('/auth/callback');
       return;
     }
-    // A reset link signs the user in, but they still have to choose a password.
-    if (status === 'signedIn' && passwordRecovery) {
-      if (!onResetScreen) router.replace('/auth/reset-password');
-      return;
-    }
     if (status === 'signedOut' && !inAuthGroup) router.replace('/auth/sign-in');
     else if (status !== 'signedOut' && inAuthGroup) router.replace('/');
-  }, [status, inAuthGroup, inCallback, confirmation.status, passwordRecovery, onResetScreen]);
+  }, [status, inAuthGroup, inCallback, inReset, recovery, confirmation.status]);
 
   // Two people may try the app on one device: nothing of the previous account stays behind.
   useEffect(() => {

@@ -8,24 +8,18 @@ export const signInSchema = z.object({
   password: z.string().min(1, 'Нууц үгээ оруулна уу.'),
 });
 
-const password = z
+/** The same rule for a new account and a reset password. */
+const newPassword = z
   .string()
   .min(8, 'Нууц үг хамгийн багадаа 8 тэмдэгт байна.')
   .regex(/[A-Za-z]/, 'Нууц үгэнд үсэг орсон байх ёстой.')
   .regex(/\d/, 'Нууц үгэнд тоо орсон байх ёстой.');
 
-/** The first problem with a new password, or null when it can be saved. */
-export function newPasswordError(value: string, repeated: string): string | null {
-  const result = password.safeParse(value);
-  if (!result.success) return result.error.issues[0].message;
-  return value === repeated ? null : 'Нууц үг таарахгүй байна.';
-}
-
 export const signUpSchema = z
   .object({
     fullName: z.string().trim().min(2, 'Нэр хамгийн багадаа 2 үсэг байна.').max(40, 'Нэр 40 тэмдэгтээс хэтрэхгүй.'),
     email,
-    password,
+    password: newPassword,
     confirmPassword: z.string(),
   })
   .refine((value) => value.password === value.confirmPassword, {
@@ -33,7 +27,15 @@ export const signUpSchema = z
     message: 'Нууц үг таарахгүй байна.',
   });
 
+export const resetPasswordSchema = z
+  .object({ password: newPassword, confirmPassword: z.string() })
+  .refine((value) => value.password === value.confirmPassword, {
+    path: ['confirmPassword'],
+    message: 'Нууц үг таарахгүй байна.',
+  });
+
 export type SignInInput = z.input<typeof signInSchema>;
+export type ResetPasswordInput = z.input<typeof resetPasswordSchema>;
 export type SignUpInput = z.input<typeof signUpSchema>;
 
 export type FieldErrors<T> = Partial<Record<keyof T, string>>;
@@ -63,4 +65,11 @@ export function validateSignUp(input: SignUpInput): ValidationResult<SignUpInput
   return result.success
     ? { ok: true, value: result.data }
     : { ok: false, errors: collectErrors<SignUpInput>(result.error.issues, ['fullName', 'email', 'password', 'confirmPassword']) };
+}
+
+export function validateResetPassword(input: ResetPasswordInput): ValidationResult<ResetPasswordInput> {
+  const result = resetPasswordSchema.safeParse(input);
+  return result.success
+    ? { ok: true, value: result.data }
+    : { ok: false, errors: collectErrors<ResetPasswordInput>(result.error.issues, ['password', 'confirmPassword']) };
 }

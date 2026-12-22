@@ -12,6 +12,7 @@ import { startOfWeek, summarizeWeek } from '../logic';
 // Hoisted by Vitest above the imports.
 vi.mock('@/features/database/supabase', () => ({ supabase: null, isSupabaseConfigured: false }));
 vi.mock('@/features/maps/google-maps-service', () => ({
+  hasGoogleMapsApiKey: () => false,
   searchPlaces: vi.fn(async () => []),
   getCurrentPoint: vi.fn(async () => ({ latitude: 47.9, longitude: 106.9 })),
 }));
