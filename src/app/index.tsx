@@ -1,12 +1,13 @@
 import { router } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
-import { Keyboard, KeyboardAvoidingView, StyleSheet, View } from 'react-native';
+import { Keyboard, KeyboardAvoidingView, Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { GoogleRouteMap, type MapMarkerSpec } from '@/components/maps/GoogleRouteMap';
 import { Chip, CircleButton, LimeButton, Logo, Sheet } from '@/components/passenger/PassengerUI';
 import { BookingStatusCard } from '@/components/passenger/BookingStatusCard';
 import { TripFields, TripPreview, TripSuggestions } from '@/components/passenger/TripPlanner';
+import { AppIcon } from '@/components/ui/AppIcon';
 import { AppText } from '@/components/ui/AppText';
 import { useDemoStore } from '@/features/demo/store';
 import { isSupabaseConfigured } from '@/features/database/supabase';
@@ -17,6 +18,9 @@ import { demoCurrentPlace, departureOptions, popularPlaces, savedPlaces } from '
 import { departureTimeFor, placeFromPoint } from '@/features/passenger/selectors';
 import { bookingStatusCard } from '@/features/passenger/booking-status';
 import { useHomeBooking } from '@/features/passenger/use-booking';
+import { routeTitle, upcomingRoute } from '@/features/passenger/saved-routes';
+import { useSavedRoutesStore } from '@/features/passenger/saved-routes-store';
+import { useNow, useOpenSavedRoute, useReminderTaps } from '@/features/passenger/use-saved-routes';
 import { useTripSearch } from '@/features/passenger/use-trip-search';
 import { showNotice } from '@/features/ui/dialogs';
 import { colors, spacing } from '@/theme/tokens';
@@ -54,6 +58,16 @@ export default function HomeScreen() {
   const statusCard = homeBooking && homeBooking.id !== dismissedBooking ? bookingStatusCard(homeBooking) : null;
   const unread = useNotifications().data?.filter((item) => !item.read).length ?? 0;
   const [locationFailed, setLocationFailed] = useState(false);
+  const savedRoutes = useSavedRoutesStore((state) => state.routes);
+  const openSavedRoute = useOpenSavedRoute();
+  useReminderTaps(openSavedRoute);
+  const now = useNow();
+  const upcoming = upcomingRoute(savedRoutes, now);
+  const near = (a: GeoPoint, b: GeoPoint) => Math.abs(a.latitude - b.latitude) < 1e-4 && Math.abs(a.longitude - b.longitude) < 1e-4;
+  const savedMatch = trip.pickup && trip.destination
+    ? savedRoutes.find((item) => trip.pickup && trip.destination && near(item.pickup.location, trip.pickup.location) && near(item.destination.location, trip.destination.location)) ?? null
+    : null;
+  const showUpcoming = upcoming && !keyboardOpen && !statusCard && !(trip.destination && near(trip.destination.location, upcoming.route.destination.location));
   const pickupPlaceholder = pickupPlace ? pickupPlace.name : locationFailed ? 'Авах цэгээ бичнэ үү' : 'Байршил тогтоож байна…';
 
   useEffect(() => {
@@ -144,18 +158,41 @@ export default function HomeScreen() {
           />
         ) : null}
 
+        {showUpcoming && upcoming ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`${upcoming.minutesLeft} минутын дараа ${routeTitle(upcoming.route)}. Маршрутыг нээх`}
+            onPress={() => openSavedRoute(upcoming.route)}
+            style={({ pressed }) => [styles.upcoming, pressed && styles.pressed]}>
+            <AppIcon name="bell" size={18} color={colors.indigo} />
+            <View style={styles.grow}>
+              <AppText size={13} weight="900" style={styles.upcomingText}>{upcoming.minutesLeft <= 1 ? 'Хөдлөх цаг боллоо' : `${upcoming.minutesLeft} минутын дараа хөдлөх цаг`} · {upcoming.route.time}</AppText>
+              <AppText size={13} numberOfLines={1}>{routeTitle(upcoming.route)}</AppText>
+            </View>
+            <AppText size={13} weight="900" style={styles.upcomingText}>Нээх ›</AppText>
+          </Pressable>
+        ) : null}
+
         <TripFields search={search} pickupPlaceholder={pickupPlaceholder} onLocate={() => void locate()} locating={locating} />
         <TripPreview search={search} />
         <TripSuggestions search={search} />
 
         {!search.draft && !trip.destination ? (
           <View style={styles.chips}>
+            {savedRoutes.map((item) => <Chip key={item.id} glyph="★" label={`${item.destination.name} · ${item.time}`} onPress={() => { Keyboard.dismiss(); openSavedRoute(item); }} />)}
+            {savedRoutes.length ? <Chip glyph="☰" label="Бүгд" onPress={() => router.push('/passenger/saved-routes')} /> : null}
             {shortcuts.map(({ place }) => <Chip key={place.id} label={place.name} onPress={() => { Keyboard.dismiss(); search.confirm('destination', place); }} />)}
           </View>
         ) : null}
         {!search.draft && trip.destination && !keyboardOpen ? (
           <View style={styles.chips}>
             <Chip label={`Явах цаг: ${departureOptions[timeIndex]}`} onPress={() => setTimeIndex((index) => (index + 1) % departureOptions.length)} />
+            <Chip
+              glyph={savedMatch ? '★' : '☆'}
+              label={savedMatch ? 'Хадгалсан маршрут' : 'Маршрут хадгалах'}
+              active={Boolean(savedMatch)}
+              onPress={() => router.push(savedMatch ? { pathname: '/passenger/saved-route', params: { id: savedMatch.id } } : '/passenger/saved-route')}
+            />
           </View>
         ) : null}
 
@@ -176,4 +213,6 @@ const styles = StyleSheet.create({
   headerActions: { flexDirection: 'row', gap: spacing.sm },
 
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
+  upcoming: { minHeight: 56, flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingHorizontal: spacing.md, paddingVertical: spacing.sm, borderRadius: 14, borderWidth: 1, borderColor: colors.indigoLine, backgroundColor: colors.indigoSoft },
+  upcomingText: { color: colors.indigo },
 });

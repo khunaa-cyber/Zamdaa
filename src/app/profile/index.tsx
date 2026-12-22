@@ -22,6 +22,7 @@ import { calculateProfileStats, genderLabels, initialsOf, maskPhone, tripCountLa
 import { useProfileStore } from '@/features/profile/store';
 import { useProfile } from '@/features/profile/use-profile';
 import { useTripHistory } from '@/features/profile/use-trip-history';
+import { useSavedRoutesStore } from '@/features/passenger/saved-routes-store';
 import { finishFlow, goBack } from '@/features/ui/navigation';
 import { formatMnt } from '@/features/ui/format';
 import { colors, radii, spacing } from '@/theme/tokens';
@@ -51,6 +52,7 @@ export default function ProfileScreen() {
   const driverApproved = driverAccess.status === 'registered';
   const driverProfile = driverAccess.profile;
   const { trips } = useTripHistory();
+  const savedRouteCount = useSavedRoutesStore((state) => state.routes.length);
   const isDriver = role === 'driver';
   const [initialRole] = useState(role);
   const stats = calculateProfileStats(trips, role);
@@ -187,7 +189,8 @@ export default function ProfileScreen() {
 
         <ListCard>
           <MenuRow icon="idCard" title="Хувийн мэдээлэл" detail={`${profile.fullName} · ${genderLabels[profile.gender]}`} onPress={() => router.push('/profile/edit')} />
-          <MenuRow icon="history" title="Аяллын түүх" detail={tripCountLabel(trips, role)} onPress={() => router.push({ pathname: '/profile/trips', params: { role } })} last={isDriver} />
+          <MenuRow icon="history" title="Аяллын түүх" detail={tripCountLabel(trips, role)} onPress={() => router.push({ pathname: '/profile/trips', params: { role } })} />
+          <MenuRow icon="bookmark" title="Хадгалсан маршрут" detail={savedRouteCount ? `${savedRouteCount} маршрут · хөдлөхөөс өмнө сануулна` : 'Байнга явдаг замаа хадгалж сануулга авах'} onPress={() => router.push('/passenger/saved-routes')} last={isDriver} />
           {isDriver ? null : <MenuRow icon="car" title="Жолооч болох" detail="Замдаа зорчигч аваад зардлаа хуваа" onPress={() => { setRole('driver'); openDriverFlow(); }} last />}
         </ListCard>
 
