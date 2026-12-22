@@ -132,7 +132,7 @@ export default function DriverHomeScreen() {
       <Sheet>
         <LocationNotice />
         {review ? (
-          <Pressable accessibilityRole="button" accessibilityLabel={`Баримт баталгаажуулах: ${reviewText[review.reviewStatus].label}`} onPress={() => router.push('/driver/documents')}>
+          <Pressable accessibilityRole="button" accessibilityLabel={`Баримт баталгаажуулах: ${reviewText[review.reviewStatus].label}`} onPress={() => router.push(review.reviewStatus === 'submitted' ? '/driver/documents' : '/driver/onboarding')}>
             <Card tone="amber">
               <View style={styles.warnRow}><AppIcon name="document" size={16} color={c.text} /><Text style={[driverText.h3, styles.grow]}>{reviewText[review.reviewStatus].label}</Text><Text style={styles.chev}>›</Text></View>
               <Text style={driverText.small}>{reviewText[review.reviewStatus].detail}</Text>

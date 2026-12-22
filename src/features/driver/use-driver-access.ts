@@ -1,10 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { useAuthStore } from '@/features/auth/store';
-import { DriverProfileSaveError, fetchMyDriverProfile, saveMyDriverProfile } from '@/features/database/driver-profile-repository';
+import { DriverProfileSaveError, fetchMyDriverProfile, saveMyDriverProfile, saveMyVehicle } from '@/features/database/driver-profile-repository';
 import { isSupabaseConfigured } from '@/features/database/supabase';
 import { useDemoStore } from '@/features/demo/store';
-import { resolveDriverAccess, type DriverAccessStatus, type DriverProfile, type DriverRegistration } from './registration';
+import { resolveDriverAccess, type DriverAccessStatus, type DriverProfile, type DriverRegistration, type DriverVehicle } from './registration';
 
 export type { DriverAccessStatus };
 
@@ -44,14 +44,15 @@ export function useSaveDriverProfile() {
   const accountId = useAccountId();
   const queryClient = useQueryClient();
   const mutation = useMutation({
-    mutationFn: ({ userId, input }: { userId: string; input: DriverRegistration }) => saveMyDriverProfile(userId, input),
+    mutationFn: ({ userId, input }: { userId: string; input: DriverRegistration | { vehicle: DriverVehicle; vehicleOnly: true } }) =>
+      'vehicleOnly' in input ? saveMyVehicle(userId, input.vehicle) : saveMyDriverProfile(userId, input),
     onSuccess: (profile, { userId }) => {
       queryClient.setQueryData(driverProfileKey(userId), profile);
       void queryClient.invalidateQueries({ queryKey: ['profile', userId] });
     },
   });
 
-  async function save(input: DriverRegistration): Promise<DriverSaveResult> {
+  async function save(input: DriverRegistration | { vehicle: DriverVehicle; vehicleOnly: true }): Promise<DriverSaveResult> {
     if (!accountId) return { ok: false, message: 'Жолоочоор бүртгүүлэхийн тулд нэвтэрнэ үү.' };
     try {
       await mutation.mutateAsync({ userId: accountId, input });

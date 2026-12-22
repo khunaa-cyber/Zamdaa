@@ -1,4 +1,4 @@
-import { driverDisplayName, mapKycRow, type DriverProfile, type DriverRegistration } from '@/features/driver/registration';
+import { driverDisplayName, mapKycRow, type DriverProfile, type DriverRegistration, type DriverVehicle } from '@/features/driver/registration';
 import { composeVehicleModel } from '@/features/driver/vehicles';
 import { isSupabaseConfigured, supabase } from './supabase';
 
@@ -35,6 +35,21 @@ function saveMessage(error: { code?: string; message: string }): string {
   return error.message;
 }
 
+function vehicleColumns(vehicle: DriverVehicle) {
+  return { vehicle_model: composeVehicleModel(vehicle), vehicle_year: vehicle.year, vehicle_plate: vehicle.plate, vehicle_seats: vehicle.seats };
+}
+
+/** Only the car, for a driver who opens "Машины мэдээлэл" from the profile. */
+export async function saveMyVehicle(userId: string, vehicle: DriverVehicle): Promise<DriverProfile> {
+  const { data, error } = await client()
+    .from('driver_kyc')
+    .upsert({ user_id: userId, ...vehicleColumns(vehicle), updated_at: new Date().toISOString() }, { onConflict: 'user_id' })
+    .select('*')
+    .single();
+  if (error) throw new DriverProfileSaveError(saveMessage(error));
+  return mapKycRow(data);
+}
+
 export async function saveMyDriverProfile(userId: string, input: DriverRegistration): Promise<DriverProfile> {
   const db = client();
   const now = new Date().toISOString();
@@ -55,10 +70,7 @@ export async function saveMyDriverProfile(userId: string, input: DriverRegistrat
         last_name: input.lastName,
         first_name: input.firstName,
         birth_date: input.birthDate,
-        vehicle_model: composeVehicleModel(input.vehicle),
-        vehicle_year: input.vehicle.year,
-        vehicle_plate: input.vehicle.plate,
-        vehicle_seats: input.vehicle.seats,
+        ...vehicleColumns(input.vehicle),
         updated_at: now,
       },
       { onConflict: 'user_id' },

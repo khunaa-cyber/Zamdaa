@@ -1,4 +1,4 @@
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
@@ -18,7 +18,7 @@ import { useAuthStore } from '@/features/auth/store';
 import type { DocumentPhoto } from '@/features/database/driver-verification-repository';
 import { pickPhoto } from '@/features/driver/pick-photo';
 import {
-  MAX_SEATS, driverDisplayName, formatPlateInput, validateDriverPerson, validateDriverVehicle,
+  MAX_SEATS, MIN_DRIVER_AGE, formatPlateInput, validateDriverPerson, validateDriverVehicle,
   type DriverPersonErrors, type DriverProfile, type DriverVehicleErrors,
 } from '@/features/driver/registration';
 import { useDriverAccess, useSaveDriverProfile } from '@/features/driver/use-driver-access';
@@ -92,6 +92,8 @@ function DemoChecklist() {
 export default function DriverOnboardingScreen() {
   const access = useDriverAccess();
   const { profile, isLoading } = useProfile();
+  // ?section=car: "Машины мэдээлэл" in the profile edits only the car.
+  const { section } = useLocalSearchParams<{ section?: string }>();
   const setRole = useDemoStore((state) => state.setRole);
 
   if (access.mode === 'demo') return <DemoChecklist />;
@@ -123,6 +125,7 @@ export default function DriverOnboardingScreen() {
       phone={profile.phone}
       gender={profile.gender === 'unspecified' ? null : profile.gender}
       existing={access.status === 'registered' ? access.profile : null}
+      carOnly={section === 'car' && access.status === 'registered'}
       onLeave={leave}
     />
   );
@@ -135,7 +138,13 @@ type LocalPhoto = { photo: DocumentPhoto; uri: string };
  * step 2, so a half-filled form never reaches the database. Step 3 (papers)
  * is /driver/documents.
  */
-function DriverWizard({ phone: initialPhone, gender: initialGender, existing, onLeave }: { phone: string; gender: 'female' | 'male' | null; existing: DriverProfile | null; onLeave: () => void }) {
+function DriverWizard({ phone: initialPhone, gender: initialGender, existing, carOnly, onLeave }: {
+  phone: string;
+  gender: 'female' | 'male' | null;
+  existing: DriverProfile | null;
+  carOnly: boolean;
+  onLeave: () => void;
+}) {
   const userId = useAuthStore((state) => state.session?.user.id ?? null);
   const documents = useDriverDocuments(userId);
   const { upload } = useSendDocuments(userId);
@@ -143,10 +152,11 @@ function DriverWizard({ phone: initialPhone, gender: initialGender, existing, on
   const setRole = useDemoStore((state) => state.setRole);
   const savedCar = parseVehicleModel(existing?.vehicleModel ?? null);
 
-  const [step, setStep] = useState<1 | 2>(1);
+  const [step, setStep] = useState<1 | 2>(carOnly ? 2 : 1);
   const [lastName, setLastName] = useState(existing?.lastName ?? '');
   const [firstName, setFirstName] = useState(existing?.firstName ?? '');
-  const [birthDate, setBirthDate] = useState(existing?.birthDate ?? '');
+  const [birth, setBirth] = useState<BirthParts>(() => splitDay(existing?.birthDate ?? null));
+  const birthDate = joinDay(birth);
   const [gender, setGender] = useState<'female' | 'male' | null>(initialGender);
   const [phone, setPhone] = useState(initialPhone);
   const [face, setFace] = useState<LocalPhoto | null>(null);
@@ -199,7 +209,7 @@ function DriverWizard({ phone: initialPhone, gender: initialGender, existing, on
     if (busy) return;
     setProblem(null);
     const person = validateDriverPerson({ lastName, firstName, birthDate, gender, phone });
-    if (!person.ok) {
+    if (!carOnly && !person.ok) {
       setPersonErrors(person.errors);
       setStep(1);
       return;
@@ -213,7 +223,7 @@ function DriverWizard({ phone: initialPhone, gender: initialGender, existing, on
       && !(await confirmAction('Мэдээллээ солих уу?', 'Нэр, машин эсвэл зураг өөрчлөгдвөл баримтыг тань дахин шалгах хүртэл чиглэл нийтлэх боломжгүй.', 'Хадгалах'))) return;
     setBusy(true);
     try {
-      const saved = await save({ ...person.value, vehicle: vehicle.value });
+      const saved = await save(carOnly || !person.ok ? { vehicle: vehicle.value, vehicleOnly: true } : { ...person.value, vehicle: vehicle.value });
       if (!saved.ok) {
         setProblem(saved.message);
         return;
@@ -227,7 +237,8 @@ function DriverWizard({ phone: initialPhone, gender: initialGender, existing, on
         setCarPhoto(null);
       }
       setRole('driver');
-      router.replace('/driver/documents');
+      if (carOnly) goBack('/profile');
+      else router.replace('/driver/documents');
     } catch (error) {
       setProblem(plainError(error instanceof Error ? error.message : null));
     } finally {
@@ -248,7 +259,6 @@ function DriverWizard({ phone: initialPhone, gender: initialGender, existing, on
     setVehicleErrors((previous) => ({ ...previous, model: undefined }));
   }
 
-  const preview = driverDisplayName(lastName, firstName);
   const makeOptions = vehicleMakes.map((item) => ({ value: item.name, label: item.name }));
   const modelOptions = [...(findMake(make)?.models ?? []).map((item) => ({ value: item.name, label: item.name })), { value: OTHER_VEHICLE, label: OTHER_VEHICLE }];
   const yearOptions = vehicleYears().map((value) => ({ value, label: String(value) }));
@@ -261,9 +271,9 @@ function DriverWizard({ phone: initialPhone, gender: initialGender, existing, on
           eyebrow="Жолооч болох"
           title={step === 1 ? 'Таны мэдээлэл' : 'Машины мэдээлэл'}
           back
-          onBack={step === 2 ? () => setStep(1) : onLeave}
+          onBack={step === 2 && !carOnly ? () => setStep(1) : carOnly ? () => goBack('/profile') : onLeave}
         />
-        <StepProgress step={step} total={3} title={step === 1 ? 'Таны мэдээлэл' : 'Машины мэдээлэл'} />
+        {carOnly ? null : <StepProgress step={step} total={3} title={step === 1 ? 'Таны мэдээлэл' : 'Машины мэдээлэл'} />}
         {existing?.reviewStatus === 'approved' ? <FormMessage tone="info" message="Нэр, машин эсвэл зургаа солибол баталгаажуулалт цуцлагдаж, дахин шалгагдана." /> : null}
         {problem ? <FormMessage tone="error" message={problem} /> : null}
 
@@ -281,20 +291,32 @@ function DriverWizard({ phone: initialPhone, gender: initialGender, existing, on
             />
             <AppInput label="Овог" value={lastName} onChangeText={(value) => { setLastName(value); setPersonErrors((previous) => ({ ...previous, lastName: undefined })); }} placeholder="Жишээ: Мөнх" autoCapitalize="words" maxLength={40} error={personErrors.lastName} />
             <AppInput label="Нэр" value={firstName} onChangeText={(value) => { setFirstName(value); setPersonErrors((previous) => ({ ...previous, firstName: undefined })); }} placeholder="Жишээ: Бат" autoCapitalize="words" maxLength={40} error={personErrors.firstName} />
-            <AppInput label="Төрсөн огноо" value={birthDate} onChangeText={(value) => { setBirthDate(value); setPersonErrors((previous) => ({ ...previous, birthDate: undefined })); }} placeholder="1995-04-21" keyboardType="numbers-and-punctuation" maxLength={10} error={personErrors.birthDate} />
+            <View style={styles.field}>
+              <FieldLabel>Төрсөн огноо</FieldLabel>
+              <View style={styles.dateRow}>
+                {(['year', 'month', 'day'] as const).map((part) => (
+                  <View key={part} style={part === 'day' ? styles.grow : styles.dateWide}>
+                    <SelectField
+                      label={partLabels[part]}
+                      value={birth[part]}
+                      options={birthOptions(part, birth)}
+                      placeholder={partLabels[part]}
+                      onChange={(value) => {
+                        setBirth((previous) => clampDay({ ...previous, [part]: value }));
+                        setPersonErrors((previous) => ({ ...previous, birthDate: undefined }));
+                      }}
+                    />
+                  </View>
+                ))}
+              </View>
+              <FieldError message={personErrors.birthDate} />
+            </View>
             <View style={styles.field}>
               <FieldLabel>Хүйс</FieldLabel>
               <ChoiceRow label="Хүйс" value={gender} onChange={(value) => { setGender(value); setPersonErrors((previous) => ({ ...previous, gender: undefined })); }} options={[{ value: 'male', label: 'Эрэгтэй' }, { value: 'female', label: 'Эмэгтэй' }]} />
               <FieldError message={personErrors.gender} />
             </View>
             <AppInput label="Утасны дугаар" value={phone} onChangeText={(value) => { setPhone(value); setPersonErrors((previous) => ({ ...previous, phone: undefined })); }} placeholder="8 оронтой дугаар" keyboardType="phone-pad" maxLength={13} error={personErrors.phone} />
-            <View style={styles.preview}>
-              <AppIcon name="eye" size={18} color={colors.primary} />
-              <View style={styles.grow}>
-                <AppText weight="800">Харагдах нэр: {preview || '—'}</AppText>
-                <AppText size={12} tone="secondary">Зорчигчид таны нүүрний зураг болон «Б.Болд» маягийн нэрийг харна. Төрсөн огноо, хүйс, утас нууц хэвээр.</AppText>
-              </View>
-            </View>
             <AppButton title="Үргэлжлүүлэх" onPress={next} />
           </View>
         ) : (
@@ -332,21 +354,54 @@ function DriverWizard({ phone: initialPhone, gender: initialGender, existing, on
               onCamera={() => void take('vehicle_photo', 'camera')}
               onLibrary={() => void take('vehicle_photo', 'library')}
             />
-            <AppButton title="Үргэлжлүүлэх" loading={busy || saving} onPress={() => void finish()} />
-            <AppButton title="Өмнөх алхам" variant="ghost" onPress={() => setStep(1)} />
+            <AppButton title={carOnly ? 'Хадгалах' : 'Үргэлжлүүлэх'} loading={busy || saving} onPress={() => void finish()} />
+            {carOnly ? null : <AppButton title="Өмнөх алхам" variant="ghost" onPress={() => setStep(1)} />}
           </View>
         )}
-        <AppButton title="Дараа нь · Зорчигч руу буцах" variant="ghost" onPress={() => { setRole('passenger'); finishFlow('/'); }} />
+        {carOnly ? null : <AppButton title="Дараа нь · Зорчигч руу буцах" variant="ghost" onPress={() => { setRole('passenger'); finishFlow('/'); }} />}
       </ScreenContainer>
     </View>
   );
+}
+
+type BirthParts = { year: number | null; month: number | null; day: number | null };
+const partLabels = { year: 'Он', month: 'Сар', day: 'Өдөр' } as const;
+
+function splitDay(value: string | null): BirthParts {
+  const match = value ? /^(\d{4})-(\d{2})-(\d{2})/.exec(value) : null;
+  return match ? { year: Number(match[1]), month: Number(match[2]), day: Number(match[3]) } : { year: null, month: null, day: null };
+}
+
+/** YYYY-MM-DD once all three are chosen; '' until then, which the check reports as missing. */
+function joinDay({ year, month, day }: BirthParts): string {
+  if (!year || !month || !day) return '';
+  return `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+}
+
+function daysIn(year: number | null, month: number | null): number {
+  return month ? new Date(Date.UTC(year ?? 2000, month, 0)).getUTCDate() : 31;
+}
+
+/** 31 March → 28/29 February when the month changes. */
+function clampDay(parts: BirthParts): BirthParts {
+  return parts.day && parts.day > daysIn(parts.year, parts.month) ? { ...parts, day: daysIn(parts.year, parts.month) } : parts;
+}
+
+function birthOptions(part: keyof BirthParts, parts: BirthParts): { value: number; label: string }[] {
+  if (part === 'year') {
+    const newest = new Date().getFullYear() - MIN_DRIVER_AGE;
+    return Array.from({ length: 73 }, (_, index) => ({ value: newest - index, label: String(newest - index) }));
+  }
+  if (part === 'month') return Array.from({ length: 12 }, (_, index) => ({ value: index + 1, label: `${index + 1}-р сар` }));
+  return Array.from({ length: daysIn(parts.year, parts.month) }, (_, index) => ({ value: index + 1, label: String(index + 1) }));
 }
 
 const styles = StyleSheet.create({
   form: { gap: spacing.lg, marginBottom: spacing.md },
   field: { gap: spacing.xs },
   grow: { flex: 1 },
-  preview: { flexDirection: 'row', gap: spacing.md, padding: spacing.lg, borderRadius: radii.lg, backgroundColor: colors.mint },
+  dateRow: { flexDirection: 'row', gap: spacing.sm },
+  dateWide: { flex: 1.35 },
   page: { flex: 1, backgroundColor: colors.background },
   notice: { backgroundColor: colors.warningSoft, borderRadius: radii.lg, padding: spacing.md, gap: spacing.xs },
   progress: { flexDirection: 'row', gap: spacing.xs, marginVertical: spacing.lg },
