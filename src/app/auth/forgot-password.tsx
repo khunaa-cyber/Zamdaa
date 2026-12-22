@@ -40,6 +40,8 @@ export default function ForgotPasswordScreen() {
     setSending(false);
     if (!result.ok) {
       setError(result.message);
+      // Pressing again right away only hits the same limit.
+      if (result.rateLimited) setWait(RESEND_SECONDS);
       return;
     }
     setSentTo(parsed.data);

@@ -57,7 +57,9 @@ describe('asking for a reset e-mail', () => {
     expect(await requestPasswordReset('not-an-email')).toEqual({ ok: false, message: 'И-мэйл хаягаа зөв оруулна уу.' });
     expect(auth.resetPasswordForEmail).not.toHaveBeenCalled();
     auth.resetPasswordForEmail.mockResolvedValue({ data: {}, error: { code: 'over_email_send_rate_limit', status: 429 } });
-    expect(await requestPasswordReset('sara@example.com')).toEqual({ ok: false, message: 'Хэт олон оролдлого хийлээ. Түр хүлээгээд дахин оролдоно уу.' });
+    const limited = await requestPasswordReset('sara@example.com');
+    expect(limited).toMatchObject({ ok: false, rateLimited: true });
+    expect(limited.ok === false && limited.message).toMatch(/Spam/);
   });
 });
 

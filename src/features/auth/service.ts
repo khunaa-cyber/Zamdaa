@@ -7,7 +7,8 @@ import { toAuthMessage } from './errors';
 import { confirmationEmailSchema } from './schema';
 import { useAuthStore } from './store';
 
-export type AuthResult = { ok: true } | { ok: false; message: string; needsEmailConfirmation?: boolean };
+/** `rateLimited`: Supabase refused to send more e-mail for now; the screen waits before allowing another try. */
+export type AuthResult = { ok: true } | { ok: false; message: string; needsEmailConfirmation?: boolean; rateLimited?: boolean };
 export type SignUpResult = { ok: true; needsEmailConfirmation: boolean } | { ok: false; message: string };
 
 const notConfigured = { ok: false, message: 'Сервертэй холбогдох тохиргоо дутуу байна. Дараа дахин оролдоно уу.' } as const;
@@ -112,6 +113,13 @@ export async function requestPasswordReset(email: string): Promise<AuthResult> {
   try {
     const { error } = await supabase.auth.resetPasswordForEmail(parsed.data, { redirectTo: getPasswordResetRedirectUrl() });
     if (!error || error.code === 'user_not_found') return { ok: true };
+    if (error.status === 429 || error.code === 'over_email_send_rate_limit' || error.code === 'over_request_rate_limit') {
+      return {
+        ok: false,
+        rateLimited: true,
+        message: 'Захидал илгээх хязгаар түр хэтэрлээ. Өмнө илгээсэн захидал Gmail-ийн Inbox эсвэл Spam хавтсанд ирсэн эсэхийг шалгана уу. Ирээгүй бол хэдэн минутын дараа дахин оролдоно уу.',
+      };
+    }
     return { ok: false, message: toAuthMessage(error) };
   } catch (error) {
     return { ok: false, message: toAuthMessage(error instanceof Error ? error : null) };
