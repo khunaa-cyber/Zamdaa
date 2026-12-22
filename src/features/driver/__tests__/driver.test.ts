@@ -122,6 +122,23 @@ describe('driver store flow', () => {
     const saraaShare = entry?.earningsMnt ?? 0;
     expect(saraaShare).toBeLessThan(3240); // fare agreed for two riders is not raised
   });
+
+  it('applies a planned order to the stops still ahead and keeps the planned path', () => {
+    const s = () => useDriverStore.getState();
+    s().setOnline(true, Date.now());
+    s().acceptRequest('req-saraa');
+    s().acceptRequest('req-temuulen');
+    s().startTrip(now);
+    const first = s().trip?.stops[0].id as string;
+    s().arriveAtStop(first, now);
+    s().verifyPickupPin(first, first === 'req-saraa:pickup' ? '4817' : '7391', now);
+    const path = [{ latitude: 47.9, longitude: 106.9 }, { latitude: 47.92, longitude: 106.92 }];
+    s().applyPlan(['req-temuulen:dropoff', 'req-saraa:dropoff', 'req-temuulen:pickup', 'req-saraa:pickup'], path);
+    const ids = s().trip?.stops.map((stop) => stop.id) ?? [];
+    expect(ids[0]).toBe(first); // already served, stays first
+    expect(ids).toHaveLength(4);
+    expect(s().trip?.plannedPath).toEqual(path);
+  });
 });
 
 describe('request expiry', () => {

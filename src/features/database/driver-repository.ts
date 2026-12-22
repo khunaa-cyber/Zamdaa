@@ -104,7 +104,7 @@ export type NewRouteInput = {
   femaleOnly: boolean;
 };
 
-export type RoutePatch = Partial<{ status: RouteStatus; availableSeats: number; totalSeats: number; maxDetourKm: number; femaleOnly: boolean; departureTime: Date; origin: GeoPoint; destination: GeoPoint; path: readonly GeoPoint[] }>;
+export type RoutePatch = Partial<{ status: RouteStatus; availableSeats: number; totalSeats: number; maxDetourKm: number; femaleOnly: boolean; departureTime: Date; origin: GeoPoint; destination: GeoPoint; path: readonly GeoPoint[]; plannedPath: readonly GeoPoint[] }>;
 
 /** The server's answer to a boarding code. */
 export type StartRideResult = { ok: boolean; attemptsLeft: number };
@@ -251,6 +251,8 @@ export const supabaseDriverRemote: DriverRemote = {
     if (patch.origin) update.origin = toEwkt(patch.origin);
     if (patch.destination) update.destination = toEwkt(patch.destination);
     if (patch.path) update.route_polyline = toLineEwkt(patch.path);
+    // The road path through this run's riders; the database hides it from everyone else.
+    if (patch.plannedPath) update.planned_polyline = toLineEwkt(patch.plannedPath);
     const { error } = await client().from('driver_routes').update(update).eq('id', routeId);
     if (error) fail('Маршрут шинэчилж чадсангүй', routeError(error));
   },

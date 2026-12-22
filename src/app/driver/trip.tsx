@@ -8,7 +8,7 @@ import { Card, DriverScreen, LimeButton, Row, SectionTitle, Stepper, Tag, TopBar
 import { AppIcon } from '@/components/ui/AppIcon';
 import { CodeInput } from '@/components/ui/CodeInput';
 import { driverStartGeo, driverStartXY, type GeoPoint, type HistoryEntry } from '@/features/driver/fixtures';
-import { cancelOffer as cancelOfferAction, completeDropoff as completeDropoffAction, finishTrip as finishTripAction, markNoShow as markNoShowAction, verifyPickupPin as verifyPickupPinAction } from '@/features/driver/actions';
+import { cancelOffer as cancelOfferAction, completeDropoff as completeDropoffAction, finishTrip as finishTripAction, markNoShow as markNoShowAction, verifyPickupPin as verifyPickupPinAction, startTrip } from '@/features/driver/actions';
 import { currentStop, tripEconomics, tripMinutes, waitingFeeMnt } from '@/features/driver/logic';
 import { useDriverStore, type DriverRequest } from '@/features/driver/store';
 import { confirmAction, showNotice } from '@/features/ui/dialogs';
@@ -42,7 +42,6 @@ export default function DriverTripScreen() {
   const routes = useDriverStore((state) => state.routes);
   const requests = useDriverStore((state) => state.requests);
   const ratings = useDriverStore((state) => state.ratings);
-  const startTrip = useDriverStore((state) => state.startTrip);
   const arriveAtStop = useDriverStore((state) => state.arriveAtStop);
   const ratePassenger = useDriverStore((state) => state.ratePassenger);
   const [pin, setPin] = useState('');
@@ -202,7 +201,8 @@ export default function DriverTripScreen() {
       return { id: item.id, label: source ? `${source.kind === 'pickup' ? 'Авах' : 'Буух'}: ${item.label}` : item.label, tone: item.tone, location: source ? geoOf(source.requestId, source.kind) : startGeo };
     }),
     car: carGeo,
-    route: [startGeo, ...liveStops.map((item) => geoOf(item.requestId, item.kind))],
+    // The planned road path once it is ready, straight lines between the stops until then.
+    route: trip.plannedPath && trip.plannedPath.length > 1 ? trip.plannedPath : [startGeo, ...liveStops.map((item) => geoOf(item.requestId, item.kind))],
   };
 
   async function verify() {
