@@ -13,11 +13,11 @@ The schema lives in `supabase/migrations/`, applied in this order:
 | `20261215072020_release_abandoned_bookings.sql` | `expire_stale_requests()` also cancels abandoned rides |
 | `20261215074554_driver_vehicle_seats.sql` | Adds `driver_kyc.vehicle_seats` (1–8) |
 | `20261215075249_protect_driver_kyc_columns.sql` | Lets users change only the car details on their own `driver_kyc` row |
-| `20261216020000_settle_completed_fares.sql` | Sets `bookings.final_price` when the driver drops a passenger off (same rule as `calculatePassengerFare`); trip history, driver earnings and the payment screen read it |
 | `20261216022216_enforce_driver_rules.sql` | Requires a registered car to publish a route; hides the boarding code and checks it in `start_ride`; blocks API calls to internal functions; limits who reads GPS points |
 | `20261216022219_schedule_stale_requests.sql` | Runs `expire_stale_requests()` every minute with pg_cron |
 | `20261216023200_ride_vehicle_and_cancel_reason.sql` | `my_ride_vehicle` shows the passenger the car; `bookings.cancel_reason`; notifies the passenger when the driver cancels |
-| `20261216030000_ride_along_driver_route.sql` | Driver-first rides: `request_ride` accepts pickup/drop-off points only on the route's `route_polyline` (within 120 m, in driving order); detour 0, shared km measured along the path |
+| `20261216024149_settle_completed_fares.sql` | Sets `bookings.final_price` when the driver drops a passenger off (same rule as `calculatePassengerFare`); trip history, driver earnings and the payment screen read it |
+| `20261216024152_ride_along_driver_route.sql` | Driver-first rides: `request_ride` accepts pickup/drop-off points only on the route's `route_polyline` (within 120 m, in driving order); detour 0, shared km measured along the path |
 | `20261216040000_roll_recurring_routes.sql` | Moves each published recurring route to its next Monday–Friday run 30 min after it leaves (pg_cron, every 10 min) |
 
 ## Deploy the migrations
