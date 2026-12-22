@@ -7,7 +7,9 @@ import { DEMO_ALLOWED } from '@/features/demo/guard';
 import { useAuthStore } from './store';
 import { isEmailConfirmationUrl } from './email-confirmation';
 import { clearEmailConfirmationUrl } from './email-redirect';
-import { completeEmailConfirmation } from './service';
+import { clearPasswordResetUrl } from './password-reset';
+import { isPasswordResetUrl } from './password-reset-link';
+import { completeEmailConfirmation, completePasswordResetLink } from './service';
 
 /** Restores the saved session and keeps the auth store in sync. Mount once in the root layout. */
 export function useAuthSession(): void {
@@ -24,17 +26,36 @@ export function useAuthSession(): void {
 
     let active = true;
     let receivedAuthEvent = false;
-    const { data: listener } = client.auth.onAuthStateChange((_event, session) => {
+    const { data: listener } = client.auth.onAuthStateChange((event, session) => {
       receivedAuthEvent = true;
-      if (active) setSession(session);
+      if (!active) return;
+      setSession(session);
+      // Supabase reports a recovery link it handled itself; the new password is still to be set.
+      if (event === 'PASSWORD_RECOVERY' && useAuthStore.getState().passwordRecovery.status === 'idle') {
+        useAuthStore.getState().setPasswordRecovery({ status: 'ready' });
+      }
     });
     client.auth.getSession()
       .then(({ data }) => { if (active && !receivedAuthEvent) setSession(data.session); })
       .catch(() => { if (active && !receivedAuthEvent) setSession(null); });
 
     let linkSequence = 0;
+    async function handleResetLink(url: string) {
+      const sequence = ++linkSequence;
+      useAuthStore.getState().setPasswordRecovery({ status: 'pending' });
+      const result = await completePasswordResetLink(url);
+      if (!active || sequence !== linkSequence) return;
+      clearPasswordResetUrl();
+      useAuthStore.getState().setPasswordRecovery(result.ok ? { status: 'ready' } : { status: 'error', message: result.message });
+    }
     async function handleEmailLink(url: string | null) {
-      if (!active || !url || !isEmailConfirmationUrl(url)) return;
+      if (!active || !url) return;
+      if (isPasswordResetUrl(url)) {
+        // Opening /auth/reset by hand (no proof in it) just shows the screen's own help.
+        if (/[#?&](access_token|code|token_hash|error)/.test(url)) await handleResetLink(url);
+        return;
+      }
+      if (!isEmailConfirmationUrl(url)) return;
       const sequence = ++linkSequence;
       useAuthStore.getState().setEmailConfirmation({ status: 'pending' });
       const result = await completeEmailConfirmation(url);

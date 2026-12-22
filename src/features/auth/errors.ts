@@ -22,6 +22,9 @@ export function toAuthMessage(error: AuthErrorLike | null | undefined): string {
   if (code === 'user_already_exists' || code === 'email_exists' || message.includes('already registered')) {
     return 'Энэ и-мэйлээр бүртгэл үүссэн байна. Нэвтэрнэ үү.';
   }
+  if (code === 'same_password' || message.includes('should be different')) {
+    return 'Шинэ нууц үг өмнөхөөсөө өөр байх ёстой.';
+  }
   if (code === 'weak_password' || message.includes('password should')) {
     return 'Нууц үг хэт сул байна. Илүү урт, үсэг тоо холилдсон нууц үг сонгоно уу.';
   }

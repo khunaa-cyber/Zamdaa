@@ -1,6 +1,8 @@
 import { supabase } from '@/features/database/supabase';
 import { parseEmailConfirmationUrl } from './email-confirmation';
 import { getEmailRedirectUrl } from './email-redirect';
+import { getPasswordResetRedirectUrl } from './password-reset';
+import { parsePasswordResetUrl } from './password-reset-link';
 import { toAuthMessage } from './errors';
 import { confirmationEmailSchema } from './schema';
 import { useAuthStore } from './store';
@@ -92,6 +94,68 @@ async function verifyEmailConfirmation(url: string): Promise<AuthResult> {
     if (!data.session) return { ok: false, message: 'И-мэйл баталгаажсан бол нууц үгээрээ нэвтэрнэ үү.' };
     useAuthStore.getState().setSession(data.session);
     return { ok: true };
+  } catch (error) {
+    return { ok: false, message: toAuthMessage(error instanceof Error ? error : null) };
+  }
+}
+
+const RESET_LINK_INVALID = 'Нууц үг сэргээх холбоос хүчингүй эсвэл хугацаа нь дууссан байна. Шинэ холбоос авна уу.';
+
+/**
+ * Sends the "reset your password" e-mail. The answer is the same whether or
+ * not the address has an account, so nobody can probe who is registered.
+ */
+export async function requestPasswordReset(email: string): Promise<AuthResult> {
+  if (!supabase) return notConfigured;
+  const parsed = confirmationEmailSchema.safeParse(email);
+  if (!parsed.success) return { ok: false, message: 'И-мэйл хаягаа зөв оруулна уу.' };
+  try {
+    const { error } = await supabase.auth.resetPasswordForEmail(parsed.data, { redirectTo: getPasswordResetRedirectUrl() });
+    if (!error || error.code === 'user_not_found') return { ok: true };
+    return { ok: false, message: toAuthMessage(error) };
+  } catch (error) {
+    return { ok: false, message: toAuthMessage(error instanceof Error ? error : null) };
+  }
+}
+
+// A cold start and a deep-link event can report the same one-time link together.
+let pendingReset: { url: string; request: Promise<AuthResult> } | null = null;
+
+/** Opens the recovery session from the e-mail link, so a new password can be set. */
+export function completePasswordResetLink(url: string): Promise<AuthResult> {
+  if (pendingReset?.url === url) return pendingReset.request;
+  const request = verifyPasswordResetLink(url);
+  pendingReset = { url, request };
+  void request.finally(() => {
+    if (pendingReset?.request === request) pendingReset = null;
+  });
+  return request;
+}
+
+async function verifyPasswordResetLink(url: string): Promise<AuthResult> {
+  if (!supabase) return notConfigured;
+  const payload = parsePasswordResetUrl(url);
+  if (payload.kind === 'error') return { ok: false, message: RESET_LINK_INVALID };
+  try {
+    const { data, error } = payload.kind === 'code'
+      ? await supabase.auth.exchangeCodeForSession(payload.code)
+      : payload.kind === 'tokenHash'
+        ? await supabase.auth.verifyOtp({ token_hash: payload.tokenHash, type: 'recovery' })
+        : await supabase.auth.setSession({ access_token: payload.accessToken, refresh_token: payload.refreshToken });
+    if (error || !data.session) return { ok: false, message: error && error.code !== 'otp_expired' && error.code !== 'bad_code_verifier' && error.code !== 'flow_state_not_found' ? toAuthMessage(error) : RESET_LINK_INVALID };
+    useAuthStore.getState().setSession(data.session);
+    return { ok: true };
+  } catch (error) {
+    return { ok: false, message: toAuthMessage(error instanceof Error ? error : null) };
+  }
+}
+
+/** Saves the new password for the account the recovery link signed in. */
+export async function updatePassword(password: string): Promise<AuthResult> {
+  if (!supabase) return notConfigured;
+  try {
+    const { error } = await supabase.auth.updateUser({ password });
+    return error ? { ok: false, message: toAuthMessage(error) } : { ok: true };
   } catch (error) {
     return { ok: false, message: toAuthMessage(error instanceof Error ? error : null) };
   }

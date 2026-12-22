@@ -9,6 +9,7 @@ const auth = vi.hoisted(() => ({
 }));
 vi.mock('@/features/database/supabase', () => ({ supabase: { auth } }));
 vi.mock('../email-redirect', () => ({ getEmailRedirectUrl: () => 'https://zamdaa.example/auth/callback' }));
+vi.mock('../password-reset', () => ({ getPasswordResetRedirectUrl: () => 'https://zamdaa.example/auth/reset', clearPasswordResetUrl: () => undefined }));
 
 const session: Session = {
   access_token: 'fixture-access', refresh_token: 'fixture-refresh', expires_in: 3600, token_type: 'bearer',
