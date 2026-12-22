@@ -30,7 +30,7 @@ describe('main ride flow', () => {
 
   it('goes from a typed destination to a receipt', async () => {
     // Drivers on the demo map; the passenger's trip runs along the first one's path.
-    const { drivers, source } = await getAvailableDrivers(false);
+    const { drivers, source } = await getAvailableDrivers();
     expect(source).toBe('demo');
     const path = drivers[0].path ?? [];
     const pickup = { id: 'p', name: 'Эхлэл', address: '', location: path[0] };

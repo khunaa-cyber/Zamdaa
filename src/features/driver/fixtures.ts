@@ -34,7 +34,6 @@ export type MapXY = { x: number; y: number };
 export type GeoPoint = { latitude: number; longitude: number };
 
 export type DriverPreferences = {
-  womenOnlyPassengers: boolean;
   noSmoking: boolean;
   luggageOk: boolean;
 };
@@ -105,7 +104,7 @@ export const defaultRoutes: readonly RecurringRoute[] = [
   { id: 'route-evening', from: 'Ажил — Сүхбаатарын талбай', to: 'Гэр — 32-р хороо', fromGeo: L.sukhbaatarSquare.location, toGeo: driverStartGeo, departureTime: '18:10', days: [1, 2, 3, 4, 5], routeKm: 12, seats: 3, maxDetourKm: 0, active: false },
 ];
 
-export const defaultPreferences: DriverPreferences = { womenOnlyPassengers: false, noSmoking: true, luggageOk: true };
+export const defaultPreferences: DriverPreferences = { noSmoking: true, luggageOk: true };
 
 export const requestTemplates: readonly RequestTemplate[] = [
   { id: 'req-saraa', passengerName: 'Сараа', gender: 'female', rating: 4.8, trips: 36, pickup: L.stateDepartmentStore.name, dropoff: L.cancerCenter.name, sharedKm: 6, detourKm: 1, extraMinutes: 2, pickupAt: 0.4, dropoffAt: 0.6, pin: '4817', luggage: false, stopDistanceKm: 1.6, pickupXY: { x: 0.62, y: 0.4 }, dropoffXY: { x: 0.84, y: 0.64 }, phoneTail: '89', pickupGeo: L.stateDepartmentStore.location, dropoffGeo: L.cancerCenter.location },

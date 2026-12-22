@@ -101,7 +101,7 @@ function EditProfileForm({ details, savesToAccount }: { details: ProfileDetails;
                 );
               })}
             </View>
-            <AppText size={11} tone="secondary">“Зөвхөн эмэгтэй жолооч” шүүлтүүрт ашиглагдана.</AppText>
+            <AppText size={11} tone="secondary">Заавал биш. Таны хүсэлтийг жолооч харахад харагдана.</AppText>
           </View>
         </View>
       </SectionCard>

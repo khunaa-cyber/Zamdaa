@@ -34,9 +34,9 @@ describe('driver logic', () => {
     expect(tripEconomics(12, [temuulen]).shares[0].fareMnt).toBe(6400);
   });
 
-  it('applies women-only and luggage preferences', () => {
-    expect(visibleRequests(requestTemplates, { womenOnlyPassengers: true, luggageOk: true }).every((r) => r.gender === 'female')).toBe(true);
-    expect(visibleRequests(requestTemplates, { womenOnlyPassengers: false, luggageOk: false }).some((r) => r.luggage)).toBe(false);
+  it('hides luggage requests from drivers who do not allow luggage', () => {
+    expect(visibleRequests(requestTemplates, { luggageOk: true })).toHaveLength(requestTemplates.length);
+    expect(visibleRequests(requestTemplates, { luggageOk: false }).some((r) => r.luggage)).toBe(false);
   });
 
   it('orders stops along the route', () => {

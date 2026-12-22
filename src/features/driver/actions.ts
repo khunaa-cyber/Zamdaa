@@ -121,7 +121,7 @@ export async function publishOffer(input: OfferInput): Promise<{ ok: boolean; me
   if (!destination) return { ok: false, message: 'Очих газрыг газрын зураг дээрээс олж чадсангүй. Жагсаалтаас сонгоно уу.' };
   const origin = await getCurrentPoint().catch(() => null);
   if (!origin) return { ok: false, message: 'Таны байршлыг тогтоож чадсангүй. Байршлын зөвшөөрөл өгөөд дахин оролдоно уу.' };
-  const { driverId, preferences, offer } = store();
+  const { driverId, offer } = store();
   const path = await roadPath(origin, destination);
   const created = await guarded(() => remote.createRoute(driverId as string, {
     origin,
@@ -131,7 +131,7 @@ export async function publishOffer(input: OfferInput): Promise<{ ok: boolean; me
     isRecurring: false,
     seats: input.seats,
     maxDetourKm: input.maxDetourKm ?? 0,
-    femaleOnly: preferences.womenOnlyPassengers,
+    femaleOnly: false,
   }));
   if (!created) return { ok: false, message: store().syncError ?? undefined };
   if (offer && offer.routeId !== created.id) {
@@ -155,17 +155,18 @@ export async function saveRecurringRoute(route: RecurringRoute, isNew: boolean):
   const [origin, destination] = await Promise.all([route.fromGeo ?? resolvePlace(route.from), route.toGeo ?? resolvePlace(route.to)]);
   if (!origin || !destination) return { ok: false, message: 'Хаанаас, хаашаа гэсэн газрыг олж чадсангүй. Санал болгосон жагсаалтаас сонгох эсвэл газрын зураг дээр дарна уу.' };
   const departureTime = nextDeparture(route.departureTime, route.days);
-  const { driverId, preferences } = store();
+  const { driverId } = store();
   // The way the driver picked among Google's options; otherwise Google's first.
   const path = route.path && route.path.length > 1 ? [...route.path] : await roadPath(origin, destination);
   if (isNew) {
-    const created = await guarded(() => remote.createRoute(driverId as string, { origin, destination, path, departureTime, isRecurring: true, seats: route.seats, maxDetourKm: route.maxDetourKm, femaleOnly: preferences.womenOnlyPassengers }));
+    const created = await guarded(() => remote.createRoute(driverId as string, { origin, destination, path, departureTime, isRecurring: true, seats: route.seats, maxDetourKm: route.maxDetourKm, femaleOnly: false }));
     await refreshDriverData();
     return created ? { ok: true } : { ok: false, message: store().syncError ?? undefined };
   }
   const booked = route.availableSeats !== undefined ? Math.max(0, (store().routes.find((item) => item.id === route.id)?.seats ?? route.seats) - route.availableSeats) : 0;
   // available_seats is recomputed by the database from the accepted bookings.
-  const patch: RoutePatch = { origin, destination, path, departureTime, totalSeats: Math.max(route.seats, booked), maxDetourKm: route.maxDetourKm };
+  // Routes are open to everyone: saving also clears a women-only flag left from before.
+  const patch: RoutePatch = { origin, destination, path, departureTime, totalSeats: Math.max(route.seats, booked), maxDetourKm: route.maxDetourKm, femaleOnly: false };
   const ok = await write(() => remote.updateRoute(route.id, patch));
   return ok ? { ok } : { ok, message: store().syncError ?? undefined };
 }

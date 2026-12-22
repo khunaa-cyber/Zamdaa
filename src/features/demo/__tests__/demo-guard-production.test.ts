@@ -17,9 +17,9 @@ describe('demo mode in a production build', () => {
     const listPublishedDrivers = vi.fn(async () => []);
     vi.doMock('@/features/database/driver-route-repository', () => ({ listPublishedDrivers }));
     const { getAvailableDrivers } = await import('@/features/demo/service');
-    const result = await getAvailableDrivers(false, 'user-1');
+    const result = await getAvailableDrivers('user-1');
     expect(result.source).toBe('supabase');
     expect(result.drivers).toEqual([]);
-    expect(listPublishedDrivers).toHaveBeenCalledWith(false, 'user-1');
+    expect(listPublishedDrivers).toHaveBeenCalledWith('user-1');
   });
 });

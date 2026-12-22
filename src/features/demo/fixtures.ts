@@ -4,7 +4,7 @@ import type { DriverSummary } from '@/features/drivers/types';
 import type { GeoPoint } from '@/features/maps/types';
 import { ubLandmarks as L } from '@/features/maps/ub-landmarks';
 
-/** Demo drivers carry gender for the women-only filter; Supabase routes use `female_only`. */
+/** Demo drivers, shaped like live routes (with a gender only for display). */
 export type DemoDriver = DriverSummary & { gender?: 'female' | 'male' };
 
 export type DemoPaymentMethod = 'qpay' | 'cash';

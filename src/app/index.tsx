@@ -44,8 +44,6 @@ export default function HomeScreen() {
   const setPickupPlace = useDemoStore((state) => state.setPickupPlace);
   const setRoute = useDemoStore((state) => state.setRoute);
   const resetTrip = useDemoStore((state) => state.resetTrip);
-  const womenOnly = useDemoStore((state) => state.womenOnly);
-  const setWomenOnly = useDemoStore((state) => state.setWomenOnly);
   const search = useTripSearch();
   const { trip, route } = search;
   const keyboardOpen = useKeyboardOpen();
@@ -157,7 +155,6 @@ export default function HomeScreen() {
         ) : null}
         {!search.draft && trip.destination && !keyboardOpen ? (
           <View style={styles.chips}>
-            <Chip label="Эмэгтэй жолооч" active={womenOnly} onPress={() => setWomenOnly(!womenOnly)} />
             <Chip label={`Явах цаг: ${departureOptions[timeIndex]}`} onPress={() => setTimeIndex((index) => (index + 1) % departureOptions.length)} />
           </View>
         ) : null}
