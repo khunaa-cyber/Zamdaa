@@ -1,11 +1,14 @@
 import { supabaseDriverRemote, type DriverRemote, type RoutePatch } from '@/features/database/driver-repository';
-import { computeRoute, getCurrentPoint, searchPlaces } from '@/features/maps/google-maps-service';
+import { estimatedLegCost } from '@domain/engines/stop-sequencer';
+
+import { computeGoogleLegMatrix, computeGoogleRouteVia, computeRoute, getCurrentPoint, hasGoogleMapsApiKey, searchPlaces } from '@/features/maps/google-maps-service';
 import type { GeoPoint } from '@/features/maps/types';
 import { ubLandmarks } from '@/features/maps/ub-landmarks';
 
 import { driverStartGeo, type RecurringRoute, type Weekday } from './fixtures';
 import { roadKm } from './remote-mapping';
 import { useDriverStore, type OfferInput, type PinResult } from './store';
+import { matrixLegCost, orderTrip, tripPoints } from './trip-plan';
 
 /**
  * Driver commands. In demo mode they only change the local store; after a
@@ -207,8 +210,53 @@ export async function declineRequests(ids: readonly string[]): Promise<void> {
   await write(() => Promise.all(ids.map((id) => remote.setBookingStatus(id, 'REJECTED'))));
 }
 
+/** Starts the trip, then plans the order of its stops and the road path through them. */
 export function startTrip(): boolean {
-  return store().startTrip();
+  const started = store().startTrip();
+  if (started) void planTrip();
+  return started;
+}
+
+/**
+ * Orders the trip's pickups and drop-offs with the domain sequencer, on road
+ * times from Google's route matrix (straight line × 1.3 without a key), then
+ * gets the road path through them and saves it as the route's planned_polyline.
+ * Any failure leaves the order buildStops gave, so the driver is never blocked.
+ */
+export async function planTrip(): Promise<void> {
+  const trip = store().trip;
+  if (!trip) return;
+  const route = store().routes.find((item) => item.id === trip.routeId);
+  const riderIds = new Set(trip.stops.map((stop) => stop.requestId));
+  const riders = store().requests.filter((request) => riderIds.has(request.id));
+  const origin = route?.fromGeo ?? route?.remote?.origin ?? null;
+  const destination = route?.toGeo ?? route?.remote?.destination ?? null;
+  if (!route || !origin || !destination) return;
+  const { keys, points } = tripPoints(origin, destination, riders);
+  const estimate = estimatedLegCost(points);
+  let cost = estimate;
+  if (hasGoogleMapsApiKey()) {
+    try {
+      cost = matrixLegCost(keys, await computeGoogleLegMatrix(keys.map((key) => points[key])), estimate);
+    } catch {
+      // The estimate still gives a sound order.
+    }
+  }
+  const plan = orderTrip(riders, cost, route.seats);
+  if (!plan) return;
+  let path: GeoPoint[] = [origin, ...plan.stops, destination];
+  if (hasGoogleMapsApiKey()) {
+    try {
+      const road = await computeGoogleRouteVia(origin, destination, plan.stops);
+      if (road.coordinates.length > 1) path = [...road.coordinates];
+    } catch {
+      // Straight lines between the stops still show the order.
+    }
+  }
+  // The driver may have finished or restarted meanwhile.
+  if (store().trip?.startedAt !== trip.startedAt) return;
+  store().applyPlan(plan.stopIds, path);
+  if (isRemote()) await write(() => remote.updateRoute(route.id, { plannedPath: path }));
 }
 
 /** With Supabase the server compares the code and starts the ride; the app never sees the right one. */

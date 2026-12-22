@@ -36,6 +36,10 @@ export type RideAlongPlan = {
   pickupAlongKm: number;
   /** Part of the path the passenger rides, for drawing it. */
   ridePath: GeoPoint[];
+  /** The car leaves its path to fetch or drop the passenger (only on routes that allow a detour). */
+  pickupAtDoor?: boolean;
+  /** Extra km the car drives for this passenger; 0 when they walk to the path. */
+  detourKm?: number;
 };
 
 type Projection = { point: GeoPoint; distanceM: number; alongM: number; segment: number };
@@ -106,6 +110,57 @@ export function positionAlongPath(path: readonly GeoPoint[], point: GeoPoint): n
   const total = lengths.reduce((sum, length) => sum + length, 0);
   const nearest = project(path, lengths, point);
   return nearest && total > 0 ? nearest.alongM / total : null;
+}
+
+/** Same as request_ride: closer than this to the path, the passenger walks to it. */
+export const MEET_TOLERANCE_M = 120;
+/** Same as request_ride: road distance ≈ 1.3 × straight line. */
+const DETOUR_ROAD_FACTOR = 1.3;
+
+/** Out-and-back km the car adds to reach points this far from its path (request_ride's rule). */
+export function doorDetourKm(pickupOffM: number, dropoffOffM: number): number {
+  const side = (pickupOffM > MEET_TOLERANCE_M ? pickupOffM : 0) + (dropoffOffM > MEET_TOLERANCE_M ? dropoffOffM : 0);
+  return Math.round(((2 * side) / 1000) * DETOUR_ROAD_FACTOR * 100) / 100;
+}
+
+/**
+ * On a route that allows a detour, the car fetches the passenger at their own
+ * start and/or takes them to their destination when either is too far to walk
+ * from the path. Null when the route goes the other way, needs no detour, or
+ * the detour is over the driver's limit. The server repeats the same check
+ * and also counts detours already promised to other riders.
+ */
+export function planDoorPickup(path: readonly GeoPoint[], from: GeoPoint, to: GeoPoint, maxDetourKm: number): RideAlongPlan | null {
+  if (maxDetourKm <= 0 || path.length < 2) return null;
+  const lengths = segmentLengths(path, path[0]);
+  const board = project(path, lengths, from);
+  const alight = project(path, lengths, to);
+  if (!board || !alight || alight.alongM <= board.alongM) return null;
+  const detourKm = doorDetourKm(board.distanceM, alight.distanceM);
+  if (detourKm <= 0 || detourKm > maxDetourKm) return null;
+  const fetched = board.distanceM > MEET_TOLERANCE_M;
+  const delivered = alight.distanceM > MEET_TOLERANCE_M;
+  const sideKm = (((fetched ? board.distanceM : 0) + (delivered ? alight.distanceM : 0)) / 1000) * DETOUR_ROAD_FACTOR;
+  const rideKm = Math.round(((alight.alongM - board.alongM) / 1000 + sideKm) * 100) / 100;
+  if (rideKm < MIN_RIDE_KM) return null;
+  const walkIn = fetched ? 0 : Math.round(board.distanceM * WALK_FACTOR);
+  const walkOut = delivered ? 0 : Math.round(alight.distanceM * WALK_FACTOR);
+  const pickup = fetched ? from : board.point;
+  const dropoff = delivered ? to : alight.point;
+  return {
+    pickup,
+    dropoff,
+    walkToPickupMeters: walkIn,
+    walkToPickupMinutes: walkIn > 0 ? walkMinutes(walkIn) : 0,
+    walkFromDropoffMeters: walkOut,
+    walkFromDropoffMinutes: walkOut > 0 ? walkMinutes(walkOut) : 0,
+    rideKm,
+    rideMinutes: Math.max(1, Math.round((rideKm / DRIVE_SPEED_KMH) * 60)),
+    pickupAlongKm: Math.round(board.alongM / 10) / 100,
+    ridePath: [pickup, board.point, ...path.slice(board.segment + 1, alight.segment + 1), alight.point, dropoff],
+    pickupAtDoor: true,
+    detourKm,
+  };
 }
 
 const walkMinutes = (meters: number) => Math.max(1, Math.round((meters / 1000 / WALK_SPEED_KMH) * 60));
@@ -243,12 +298,14 @@ export function driverPath(driver: DriverSummary): GeoPoint[] {
 export function matchRoutes(drivers: readonly DriverSummary[], trip: { from: GeoPoint; to: GeoPoint }, maxWalkMeters = MAX_WALK_METERS): RouteMatch[] {
   return drivers
     .flatMap((driver): RouteMatch[] => {
-      const plan = planRideAlong(driverPath(driver), trip.from, trip.to, maxWalkMeters, driver.arrivalMinutes);
+      const path = driverPath(driver);
+      // Walking to the path first; a driver who allows a detour can fetch the passenger instead.
+      const plan = planRideAlong(path, trip.from, trip.to, maxWalkMeters, driver.arrivalMinutes) ?? planDoorPickup(path, trip.from, trip.to, driver.maxDetourKm ?? 0);
       if (!plan) return [];
       const carAtPickupMinutes = driver.arrivalMinutes + Math.round((plan.pickupAlongKm / DRIVE_SPEED_KMH) * 60);
       const leaveInMinutes = carAtPickupMinutes - plan.walkToPickupMinutes;
       if (leaveInMinutes < -1) return [];
-      const priced = { ...driver, sharedDistanceKm: plan.rideKm, additionalDetourKm: 0 };
+      const priced = { ...driver, sharedDistanceKm: plan.rideKm, additionalDetourKm: plan.detourKm ?? 0 };
       // The same quote the trip and payment screens show for this driver.
       const fareMnt = quoteTrip(priced).farePerPassenger;
       return [{

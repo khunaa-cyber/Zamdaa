@@ -62,6 +62,7 @@ function MatchItem({ match, selected, onPress }: { match: RouteMatch; selected: 
         carAtPickupMinutes: match.carAtPickupMinutes,
         leaveInMinutes: match.leaveInMinutes,
         arriveClock: clockIn(match.arriveInMinutes),
+        pickupAtDoor: match.plan.pickupAtDoor ? { detourKm: match.plan.detourKm ?? 0 } : undefined,
       }}
     />
   );
@@ -122,7 +123,7 @@ export default function MatchesScreen() {
     setBookingError(null);
     try {
       const existing = await fetchActiveBooking(userId);
-      // The points sent are on the driver's path, so the server accepts them without a detour.
+      // Points on the driver's path need no detour; a door pickup asks the server for one within the driver's limit.
       const bookingId = existing?.id ?? await createBooking({
         routeId: match.driver.id,
         pickup: match.plan.pickup,

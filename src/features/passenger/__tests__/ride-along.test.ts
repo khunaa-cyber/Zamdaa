@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import type { DriverSummary } from '@/features/drivers/types';
-import { explainRoute, matchRoutes, MAX_WALK_METERS, nearMisses, planRideAlong } from '../ride-along';
+import { doorDetourKm, explainRoute, matchRoutes, MAX_WALK_METERS, nearMisses, planDoorPickup, planRideAlong } from '../ride-along';
 
 // Энхтайваны өргөн чөлөө, west → east, and the State Department Store → Sükhbaatar Square.
 const peaceAvenue = [
@@ -122,5 +122,47 @@ describe('Dijkstra boarding search', () => {
     const plan = planRideAlong(bend, at(200, 100), at(3300, -200));
     expect(plan).not.toBeNull();
     expect(plan!.walkFromDropoffMeters).toBeLessThan(450);
+  });
+});
+
+describe('door pickup on routes that allow a detour', () => {
+  // ~1.8 km north of the avenue's west end: too far to walk (1.5 km limit), close enough to fetch.
+  const farHome = { latitude: 47.931, longitude: 106.889 };
+
+  it('uses request_ride\'s rule: out and back × 1.3, nothing within 120 m', () => {
+    expect(doorDetourKm(100, 80)).toBe(0);
+    expect(doorDetourKm(500, 0)).toBe(1.3);
+    expect(doorDetourKm(500, 300)).toBe(2.08);
+  });
+
+  it('fetches the passenger at home when the driver allows the detour', () => {
+    const plan = planDoorPickup(peaceAvenue, farHome, nearSquare, 6);
+    expect(plan?.pickupAtDoor).toBe(true);
+    expect(plan?.pickup).toEqual(farHome);
+    expect(plan?.walkToPickupMeters).toBe(0);
+    // ~1.8 km out and back × 1.3, plus ~150 m at the square end, also beyond 120 m.
+    expect(plan?.detourKm).toBeGreaterThan(4.5);
+    expect(plan?.detourKm).toBeLessThan(6);
+    expect(plan?.dropoff).toEqual(nearSquare);
+  });
+
+  it('refuses a detour over the limit, a route with no detour, or the wrong way', () => {
+    expect(planDoorPickup(peaceAvenue, farHome, nearSquare, 4)).toBeNull();
+    expect(planDoorPickup(peaceAvenue, farHome, nearSquare, 0)).toBeNull();
+    expect(planDoorPickup([...peaceAvenue].reverse(), farHome, nearSquare, 6)).toBeNull();
+    // Both ends within 120 m of the path: walking is the plan, not a detour.
+    const onAvenue = { latitude: 47.9152, longitude: 106.893 };
+    const atSquare = { latitude: 47.9190, longitude: 106.9170 };
+    expect(planDoorPickup(peaceAvenue, onAvenue, atSquare, 6)).toBeNull();
+  });
+
+  it('offers it in the list only when walking does not work, priced with the detour', () => {
+    expect(matchRoutes([driver()], { from: farHome, to: nearSquare })).toHaveLength(0);
+    const [match] = matchRoutes([driver({ maxDetourKm: 6 })], { from: farHome, to: nearSquare });
+    expect(match.plan.pickupAtDoor).toBe(true);
+    expect(match.driver.additionalDetourKm).toBe(match.plan.detourKm);
+    // A walkable trip keeps the walking plan even on a detour route.
+    const [walk] = matchRoutes([driver({ maxDetourKm: 6 })], { from: nearWestEnd, to: nearSquare });
+    expect(walk.plan.pickupAtDoor).toBeUndefined();
   });
 });

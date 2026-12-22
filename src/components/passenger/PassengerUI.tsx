@@ -187,6 +187,8 @@ export type RouteMatchCardData = {
   carAtPickupMinutes: number;
   leaveInMinutes: number;
   arriveClock: string;
+  /** The car comes to the passenger (a detour the driver allows), with the extra km. */
+  pickupAtDoor?: { detourKm: number };
 };
 
 const meters = (value: number) => (value < 1000 ? `${Math.round(value / 10) * 10} м` : `${(value / 1000).toFixed(1)} км`);
@@ -232,7 +234,9 @@ export function RouteMatchCard({ match, selected = false, onPress }: { match: Ro
       </View>
 
       <View style={styles.tagRow}>
-        <Tag tone="green" icon="clock" label={match.leaveInMinutes > 0 ? `${match.leaveInMinutes} мин-д алхаж гар` : 'Одоо алхаж гар'} />
+        {match.pickupAtDoor
+          ? <Tag tone="green" icon="car" label={`Жолооч таныг авна · +${match.pickupAtDoor.detourKm.toFixed(1)} км`} />
+          : <Tag tone="green" icon="clock" label={match.leaveInMinutes > 0 ? `${match.leaveInMinutes} мин-д алхаж гар` : 'Одоо алхаж гар'} />}
         <Tag icon="car" label={`Машин ${match.carAtPickupMinutes} мин-д ирнэ`} />
         <Tag tone="indigo" icon="person" label={`${match.seatsLeft} сул`} />
       </View>

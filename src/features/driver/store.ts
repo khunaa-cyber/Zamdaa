@@ -12,7 +12,8 @@ import { buildStops, clockAfter, MAX_PIN_ATTEMPTS, REQUEST_TTL_SECONDS, summariz
 
 export type RequestStatus = 'pending' | 'accepted' | 'declined' | 'expired' | 'in_trip' | 'done';
 export type DriverRequest = RequestTemplate & { status: RequestStatus; expiresAt: number; routeId: string };
-export type ActiveTrip = { routeId: string; startedAt: number; stops: TripStop[] };
+/** `plannedPath`: the road path through the riders' stops, once the app has planned it. */
+export type ActiveTrip = { routeId: string; startedAt: number; stops: TripStop[]; plannedPath?: GeoPoint[] };
 /** `message` is set when the code could not be checked at all (no connection, ride cancelled). */
 export type PinResult = { ok: boolean; attemptsLeft: number; message?: string };
 export type QuickOffer = { routeId: string; destination: string; destinationGeo?: GeoPoint; waitMinutes: number; seats: number; createdAt: number; expiresAt: number };
@@ -51,6 +52,8 @@ type DriverState = {
   verifyPickupPin: (stopId: string, pin: string, now?: number) => PinResult;
   /** Records a checked code on the stop, whoever checked it. */
   applyPinResult: (stopId: string, result: PinResult, now?: number) => void;
+  /** Serves the stops in this order (stop ids; others keep their place at the end) and keeps the planned path. */
+  applyPlan: (stopIds: readonly string[], plannedPath?: readonly GeoPoint[]) => void;
   markNoShow: (stopId: string) => void;
   completeDropoff: (stopId: string) => void;
   finishTrip: (now?: number) => HistoryEntry | null;
@@ -220,6 +223,17 @@ export const useDriverStore = create<DriverState>((set, get) => ({
           }),
         },
       };
+    }),
+
+  applyPlan: (stopIds, plannedPath) =>
+    set((state) => {
+      if (!state.trip) return {};
+      const rank = new Map(stopIds.map((id, index) => [id, index]));
+      // Only stops still ahead are reordered; served ones keep their place.
+      const done = state.trip.stops.filter((stop) => stop.status !== 'pending' && stop.status !== 'arrived');
+      const ahead = state.trip.stops.filter((stop) => stop.status === 'pending' || stop.status === 'arrived');
+      const ordered = [...ahead].sort((a, b) => (rank.get(a.id) ?? Number.MAX_SAFE_INTEGER) - (rank.get(b.id) ?? Number.MAX_SAFE_INTEGER));
+      return { trip: { ...state.trip, stops: [...done, ...ordered], ...(plannedPath ? { plannedPath: [...plannedPath] } : {}) } };
     }),
 
   markNoShow: (stopId) =>
