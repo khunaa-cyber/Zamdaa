@@ -167,7 +167,11 @@ export async function fetchBooking(id: string): Promise<PassengerBooking> {
   return withRideDetails(data);
 }
 
-/** True when the server is due to close this booking: nobody answered, or the ride was left unfinished. */
+/**
+ * True when the server is due to close this booking: nobody answered, or the
+ * ride was left unfinished. Only a hint for asking the server, which decides by
+ * the run the booking was made for (bookings.run_departure).
+ */
 export function isStale(booking: PassengerBooking, now = Date.now()): boolean {
   if (booking.status === 'REQUESTED') return booking.expiresAt !== null && Date.parse(booking.expiresAt) <= now;
   if (booking.status !== 'ACCEPTED' && booking.status !== 'IN_PROGRESS') return false;

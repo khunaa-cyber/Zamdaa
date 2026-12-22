@@ -19,6 +19,7 @@ The schema lives in `supabase/migrations/`, applied in this order:
 | `20261216024149_settle_completed_fares.sql` | Sets `bookings.final_price` when the driver drops a passenger off (same rule as `calculatePassengerFare`); trip history, driver earnings and the payment screen read it |
 | `20261216024152_ride_along_driver_route.sql` | Driver-first rides: `request_ride` accepts pickup/drop-off points only on the route's `route_polyline` (within 120 m, in driving order); detour 0, shared km measured along the path |
 | `20261216040000_roll_recurring_routes.sql` | Moves each published recurring route to its next Monday–Friday run 30 min after it leaves (pg_cron, every 10 min) |
+| `20261222080000_abandon_by_booked_run.sql` | `bookings.run_departure` keeps the departure of the run a booking was made for; an unfinished ride is closed 12 h after that run, so rolling a recurring route forward no longer keeps it open |
 
 ## Deploy the migrations
 
