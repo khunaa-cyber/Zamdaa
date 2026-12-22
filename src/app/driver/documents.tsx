@@ -18,7 +18,7 @@ import type { DriverProfile } from '@/features/driver/registration';
 import { useDriverAccess } from '@/features/driver/use-driver-access';
 import { useDriverDocuments, useSendDocuments } from '@/features/driver/use-driver-verification';
 import {
-  documentKinds, documentText, paperDocumentKinds, reviewText, validateSubmission, wizardDocumentKinds, type DocumentKind, type SubmissionErrors,
+  documentKinds, documentText, paperDocumentKinds, reviewText, validateSubmission, type DocumentKind, type SubmissionErrors,
 } from '@/features/driver/verification';
 import { confirmAction } from '@/features/ui/dialogs';
 import { plainError } from '@/features/ui/errors';
@@ -75,8 +75,6 @@ function Papers({ profile }: { profile: DriverProfile }) {
   const status = profile.reviewStatus;
   const approved = status === 'approved';
   const text = reviewText[status];
-  // Face and car photos belong to steps 1–2; if one is missing, send the driver back there.
-  const missingEarlier = documents.data ? wizardDocumentKinds.filter((kind) => !documents.data[kind]) : [];
 
   async function add(kind: DocumentKind, source: 'camera' | 'library') {
     if (upload.isPending) return;
@@ -117,13 +115,6 @@ function Papers({ profile }: { profile: DriverProfile }) {
         {status === 'rejected' && profile.rejectReason ? <AppText size={14} weight="700">Шалтгаан: {profile.rejectReason}</AppText> : null}
       </View>
       {problem ? <FormMessage tone="error" message={problem} /> : null}
-      {missingEarlier.length ? (
-        <View style={styles.missing}>
-          <AppText size={13} weight="700">Дутуу: {missingEarlier.map((kind) => documentText[kind].title).join(', ')}</AppText>
-          <AppButton title="Өмнөх алхам руу" variant="secondary" onPress={() => router.push('/driver/onboarding')} />
-        </View>
-      ) : null}
-
       {documents.isPending ? <LoadingState label="Баримт уншиж байна…" /> : null}
       {documents.isError ? <ErrorState title="Баримт уншиж чадсангүй" description={documents.error.message} actionLabel="Дахин оролдох" onAction={() => void documents.refetch()} /> : null}
       {documents.data ? paperDocumentKinds.map((kind) => (
@@ -170,7 +161,6 @@ const styles = StyleSheet.create({
   status: { gap: spacing.xs, padding: spacing.lg, borderRadius: radii.lg, backgroundColor: colors.warningSoft },
   statusGood: { backgroundColor: colors.mint },
   statusBad: { backgroundColor: colors.dangerSoft },
-  missing: { gap: spacing.sm, padding: spacing.lg, borderRadius: radii.lg, backgroundColor: colors.dangerSoft },
   consent: { minHeight: 44, flexDirection: 'row', alignItems: 'flex-start', gap: spacing.md, paddingVertical: spacing.sm },
   box: { width: 26, height: 26, borderRadius: radii.sm, borderWidth: 2, borderColor: colors.controlLine, alignItems: 'center', justifyContent: 'center' },
   boxOn: { backgroundColor: colors.primary, borderColor: colors.primary },
