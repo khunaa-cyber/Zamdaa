@@ -1,7 +1,8 @@
 import { z } from 'zod';
 
 import type { GeoPoint } from '@/features/maps/types';
-import { decodePostgisLine, decodePostgisPoint, toLineEwkt } from './postgis';
+import { decodePostgisPoint, decodeRoutePath, routePathSchema, toLineEwkt } from './postgis';
+import { readReply } from './read';
 import { supabase } from './supabase';
 
 /**
@@ -18,11 +19,11 @@ export const BOOKING_STATUSES = ['REQUESTED', 'ACCEPTED', 'IN_PROGRESS', 'COMPLE
 const numeric = z.union([z.number(), z.string()]).transform((value) => Number(value));
 const nullableNumeric = z.union([z.number(), z.string(), z.null()]).transform((value) => (value === null ? null : Number(value)));
 
-const routeRowSchema = z.object({
+export const routeRowSchema = z.object({
   id: z.string(),
   origin: z.string(),
   destination: z.string(),
-  route_polyline: z.string().nullable().optional(),
+  route_polyline: routePathSchema,
   departure_time: z.string(),
   is_recurring: z.boolean(),
   total_seats: z.number().int(),
@@ -129,7 +130,7 @@ export function mapRouteRow(row: z.infer<typeof routeRowSchema>): RemoteRoute {
     id: row.id,
     origin: decodePostgisPoint(row.origin),
     destination: decodePostgisPoint(row.destination),
-    path: decodePostgisLine(row.route_polyline),
+    path: decodeRoutePath(row.route_polyline),
     departureTime: row.departure_time,
     isRecurring: row.is_recurring,
     totalSeats: row.total_seats,
@@ -202,7 +203,7 @@ export const supabaseDriverRemote: DriverRemote = {
       .order('departure_time', { ascending: true })
       .limit(50);
     if (routesError) fail('Маршрут уншиж чадсангүй', routesError.message);
-    const routes = z.array(routeRowSchema).parse(routeRows).map(mapRouteRow);
+    const routes = readReply(z.array(routeRowSchema), routeRows, 'Маршрутууд').map(mapRouteRow);
     if (routes.length === 0) return { routes, bookings: [] };
 
     const { data: bookingRows, error: bookingError } = await db
@@ -214,7 +215,7 @@ export const supabaseDriverRemote: DriverRemote = {
       .order('created_at', { ascending: true })
       .limit(300);
     if (bookingError) fail('Захиалга уншиж чадсангүй', bookingError.message);
-    return { routes, bookings: z.array(bookingRowSchema).parse(bookingRows).map(mapBookingRow) };
+    return { routes, bookings: readReply(z.array(bookingRowSchema), bookingRows, 'Захиалгууд').map(mapBookingRow) };
   },
 
   async createRoute(driverId, input) {
@@ -236,7 +237,7 @@ export const supabaseDriverRemote: DriverRemote = {
       .select(ROUTE_COLUMNS)
       .single();
     if (error) fail('Маршрут нийтэлж чадсангүй', routeError(error));
-    return mapRouteRow(routeRowSchema.parse(data));
+    return mapRouteRow(readReply(routeRowSchema, data, 'Маршрут'));
   },
 
   async updateRoute(routeId, patch) {
@@ -263,12 +264,12 @@ export const supabaseDriverRemote: DriverRemote = {
   async startRide(bookingId, pin) {
     const { data, error } = await client().rpc('start_ride', { p_booking_id: bookingId, p_pin: pin });
     if (error) fail('Код шалгаж чадсангүй', bookingErrors[error.message] ?? error.message);
-    const result = startRideSchema.parse(data);
+    const result = readReply(startRideSchema, data, 'Код шалгах');
     return { ok: result.ok, attemptsLeft: result.attempts_left };
   },
 };
 
 /** Validates and maps one `bookings` row as PostgREST returns it. */
 export function bookingFromRow(raw: unknown): RemoteBooking {
-  return mapBookingRow(bookingRowSchema.parse(raw));
+  return mapBookingRow(readReply(bookingRowSchema, raw, 'Захиалга'));
 }

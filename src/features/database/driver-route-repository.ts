@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
 import type { DriverSummary } from '@/features/drivers/types';
-import { decodePostgisLine, decodePostgisPoint, distanceBetweenPointsKm } from './postgis';
+import { decodePostgisPoint, decodeRoutePath, distanceBetweenPointsKm, routePathSchema } from './postgis';
 import { isSupabaseConfigured, supabase } from './supabase';
 
 const numericValueSchema = z.union([z.number(), z.string()]).transform((value, context) => {
@@ -24,7 +24,7 @@ const routeSchema = z.object({
   driver_id: z.string().uuid(),
   origin: z.string(),
   destination: z.string(),
-  route_polyline: z.string().nullable().optional(),
+  route_polyline: routePathSchema,
   departure_time: z.string(),
   total_seats: z.number().int().positive(),
   available_seats: z.number().int().nonnegative(),
@@ -111,7 +111,7 @@ export async function listPublishedDrivers(womenOnly: boolean, userId: string | 
       verified: profile?.is_verified ?? false,
       sharedBy: route.total_seats - route.available_seats + 1,
       route: origin && destination ? { origin, destination } : undefined,
-      path: decodePostgisLine(route.route_polyline) ?? undefined,
+      path: decodeRoutePath(route.route_polyline) ?? undefined,
       departureIso: route.departure_time,
     } satisfies DriverSummary;
   });

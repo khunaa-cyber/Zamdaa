@@ -1,3 +1,5 @@
+import { z } from 'zod';
+
 import type { GeoPoint } from '@/features/maps/types';
 
 function hexToBytes(hex: string): Uint8Array | null {
@@ -98,6 +100,22 @@ export function simplifyPath(path: readonly GeoPoint[], toleranceM: number): Geo
     }
   }
   return path.filter((_, index) => keep[index] === 1);
+}
+
+/**
+ * driver_routes.route_polyline as PostgREST sends it. A geometry column comes
+ * back as GeoJSON (PostGIS casts geometry to json); hex EWKB is accepted too.
+ */
+export const routePathSchema = z.union([
+  z.string(),
+  z.object({ type: z.literal('LineString'), coordinates: z.array(z.array(z.number()).min(2)) }).passthrough(),
+]).nullable().optional();
+
+export function decodeRoutePath(value: z.infer<typeof routePathSchema>): GeoPoint[] | null {
+  if (!value) return null;
+  if (typeof value === 'string') return decodePostgisLine(value);
+  const points = value.coordinates.map(([longitude, latitude]) => ({ latitude, longitude }));
+  return points.length > 1 && points.every((point) => Number.isFinite(point.latitude) && Number.isFinite(point.longitude)) ? points : null;
 }
 
 /**
