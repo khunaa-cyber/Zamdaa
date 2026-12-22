@@ -1,13 +1,14 @@
 import { router } from 'expo-router';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { DriverMap, type MapStop } from '@/components/driver/DriverMap';
-import { Card, Chip, DriverScreen, LimeButton, LocationNotice, Meter, Sheet, Tag, driverText, formatClock, useDriverLocation, useNow } from '@/components/driver/DriverUi';
+import { AddRouteTile, RecurringRouteCard, shortPlace as short } from '@/components/driver/RecurringRouteCard';
+import { Card, DriverScreen, LimeButton, LocationNotice, Meter, Sheet, Tag, driverText, formatClock, useDriverLocation, useNow } from '@/components/driver/DriverUi';
 import { AppIcon } from '@/components/ui/AppIcon';
 import { useAuthStore } from '@/features/auth/store';
 import { isSupabaseConfigured } from '@/features/database/supabase';
 import { toggleRoute as toggleRouteAction } from '@/features/driver/actions';
-import { demoDriverProfile, driverStartXY, weekdayLabels, type RecurringRoute, type Weekday } from '@/features/driver/fixtures';
+import { demoDriverProfile, driverStartXY, type RecurringRoute } from '@/features/driver/fixtures';
 import { documentReminders, groupByStop, previewRequest, summarizeWeek, todaysRoutes } from '@/features/driver/logic';
 import { mayPublishRoutes } from '@/features/driver/registration';
 import { useDriverStore } from '@/features/driver/store';
@@ -19,14 +20,7 @@ import { showNotice } from '@/features/ui/dialogs';
 import { formatMnt } from '@/features/ui/format';
 import { driverColors as c } from '@/theme/tokens';
 
-const allDays: Weekday[] = [1, 2, 3, 4, 5, 6, 7];
-const short = (place: string) => place.split(' — ')[0];
-
-function daysLabel(days: readonly Weekday[]): string {
-  if (days.length === 5 && [1, 2, 3, 4, 5].every((day) => days.includes(day as Weekday))) return 'Даваа–Баасан';
-  if (days.length === 7) return 'Өдөр бүр';
-  return allDays.filter((day) => days.includes(day)).map((day) => weekdayLabels[day]).join(', ');
-}
+const ROUTE_CARD_WIDTH = 268;
 
 export default function DriverHomeScreen() {
   const now = useNow(1000);
@@ -52,6 +46,9 @@ export default function DriverHomeScreen() {
 
   const recurring = routes.filter((route) => !route.oneOff);
   const today = todaysRoutes(recurring, new Date(now));
+  // Today's next run first, then the rest by time; paused routes last.
+  const orderedRecurring = [...recurring].sort((a, b) =>
+    Number(b.id === today.next?.id) - Number(a.id === today.next?.id) || Number(b.active) - Number(a.active) || a.departureTime.localeCompare(b.departureTime));
   const pending = online ? requests.filter((request) => request.status === 'pending') : [];
   const accepted = requests.filter((request) => request.status === 'accepted');
   const activeRoute = routes.find((route) => route.id === (offer?.routeId ?? pending[0]?.routeId ?? accepted[0]?.routeId)) ?? today.next;
@@ -223,25 +220,37 @@ export default function DriverHomeScreen() {
         ))}
 
         <View style={styles.sheetHead}>
-          <Text style={styles.sheetTitle}>Давтагдах маршрут</Text>
-          <Pressable accessibilityRole="button" accessibilityLabel="Шинэ давтагдах маршрут" onPress={() => editRoute()} style={styles.link}><Text style={styles.linkText}>+ Нэмэх</Text></Pressable>
+          <Text style={styles.sheetTitle}>Давтагдах маршрут{recurring.length ? <Text style={styles.count}>  {recurring.length}</Text> : null}</Text>
+          {recurring.length ? (
+            <Pressable accessibilityRole="button" accessibilityLabel="Бүх давтагдах маршрут" onPress={() => router.push('/driver/routes')} style={styles.allLink}>
+              <Text style={styles.linkText}>Бүгд ›</Text>
+            </Pressable>
+          ) : null}
         </View>
-        {source === 'supabase' && recurring.length === 0 ? <Text style={driverText.small}>Өгөгдлийн санд давтагдах маршрут алга. “+ Нэмэх”-ээр үүсгэнэ үү.</Text> : null}
-        {recurring.map((route) => (
-          <Card key={route.id} style={!route.active ? styles.inactive : undefined}>
-            <View style={styles.rowBetween}>
-              <Text style={styles.time}>{route.departureTime}</Text>
-              <View style={styles.grow}>
-                <Text style={driverText.h3}>{short(route.from)} → {short(route.to)}</Text>
-                <Text style={driverText.small}>{daysLabel(route.days)} · {route.seats} суудал · {route.routeKm} км{today.next?.id === route.id ? ' · өнөөдөр' : ''}</Text>
-              </View>
-            </View>
-            <View style={styles.tags}>
-              <Chip role="checkbox" label={route.active ? 'Идэвхтэй' : 'Зогсоосон'} selected={route.active} accessibilityLabel={`${route.departureTime} маршрут ${route.active ? 'идэвхтэй' : 'зогсоосон'}`} onPress={() => void toggleRouteAction(route.id)} />
-              <Chip role="button" label="Засах" selected={false} accessibilityLabel={`${route.departureTime} маршрут засах`} onPress={() => editRoute(route)} />
-            </View>
-          </Card>
-        ))}
+        {recurring.length === 0 ? (
+          <AddRouteTile onPress={() => editRoute()} style={styles.addWide} />
+        ) : (
+          // Swipe sideways through the routes; the last tile adds a new one.
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            snapToInterval={ROUTE_CARD_WIDTH + 12}
+            decelerationRate="fast"
+            contentContainerStyle={styles.carousel}
+            style={styles.carouselBleed}>
+            {orderedRecurring.map((route) => (
+              <RecurringRouteCard
+                key={route.id}
+                route={route}
+                today={today.next?.id === route.id}
+                onEdit={() => editRoute(route)}
+                onToggle={() => void toggleRouteAction(route.id)}
+                style={styles.routeCard}
+              />
+            ))}
+            <AddRouteTile onPress={() => editRoute()} style={styles.addTile} />
+          </ScrollView>
+        )}
 
         <Pressable accessibilityRole="button" accessibilityLabel="Орлогын дэлгэрэнгүй" onPress={() => router.push('/driver/earnings')}>
           <Card>
@@ -309,8 +318,13 @@ const styles = StyleSheet.create({
   fare: { minWidth: 70, textAlign: 'right', fontSize: 14, color: c.muted, fontWeight: '700' },
   link: { minHeight: 36, justifyContent: 'center' },
   linkText: { fontSize: 14, fontWeight: '900', color: c.indigo },
-  time: { fontSize: 22, fontWeight: '900', color: c.text },
-  inactive: { opacity: 0.6 },
+  count: { fontSize: 15, fontWeight: '800', color: c.muted },
+  allLink: { minHeight: 44, minWidth: 44, alignItems: 'flex-end', justifyContent: 'center' },
+  carouselBleed: { marginHorizontal: -16 },
+  carousel: { gap: 12, paddingHorizontal: 16, paddingBottom: 4 },
+  routeCard: { width: ROUTE_CARD_WIDTH },
+  addTile: { width: 132 },
+  addWide: { minHeight: 132 },
   successText: { color: c.success },
   footnote: { fontSize: 11, color: c.muted, textAlign: 'center', marginTop: 6 },
 });
