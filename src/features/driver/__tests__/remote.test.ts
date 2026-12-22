@@ -8,6 +8,7 @@ import * as actions from '../actions';
 import { placeLabel, projectToMap, toHistory, toLocalRoute, toLocalStatus, toRequestTemplate } from '../remote-mapping';
 import { useDriverStore } from '../store';
 import { startOfWeek, summarizeWeek } from '../logic';
+import { calculatePassengerFare } from '@domain/engines/pricing';
 
 // Hoisted by Vitest above the imports.
 vi.mock('@/features/database/supabase', () => ({ supabase: null, isSupabaseConfigured: false }));
@@ -155,6 +156,37 @@ describe('driver actions against a fake database', () => {
     expect(entry?.passengers).toBe(1);
     expect(calls).toContain('route:route-1:{"status":"completed"}');
     expect(calls.filter((call) => call.startsWith('booking:b-2:'))).toEqual(['booking:b-2:REJECTED']);
+  });
+
+  it('plans the route again when a booking is accepted or cancelled, and the fares stay per km', async () => {
+    snapshot.routes = [route({ availableSeats: 3 })];
+    const planned = () => calls.filter((call) => call.startsWith('route:route-1:{"plannedPath"')).map((call) => (JSON.parse(call.slice('route:route-1:'.length)) as { plannedPath: unknown[] }).plannedPath);
+    await actions.refreshDriverData();
+    expect(planned()).toEqual([]);
+
+    await actions.acceptRequests(['b-1']);
+    await vi.waitFor(() => expect(planned()).toHaveLength(1));
+    // Route start, b-1's pickup and drop-off, route end.
+    expect(planned()[0]).toHaveLength(4);
+
+    snapshot.bookings.push(booking({ id: 'b-3', passengerId: 'p-3', passengerName: 'Дорж', pickup: { latitude: 47.9179, longitude: 106.89 }, dropoff: { latitude: 47.9185, longitude: 106.905 }, sharedKm: 1.2 }));
+    await actions.refreshDriverData();
+    await actions.acceptRequests(['b-3']);
+    await vi.waitFor(() => expect(planned()).toHaveLength(2));
+    expect(planned()[1]).toHaveLength(6);
+
+    // The passenger cancels: the next read plans the route for b-1 alone.
+    snapshot.bookings = snapshot.bookings.map((item) => (item.id === 'b-3' ? { ...item, status: 'CANCELLED' } : item));
+    await actions.refreshDriverData();
+    await vi.waitFor(() => expect(planned()).toHaveLength(3));
+    expect(planned()[2]).toEqual(planned()[0]);
+    // Nothing changed: no new plan.
+    await actions.refreshDriverData();
+    expect(planned()).toHaveLength(3);
+
+    // Re-ordering never moves a fare: 800₮ × the rider's own km (detours are free).
+    const b1 = useDriverStore.getState().requests.find((request) => request.id === 'b-1');
+    expect(calculatePassengerFare({ passengerCount: 1, sharedDistanceKm: b1?.sharedKm ?? 0, additionalDetourKm: b1?.detourKm ?? 0 }).farePerPassenger).toBe(1840);
   });
 
   it('lets the server decide about the boarding code', async () => {

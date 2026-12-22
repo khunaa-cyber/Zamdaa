@@ -8,7 +8,7 @@ import { ubLandmarks } from '@/features/maps/ub-landmarks';
 import { driverStartGeo, type RecurringRoute, type Weekday } from './fixtures';
 import { roadKm } from './remote-mapping';
 import { useDriverStore, type OfferInput, type PinResult } from './store';
-import { matrixLegCost, orderTrip, tripPoints } from './trip-plan';
+import { matrixLegCost, orderTrip, replanScope, ridersSignature, tripPoints } from './trip-plan';
 
 /**
  * Driver commands. In demo mode they only change the local store; after a
@@ -87,6 +87,7 @@ export async function refreshDriverData(): Promise<boolean> {
   const snapshot = await guarded(() => remote.fetchSnapshot(driverId));
   if (!snapshot) return false;
   store().hydrate(snapshot);
+  replanIfChanged();
   return true;
 }
 
@@ -188,7 +189,10 @@ export async function toggleRoute(routeId: string): Promise<void> {
 export async function acceptRequests(ids: readonly string[]): Promise<number> {
   const before = new Set(store().requests.filter((request) => request.status === 'accepted').map((request) => request.id));
   const count = store().acceptMany(ids);
-  if (!isRemote()) return count;
+  if (!isRemote()) {
+    replanIfChanged();
+    return count;
+  }
   const accepted = store().requests.filter((request) => request.status === 'accepted' && !before.has(request.id));
   let confirmed = 0;
   const failures: string[] = [];
@@ -202,6 +206,7 @@ export async function acceptRequests(ids: readonly string[]): Promise<number> {
   }
   await refreshDriverData();
   if (failures.length) store().setSync({ syncError: failures[0] });
+  replanIfChanged();
   return confirmed;
 }
 
@@ -218,21 +223,38 @@ export function startTrip(): boolean {
   return started;
 }
 
+let plannedSignature = '';
+let planRun = 0;
+
+/** Plans again when the riders to serve changed (a booking accepted, cancelled, or a no-show). */
+function replanIfChanged(): void {
+  const signature = ridersSignature(store());
+  if (signature === plannedSignature) return;
+  void planTrip();
+}
+
 /**
- * Orders the trip's pickups and drop-offs with the domain sequencer, on road
- * times from Google's route matrix (straight line × 1.3 without a key), then
- * gets the road path through them and saves it as the route's planned_polyline.
- * Any failure leaves the order buildStops gave, so the driver is never blocked.
+ * Orders the riders' pickups and drop-offs with the domain sequencer (Dijkstra
+ * over the trip's states), on road times from Google's route matrix (straight
+ * line × 1.3 at 22 km/h without a key or when it fails), then gets the road
+ * path through them and saves it as the route's planned_polyline. Runs when
+ * the trip starts and whenever a booking is accepted or cancelled; mid-trip it
+ * plans from the car's position with the riders on board. Any failure leaves
+ * the current order, so the driver is never blocked.
  */
 export async function planTrip(): Promise<void> {
-  const trip = store().trip;
-  if (!trip) return;
-  const route = store().routes.find((item) => item.id === trip.routeId);
-  const riderIds = new Set(trip.stops.map((stop) => stop.requestId));
-  const riders = store().requests.filter((request) => riderIds.has(request.id));
-  const origin = route?.fromGeo ?? route?.remote?.origin ?? null;
+  const scope = replanScope(store());
+  plannedSignature = ridersSignature(store());
+  const run = ++planRun;
+  // Before the trip a plan is only worth making to save it with the route.
+  if (!scope || (!store().trip && !isRemote())) return;
+  const route = store().routes.find((item) => item.id === scope.routeId);
+  const wanted = new Set(scope.riderIds);
+  const riders = store().requests.filter((request) => wanted.has(request.id));
+  const routeStart = route?.fromGeo ?? route?.remote?.origin ?? null;
   const destination = route?.toGeo ?? route?.remote?.destination ?? null;
-  if (!route || !origin || !destination) return;
+  if (!route || !routeStart || !destination || riders.length === 0) return;
+  const origin = scope.midTrip ? await getCurrentPoint().catch(() => routeStart) : routeStart;
   const { keys, points } = tripPoints(origin, destination, riders);
   const estimate = estimatedLegCost(points);
   let cost = estimate;
@@ -243,7 +265,7 @@ export async function planTrip(): Promise<void> {
       // The estimate still gives a sound order.
     }
   }
-  const plan = orderTrip(riders, cost, route.seats);
+  const plan = orderTrip(riders, cost, route.seats, scope.onboard);
   if (!plan) return;
   let path: GeoPoint[] = [origin, ...plan.stops, destination];
   if (hasGoogleMapsApiKey()) {
@@ -254,9 +276,9 @@ export async function planTrip(): Promise<void> {
       // Straight lines between the stops still show the order.
     }
   }
-  // The driver may have finished or restarted meanwhile.
-  if (store().trip?.startedAt !== trip.startedAt) return;
-  store().applyPlan(plan.stopIds, path);
+  // A newer plan started meanwhile, or the trip ended.
+  if (run !== planRun) return;
+  if (store().trip) store().applyPlan(plan.stopIds, path);
   if (!isRemote()) return;
   // Saving the plan is a convenience: a failure (offline, or a database that
   // doesn't have planned_polyline yet) must not show the driver an error.
@@ -282,6 +304,7 @@ export async function verifyPickupPin(stopId: string, pin: string): Promise<PinR
 export async function markNoShow(stopId: string): Promise<void> {
   const bookingId = store().trip?.stops.find((stop) => stop.id === stopId)?.requestId;
   store().markNoShow(stopId);
+  replanIfChanged();
   // The database gives the seat back when the booking leaves ACCEPTED.
   if (bookingId) await write(() => remote.setBookingStatus(bookingId, 'CANCELLED', 'no_show'));
 }

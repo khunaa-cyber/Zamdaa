@@ -14,6 +14,8 @@
  * distance along the driver's path, or `estimatedLegCost` offline).
  */
 
+import { shortestPath } from './graph-search';
+
 export type LatLng = { latitude: number; longitude: number };
 export type Leg = { km: number; minutes: number };
 export type StopKind = 'pickup' | 'dropoff';
@@ -28,6 +30,12 @@ export type SequenceOptions = {
   maxDetourKm: number;
   /** A rider's time in the car may be at most `factor` × the direct drive + `extraMinutes`. */
   rideLimit?: { factor: number; extraMinutes: number };
+  /**
+   * Riders already in the car when the plan starts (a re-plan mid-trip, with
+   * 'start' at the car's position): only their drop-off is left to serve and
+   * their ride-time limit no longer applies.
+   */
+  onboard?: readonly string[];
 };
 
 export const MAX_RIDERS = 3;
@@ -111,8 +119,11 @@ export function feasibleOrders(riders: readonly Rider[], seats: number): { rider
   return orders;
 }
 
-/** The fastest valid order for these riders, or why there is none. */
-export function bestSequence(riders: readonly Rider[], cost: LegCost, options: SequenceOptions): SequenceResult {
+/**
+ * The fastest valid order by trying every one of them. Kept as the reference
+ * the graph search (`bestSequence`) is tested against; it ignores `onboard`.
+ */
+export function bestSequenceByEnumeration(riders: readonly Rider[], cost: LegCost, options: SequenceOptions): SequenceResult {
   if (riders.length > MAX_RIDERS) return { ok: false, reason: 'too_many_riders' };
   const limit = options.rideLimit ?? RIDE_TIME_LIMIT;
   const direct = cost('start', 'end');
@@ -168,6 +179,159 @@ export function bestSequence(riders: readonly Rider[], cost: LegCost, options: S
   }
   if (best) return { ok: true, plan: best };
   return { ok: false, reason: withinRideTime ? 'detour' : 'ride_time' };
+}
+
+type SearchState = {
+  at: StopKey;
+  picked: number;
+  dropped: number;
+  load: number;
+  km: number;
+  minutes: number;
+  /** Minutes at which each rider boarded; -Infinity for riders on board from the start. */
+  boardedAt: readonly number[];
+  /** The rider index chosen at each step: the order the enumeration would meet this path in. */
+  rank: readonly number[];
+  stops: readonly SequencedStop[];
+  timings: readonly RiderTiming[];
+};
+
+function compareRank(a: readonly number[], b: readonly number[]): number {
+  const length = Math.min(a.length, b.length);
+  for (let index = 0; index < length; index += 1) if (a[index] !== b[index]) return a[index] - b[index];
+  return a.length - b.length;
+}
+
+/**
+ * The fastest valid order for these riders, or why there is none.
+ *
+ * Dijkstra over the states of the trip: where the car is, who has been picked
+ * up and who dropped off. Edges are the legs `cost` gives (Google's matrix or
+ * the estimate), weighted by minutes. Pickup-before-dropoff and the seats are
+ * built into which edges exist; the ride-time limit prunes an edge, and the
+ * detour cap prunes the last leg to 'end'. A label is kept unless another one
+ * at the same state is no slower, no longer, and boarded everyone in the car
+ * no earlier, so the first plan to reach 'end' is the fastest valid one, the
+ * same answer `bestSequenceByEnumeration` finds by trying every order.
+ * No A* heuristic: road times need not obey the triangle inequality, so no
+ * cheap bound is safe to use.
+ */
+export function bestSequence(riders: readonly Rider[], cost: LegCost, options: SequenceOptions): SequenceResult {
+  if (riders.length > MAX_RIDERS) return { ok: false, reason: 'too_many_riders' };
+  if (riders.some((rider) => seatsOf(rider) > options.seats)) return { ok: false, reason: 'no_seats' };
+  const onboard = new Set(options.onboard ?? []);
+  const startLoad = riders.reduce((sum, rider) => sum + (onboard.has(rider.id) ? seatsOf(rider) : 0), 0);
+  if (startLoad > options.seats) return { ok: false, reason: 'no_seats' };
+  const within = searchSequence(riders, cost, options, onboard, options.maxDetourKm);
+  if (within) return { ok: true, plan: within };
+  if (Number.isFinite(options.maxDetourKm) && searchSequence(riders, cost, options, onboard, Number.POSITIVE_INFINITY)) return { ok: false, reason: 'detour' };
+  return { ok: false, reason: 'ride_time' };
+}
+
+function searchSequence(riders: readonly Rider[], cost: LegCost, options: SequenceOptions, onboard: ReadonlySet<string>, maxDetourKm: number): StopSequence | null {
+  const limit = options.rideLimit ?? RIDE_TIME_LIMIT;
+  const legs = cachedLegCost(cost);
+  const direct = legs('start', 'end');
+  const everyone = (1 << riders.length) - 1;
+  const onboardMask = riders.reduce((mask, rider, index) => (onboard.has(rider.id) ? mask | (1 << index) : mask), 0);
+  const directRide = riders.map((rider) => (onboard.has(rider.id) ? 0 : legs(stopKey(rider.id, 'pickup'), stopKey(rider.id, 'dropoff')).minutes));
+  const start: SearchState = {
+    at: 'start',
+    picked: onboardMask,
+    dropped: 0,
+    load: riders.reduce((sum, rider, index) => sum + (onboardMask & (1 << index) ? seatsOf(rider) : 0), 0),
+    km: 0,
+    minutes: 0,
+    boardedAt: riders.map((_, index) => (onboardMask & (1 << index) ? Number.NEGATIVE_INFINITY : 0)),
+    rank: [],
+    stops: [],
+    timings: [],
+  };
+
+  const result = shortestPath<SearchState>({
+    start,
+    key: (state) => `${state.at}|${state.picked}|${state.dropped}`,
+    isGoal: (state) => state.at === 'end',
+    neighbors: (state) => {
+      if (state.at === 'end') return [];
+      if (state.dropped === everyone) {
+        const leg = legs(state.at, 'end');
+        const km = state.km + leg.km;
+        if (km - direct.km > maxDetourKm + 1e-9) return [];
+        return [{ to: { ...state, at: 'end', km, minutes: state.minutes + leg.minutes }, cost: leg.minutes }];
+      }
+      const edges: { to: SearchState; cost: number }[] = [];
+      riders.forEach((rider, index) => {
+        const bit = 1 << index;
+        if (state.dropped & bit) return;
+        const kind: StopKind = state.picked & bit ? 'dropoff' : 'pickup';
+        if (kind === 'pickup' && state.load + seatsOf(rider) > options.seats) return;
+        const key = stopKey(rider.id, kind);
+        const leg = legs(state.at, key);
+        const km = state.km + leg.km;
+        const minutes = state.minutes + leg.minutes;
+        const stop: SequencedStop = { riderId: rider.id, kind, key, atKm: round(km), atMinutes: round(minutes, 1) };
+        let timings = state.timings;
+        if (kind === 'dropoff' && !(onboardMask & bit)) {
+          const rideMinutes = minutes - state.boardedAt[index];
+          const limitMinutes = directRide[index] * limit.factor + limit.extraMinutes;
+          if (rideMinutes > limitMinutes + 1e-9) return;
+          timings = [...timings, { riderId: rider.id, rideMinutes: round(rideMinutes, 1), directMinutes: round(directRide[index], 1), limitMinutes: round(limitMinutes, 1) }];
+        }
+        edges.push({
+          cost: leg.minutes,
+          to: {
+            at: key,
+            picked: state.picked | bit,
+            dropped: kind === 'dropoff' ? state.dropped | bit : state.dropped,
+            load: state.load + (kind === 'pickup' ? seatsOf(rider) : -seatsOf(rider)),
+            km,
+            minutes,
+            boardedAt: kind === 'pickup' ? state.boardedAt.map((value, at) => (at === index ? minutes : value)) : state.boardedAt,
+            rank: [...state.rank, index],
+            stops: [...state.stops, stop],
+            timings,
+          },
+        });
+      });
+      return edges;
+    },
+    dominates: (a, b) => {
+      const x = a.state;
+      const y = b.state;
+      if (a.cost > b.cost + 1e-9 || x.km > y.km + 1e-9) return false;
+      const inCar = x.picked & ~x.dropped;
+      for (let index = 0; index < riders.length; index += 1) if (inCar & (1 << index) && x.boardedAt[index] < y.boardedAt[index] - 1e-9) return false;
+      const strictly = a.cost < b.cost - 1e-9 || x.km < y.km - 1e-9 || riders.some((_, index) => inCar & (1 << index) && x.boardedAt[index] > y.boardedAt[index] + 1e-9);
+      return strictly || compareRank(x.rank, y.rank) <= 0;
+    },
+    tieBreak: (a, b) => compareRank(a.rank, b.rank),
+  });
+  if (!result.found) return null;
+  const end = result.path[result.path.length - 1];
+  return {
+    stops: [...end.stops],
+    totalKm: round(end.km),
+    totalMinutes: round(end.minutes, 1),
+    directKm: round(direct.km),
+    directMinutes: round(direct.minutes, 1),
+    detourKm: round(Math.max(0, end.km - direct.km)),
+    riders: [...end.timings],
+  };
+}
+
+/** Asks `cost` once per pair of stops; later asks reuse the answer (one cache per plan). */
+export function cachedLegCost(cost: LegCost): LegCost {
+  const seen = new Map<string, Leg>();
+  return (from, to) => {
+    const key = `${from}>${to}`;
+    let leg = seen.get(key);
+    if (!leg) {
+      leg = cost(from, to);
+      seen.set(key, leg);
+    }
+    return leg;
+  };
 }
 
 export type StopPlan = {

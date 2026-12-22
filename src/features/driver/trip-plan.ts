@@ -30,9 +30,9 @@ export function matrixLegCost(keys: readonly StopKey[], matrix: readonly (readon
  * plan. The server has already checked seats and detours, so the fastest valid
  * order is taken without a detour cap.
  */
-export function orderTrip(riders: readonly Rider[], cost: LegCost, seats: number): { stopIds: string[]; stops: GeoPoint[]; detourKm: number } | null {
+export function orderTrip(riders: readonly Rider[], cost: LegCost, seats: number, onboard: readonly string[] = []): { stopIds: string[]; stops: GeoPoint[]; detourKm: number } | null {
   if (riders.length === 0 || riders.length > MAX_RIDERS) return null;
-  const result = bestSequence(riders.map((rider) => ({ id: rider.id })), cost, { seats: Math.max(seats, riders.length), maxDetourKm: Number.POSITIVE_INFINITY });
+  const result = bestSequence(riders.map((rider) => ({ id: rider.id })), cost, { seats: Math.max(seats, riders.length), maxDetourKm: Number.POSITIVE_INFINITY, onboard });
   if (!result.ok) return null;
   const byId = new Map(riders.map((rider) => [rider.id, rider]));
   return {
@@ -43,4 +43,39 @@ export function orderTrip(riders: readonly Rider[], cost: LegCost, seats: number
     }),
     detourKm: result.plan.detourKm,
   };
+}
+
+type PlanRequest = { id: string; status: string; routeId: string };
+type PlanStop = { requestId: string; kind: 'pickup' | 'dropoff'; status: string };
+const ahead = (stop: PlanStop) => stop.status === 'pending' || stop.status === 'arrived';
+
+/**
+ * Who the next plan has to serve. Before the trip: everyone accepted on the
+ * route. During it: riders with a stop still ahead, those already picked up
+ * (`onboard`) needing only their drop-off. `midTrip` means some stop has been
+ * served, so the plan must start where the car is, not at the route's start.
+ */
+export function replanScope(state: { trip: { routeId: string; stops: readonly PlanStop[] } | null; requests: readonly PlanRequest[] }): { routeId: string; riderIds: string[]; onboard: string[]; midTrip: boolean } | null {
+  if (state.trip) {
+    const riderIds = [...new Set(state.trip.stops.filter(ahead).map((stop) => stop.requestId))];
+    const onboard = riderIds.filter((id) => state.trip?.stops.some((stop) => stop.requestId === id && stop.kind === 'pickup' && !ahead(stop)));
+    return { routeId: state.trip.routeId, riderIds, onboard, midTrip: state.trip.stops.some((stop) => !ahead(stop)) };
+  }
+  const accepted = state.requests.filter((request) => request.status === 'accepted');
+  if (accepted.length === 0) return null;
+  const routeId = accepted[0].routeId;
+  return { routeId, riderIds: accepted.filter((request) => request.routeId === routeId).map((request) => request.id), onboard: [], midTrip: false };
+}
+
+/**
+ * Changes when a booking is accepted or cancelled (or a rider is a no-show),
+ * not when a stop is served: serving stops in the planned order keeps it best.
+ */
+export function ridersSignature(state: { trip: { routeId: string; stops: readonly PlanStop[] } | null; requests: readonly PlanRequest[] }): string {
+  if (state.trip) {
+    const riding = state.trip.stops.filter((stop) => stop.status !== 'no_show' && stop.status !== 'skipped').map((stop) => stop.requestId);
+    return `trip|${state.trip.routeId}|${[...new Set(riding)].sort().join(',')}`;
+  }
+  const scope = replanScope(state);
+  return scope ? `before|${scope.routeId}|${[...scope.riderIds].sort().join(',')}` : '';
 }
