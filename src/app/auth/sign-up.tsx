@@ -10,6 +10,7 @@ import { AppText } from '@/components/ui/AppText';
 import { type FieldErrors, type SignUpInput, validateSignUp } from '@/features/auth/schema';
 import { signUpWithEmail } from '@/features/auth/service';
 import { useAuthStore } from '@/features/auth/store';
+import { DEMO_ALLOWED } from '@/features/demo/guard';
 import { spacing } from '@/theme/tokens';
 
 export default function SignUpScreen() {
@@ -66,13 +67,13 @@ export default function SignUpScreen() {
             <AppText tone="secondary">Бүртгэлтэй юу?</AppText>
             <TextLink label="Нэвтрэх" onPress={() => router.replace('/auth/sign-in')} />
           </View>
-          <AppButton title="Демо горимоор үргэлжлүүлэх" variant="ghost" onPress={enterDemo} />
+          {DEMO_ALLOWED ? <AppButton title="Демо горимоор үргэлжлүүлэх" variant="ghost" onPress={enterDemo} /> : null}
         </>
       )}>
       <AppText size={20} weight="900">Бүртгүүлэх</AppText>
       {formError ? <FormMessage tone="error" message={formError} /> : null}
-      <AppInput label="Овог нэр" value={form.fullName} onChangeText={(value) => update('fullName', value)} placeholder="Жишээ: Сараа" autoCapitalize="words" autoComplete="name" maxLength={40} error={errors.fullName} />
-      <AppInput label="И-мэйл" value={form.email} onChangeText={(value) => update('email', value)} placeholder="name@example.com" keyboardType="email-address" autoCapitalize="none" autoComplete="email" textContentType="emailAddress" error={errors.email} />
+      <AppInput label="Овог нэр" value={form.fullName} onChangeText={(value) => update('fullName', value)} placeholder="Нэрээ оруулна уу" autoCapitalize="words" autoComplete="name" maxLength={40} error={errors.fullName} />
+      <AppInput label="И-мэйл" value={form.email} onChangeText={(value) => update('email', value)} placeholder="И-мэйлээ оруулна уу" keyboardType="email-address" autoCapitalize="none" autoComplete="email" textContentType="emailAddress" error={errors.email} />
       <AppInput label="Нууц үг" value={form.password} onChangeText={(value) => update('password', value)} placeholder="8+ тэмдэгт, үсэг ба тоо" secureTextEntry autoCapitalize="none" autoComplete="new-password" textContentType="newPassword" error={errors.password} />
       <AppInput label="Нууц үг давтах" value={form.confirmPassword} onChangeText={(value) => update('confirmPassword', value)} placeholder="Нууц үгээ дахин оруулна уу" secureTextEntry autoCapitalize="none" autoComplete="new-password" textContentType="newPassword" onSubmitEditing={submit} error={errors.confirmPassword} />
       <AppButton title="Бүртгүүлэх" onPress={submit} loading={submitting} />

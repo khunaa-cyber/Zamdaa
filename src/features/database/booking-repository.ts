@@ -118,7 +118,7 @@ export function passengerBookingFromRow(raw: unknown, pin: string | null = null,
 }
 
 function client() {
-  if (!supabase) throw new Error('Supabase тохируулаагүй байна.');
+  if (!supabase) throw new Error('Сервертэй холбогдох тохиргоо дутуу байна.');
   return supabase;
 }
 
@@ -201,6 +201,26 @@ export async function fetchActiveBooking(passengerId: string): Promise<Passenger
   if (!booking || !isStale(booking)) return booking;
   await expireStaleRequests().catch(() => undefined);
   return readActiveBooking(passengerId);
+}
+
+/**
+ * The booking the home screen talks about: the unfinished one, or else the
+ * latest request that ended within `endedWithinMs` (declined, unanswered or
+ * cancelled), so the passenger sees what happened and can search again.
+ */
+export async function fetchHomeBooking(passengerId: string, endedWithinMs: number, now = Date.now()): Promise<PassengerBooking | null> {
+  const active = await fetchActiveBooking(passengerId);
+  if (active) return active;
+  const { data, error } = await client()
+    .from('bookings')
+    .select(COLUMNS)
+    .eq('passenger_id', passengerId)
+    .in('status', ['REJECTED', 'EXPIRED', 'CANCELLED'])
+    .gte('updated_at', new Date(now - endedWithinMs).toISOString())
+    .order('updated_at', { ascending: false })
+    .limit(1);
+  if (error) throw new Error(`Захиалга уншиж чадсангүй: ${error.message}`);
+  return data.length ? passengerBookingFromRow(data[0]) : null;
 }
 
 export async function fetchFinishedBookings(passengerId: string): Promise<PassengerBooking[]> {

@@ -25,6 +25,7 @@ import { confirmAction, showNotice } from '@/features/ui/dialogs';
 import { finishFlow } from '@/features/ui/navigation';
 import { formatMnt } from '@/features/ui/format';
 import { colors, radii, spacing } from '@/theme/tokens';
+import { plainError } from '@/features/ui/errors';
 
 const statusText: Record<PassengerBooking['status'], { title: string; detail: string }> = {
   REQUESTED: { title: 'Жолоочийн хариуг хүлээж байна', detail: 'Жолооч зөвшөөрмөгц энд шууд харагдана.' },
@@ -116,7 +117,7 @@ function RideDetails({ booking, offline }: { booking: PassengerBooking; offline:
       const cancelled = await cancelBooking(booking.id);
       if (!cancelled) void showNotice('Цуцлах боломжгүй', 'Захиалгын төлөв өөрчлөгдсөн байна.');
     } catch (error) {
-      void showNotice('Цуцалж чадсангүй', error instanceof Error ? error.message : 'Дахин оролдоно уу.');
+      void showNotice('Цуцалж чадсангүй', error instanceof Error ? plainError(error.message) : 'Дахин оролдоно уу.');
     }
     await Promise.all([queryClient.invalidateQueries({ queryKey: ['booking', booking.id] }), queryClient.invalidateQueries({ queryKey: ['active-booking'] })]);
     setCancelling(false);

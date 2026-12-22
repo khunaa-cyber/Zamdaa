@@ -21,6 +21,7 @@ import { useDriverStore } from '@/features/driver/store';
 import { goBack } from '@/features/ui/navigation';
 import { formatMnt } from '@/features/ui/format';
 import { driverColors as c } from '@/theme/tokens';
+import { plainError } from '@/features/ui/errors';
 
 const DEFAULT_ROUTE_KM = 12;
 const TYPICAL_SHARED_KM = 6;
@@ -152,7 +153,7 @@ function QuickOfferEditor() {
           label="Хаашаа явах вэ?"
           icon="pin"
           value={destination}
-          placeholder="Жишээ нь: Зайсан, Нарантуул"
+          placeholder="Очих газраа бичнэ үү"
           near={driverLocation}
           selected={Boolean(destPlace)}
           onChangeText={(value) => { setDestination(value); setDestPlace(null); setError(undefined); }}
@@ -338,7 +339,7 @@ function RecurringRouteEditor({ id }: { id?: string }) {
           label="Хаашаа"
           icon="pin"
           value={to}
-          placeholder="Жишээ нь: Нарантуул, Сүхбаатарын талбай"
+          placeholder="Газрын нэр бичнэ үү"
           near={fromPlace?.location ?? driverLocation}
           selected={Boolean(toPlace)}
           onFocus={() => setMapTarget('to')}
@@ -351,7 +352,7 @@ function RecurringRouteEditor({ id }: { id?: string }) {
             <Text style={styles.label}>Явах зам</Text>
             <Text style={styles.helper}>Зорчигчид таны сонгосон зам дээр алхаж ирж сууна. Зам тань өөрчлөгдөхгүй.</Text>
             {optionsQuery.isPending ? <Text style={styles.helper}>Боломжит замуудыг тооцоолж байна…</Text> : null}
-            {optionsQuery.isError ? <Text style={[styles.helper, styles.errorText]}>{optionsQuery.error.message}</Text> : null}
+            {optionsQuery.isError ? <Text style={[styles.helper, styles.errorText]}>{plainError(optionsQuery.error.message)}</Text> : null}
             <View style={styles.routeOptions}>
               {routeOptions.map((option, index) => (
                 <RouteOptionCard key={option.key} option={option} letter={String.fromCharCode(65 + index)} selected={option === chosen} onPress={() => setChosenRoute(index)} />

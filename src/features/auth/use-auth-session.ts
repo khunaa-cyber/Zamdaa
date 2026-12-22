@@ -3,6 +3,7 @@ import * as Linking from 'expo-linking';
 import { AppState, Platform } from 'react-native';
 
 import { isSupabaseConfigured, supabase } from '@/features/database/supabase';
+import { DEMO_ALLOWED } from '@/features/demo/guard';
 import { useAuthStore } from './store';
 import { isEmailConfirmationUrl } from './email-confirmation';
 import { clearEmailConfirmationUrl } from './email-redirect';
@@ -16,7 +17,8 @@ export function useAuthSession(): void {
   useEffect(() => {
     const client = supabase;
     if (!client || !isSupabaseConfigured) {
-      enterDemo();
+      if (DEMO_ALLOWED) enterDemo();
+      else useAuthStore.setState({ status: 'unavailable', session: null });
       return;
     }
 

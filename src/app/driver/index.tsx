@@ -250,7 +250,7 @@ export default function DriverHomeScreen() {
             <View style={styles.rowBetween}>
               <View style={styles.grow}>
                 <Text style={driverText.h3}>{driverName} · өгөгдлийн сан</Text>
-                <Text style={driverText.small}>{user.email} · маршрут, захиалга Supabase-ээс уншигдаж байна</Text>
+                <Text style={driverText.small}>{user.email} · маршрут, захиалга таны бүртгэлээс уншигдаж байна</Text>
               </View>
               <Pressable accessibilityRole="button" accessibilityLabel="Гарах" onPress={() => void signOut()} style={styles.link}><Text style={styles.linkText}>Гарах</Text></Pressable>
             </View>

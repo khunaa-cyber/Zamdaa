@@ -19,12 +19,14 @@ import { showNotice } from '@/features/ui/dialogs';
 import { useCountdown } from '@/hooks/use-countdown';
 import { formatMnt } from '@/features/ui/format';
 import { colors, radii, spacing } from '@/theme/tokens';
+import { DemoOnly } from '@/components/ui/DemoOnly';
 
 const ARRIVAL_SECONDS = 240;
 
 export default function ActiveRideScreen() {
   const { booking } = useLocalSearchParams<{ booking?: string }>();
-  return booking ? <LiveRide bookingId={booking} /> : <DemoRide />;
+  // Without a booking id only a guest's simulated ride exists; signed-in users never see it.
+  return booking ? <LiveRide bookingId={booking} /> : <DemoOnly title="Идэвхтэй аялал алга"><DemoRide /></DemoOnly>;
 }
 
 /** Simulated ride, used only when no Supabase project is configured. */

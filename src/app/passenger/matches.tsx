@@ -22,6 +22,7 @@ import { useUserId } from '@/features/passenger/use-booking';
 import { showNotice } from '@/features/ui/dialogs';
 import { formatMnt } from '@/features/ui/format';
 import { colors, radii, spacing } from '@/theme/tokens';
+import { plainError } from '@/features/ui/errors';
 
 function clockIn(minutes: number, now = new Date()): string {
   const at = new Date(now.getTime() + minutes * 60_000);
@@ -134,7 +135,7 @@ export default function MatchesScreen() {
       void queryClient.invalidateQueries({ queryKey: ['active-booking'] });
       router.replace({ pathname: '/passenger/active', params: { booking: bookingId } });
     } catch (error) {
-      setBookingError(error instanceof Error ? error.message : 'Захиалга үүсгэж чадсангүй.');
+      setBookingError(error instanceof Error ? plainError(error.message) : 'Захиалга үүсгэж чадсангүй.');
       void query.refetch();
     } finally {
       setSending(false);

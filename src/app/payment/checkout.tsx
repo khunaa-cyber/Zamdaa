@@ -10,7 +10,10 @@ import { ScreenContainer } from '@/components/ui/ScreenContainer';
 import { ScreenHeader } from '@/components/ui/ScreenHeader';
 import type { DemoPaymentMethod } from '@/features/demo/fixtures';
 import { findDemoDriver, quoteTrip } from '@/features/demo/selectors';
+import { NothingToPay } from '@/components/payment/NothingToPay';
+import { useAuthStore } from '@/features/auth/store';
 import { useDemoStore } from '@/features/demo/store';
+import { hasTripToPay } from '@/features/passenger/trip-to-pay';
 import { confirmAction } from '@/features/ui/dialogs';
 import { formatMnt } from '@/features/ui/format';
 import { colors, radii, spacing } from '@/theme/tokens';
@@ -21,6 +24,13 @@ const methods: readonly { value: DemoPaymentMethod; title: string; description: 
 ] as const;
 
 export default function PaymentScreen() {
+  const status = useAuthStore((state) => state.status);
+  const selectedDriverId = useDemoStore((state) => state.selectedDriver?.id ?? null);
+  if (!hasTripToPay(status, selectedDriverId)) return <NothingToPay title="Төлбөр" />;
+  return <PaymentScreenContent />;
+}
+
+function PaymentScreenContent() {
   const method = useDemoStore((state) => state.paymentMethod);
   const selectedDriver = useDemoStore((state) => state.selectedDriver);
   const setPaymentMethod = useDemoStore((state) => state.setPaymentMethod);

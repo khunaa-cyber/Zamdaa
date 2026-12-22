@@ -64,7 +64,7 @@ function EditProfileForm({ details, savesToAccount }: { details: ProfileDetails;
             label="Овог нэр"
             value={fullName}
             onChangeText={(value) => { setFullName(value); setErrors((prev) => ({ ...prev, fullName: undefined })); }}
-            placeholder="Жишээ: Сараа"
+            placeholder="Нэрээ оруулна уу"
             autoCapitalize="words"
             maxLength={40}
             error={errors.fullName}
@@ -73,14 +73,14 @@ function EditProfileForm({ details, savesToAccount }: { details: ProfileDetails;
             label="Утасны дугаар"
             value={phone}
             onChangeText={(value) => { setPhone(value); setErrors((prev) => ({ ...prev, phone: undefined })); }}
-            placeholder="9911 2233 (заавал биш)"
+            placeholder="Утасны дугаар (заавал биш)"
             keyboardType="phone-pad"
             maxLength={13}
             error={errors.phone}
           />
           <AppText size={11} tone="secondary">
             {savesToAccount
-              ? 'Таны бүртгэлд (Supabase) хадгалагдана. Утасны дугаарыг SMS-ээр баталгаажуулахгүй.'
+              ? 'Таны бүртгэлд хадгалагдана. Утасны дугаарыг SMS-ээр баталгаажуулахгүй.'
               : 'Демо горим: засвар зөвхөн энэ төхөөрөмж дээр түр хадгалагдана.'}
           </AppText>
           <View style={styles.genderBlock}>

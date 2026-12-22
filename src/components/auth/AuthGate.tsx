@@ -54,6 +54,14 @@ export function AuthGate() {
     if (status === 'signedIn' || status === 'demo') restoreDriverApproval();
   }, [status, userId]);
 
+  if (status === 'unavailable') {
+    return (
+      <View style={styles.overlay} accessibilityRole="alert">
+        <AppText size={18} weight="900">Апп тохируулагдаагүй байна</AppText>
+        <AppText tone="secondary" style={styles.center}>Сервертэй холбогдох тохиргоо дутуу тул одоогоор ашиглах боломжгүй. Дараа дахин оролдоно уу.</AppText>
+      </View>
+    );
+  }
   if (status !== 'loading') return null;
   return (
     <View style={styles.overlay} accessibilityLabel="Нэвтрэлт шалгаж байна">
@@ -64,5 +72,6 @@ export function AuthGate() {
 }
 
 const styles = StyleSheet.create({
+  center: { textAlign: 'center', paddingHorizontal: spacing.xl },
   overlay: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, alignItems: 'center', justifyContent: 'center', gap: spacing.md, backgroundColor: colors.background },
 });

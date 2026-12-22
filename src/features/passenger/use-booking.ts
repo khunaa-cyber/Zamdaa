@@ -2,7 +2,8 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect } from 'react';
 
 import { useAuthStore } from '@/features/auth/store';
-import { fetchActiveBooking, fetchBooking, isStale, type PassengerBooking } from '@/features/database/booking-repository';
+import { ENDED_VISIBLE_MS } from './booking-status';
+import { fetchActiveBooking, fetchBooking, fetchHomeBooking, isStale, type PassengerBooking } from '@/features/database/booking-repository';
 import { expireStaleRequests, subscribeToBookings } from '@/features/database/realtime';
 
 /** Fallback when Realtime is not connected; changes normally arrive at once. */
@@ -42,6 +43,18 @@ export function useBooking(id: string) {
     },
     staleTime: 0,
     refetchInterval: ({ state }) => (state.data && isBookingEnded(state.data.status) ? false : POLL_MS),
+  });
+}
+
+/** The booking the home screen shows: unfinished, or one that just ended. */
+export function useHomeBooking() {
+  const userId = useUserId();
+  return useQuery({
+    queryKey: ['active-booking', 'home', userId],
+    queryFn: () => fetchHomeBooking(userId as string, ENDED_VISIBLE_MS),
+    enabled: userId !== null,
+    staleTime: 0,
+    refetchInterval: 10_000,
   });
 }
 

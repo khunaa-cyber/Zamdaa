@@ -153,10 +153,10 @@ function DriverRegistrationForm({ fullName: initialName, phone: initialPhone, ex
         <View style={styles.form}>
           {saveError ? <FormMessage tone="error" message={saveError} /> : null}
           <AppInput label="Овог нэр" value={fullName} onChangeText={(value) => { setFullName(value); clear('fullName'); }} autoCapitalize="words" maxLength={40} error={errors.fullName} />
-          <AppInput label="Утасны дугаар" value={phone} onChangeText={(value) => { setPhone(value); clear('phone'); }} placeholder="9911 2233" keyboardType="phone-pad" maxLength={13} error={errors.phone} />
-          <AppInput label="Машины марк, загвар" value={vehicleModel} onChangeText={(value) => { setVehicleModel(value); clear('vehicleModel'); }} placeholder="Жишээ: Toyota Prius 30 · Цагаан" maxLength={60} error={errors.vehicleModel} />
-          <AppInput label="Улсын дугаар" value={vehiclePlate} onChangeText={(value) => { setVehiclePlate(value); clear('vehiclePlate'); }} placeholder="1234УБА" autoCapitalize="characters" maxLength={10} error={errors.vehiclePlate} />
-          <AppInput label={`Зорчигчийн суудал (1–${MAX_SEATS})`} value={seats} onChangeText={(value) => { setSeats(value); clear('seats'); }} placeholder="3" keyboardType="number-pad" maxLength={1} error={errors.seats} />
+          <AppInput label="Утасны дугаар" value={phone} onChangeText={(value) => { setPhone(value); clear('phone'); }} placeholder="8 оронтой дугаар" keyboardType="phone-pad" maxLength={13} error={errors.phone} />
+          <AppInput label="Машины марк, загвар" value={vehicleModel} onChangeText={(value) => { setVehicleModel(value); clear('vehicleModel'); }} placeholder="Марк, загвар, өнгө" maxLength={60} error={errors.vehicleModel} />
+          <AppInput label="Улсын дугаар" value={vehiclePlate} onChangeText={(value) => { setVehiclePlate(value); clear('vehiclePlate'); }} placeholder="Дугаараа оруулна уу" autoCapitalize="characters" maxLength={10} error={errors.vehiclePlate} />
+          <AppInput label={`Зорчигчийн суудал (1–${MAX_SEATS})`} value={seats} onChangeText={(value) => { setSeats(value); clear('seats'); }} placeholder="Тоо" keyboardType="number-pad" maxLength={1} error={errors.seats} />
         </View>
         <AppButton title={existing ? 'Хадгалах' : 'Бүртгүүлээд жолооч болох'} onPress={() => void submit()} loading={saving} />
         <AppButton title="Дараа нь · Зорчигч руу буцах" variant="ghost" onPress={() => { setRole('passenger'); finishFlow('/'); }} />

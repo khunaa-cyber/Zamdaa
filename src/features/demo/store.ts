@@ -33,6 +33,7 @@ type DemoStore = {
     routeDetails?: RouteDetails | null,
   ) => void;
   setPickupPlace: (place: PlaceSuggestion) => void;
+  setDestinationPlace: (place: PlaceSuggestion | null) => void;
   setWomenOnly: (enabled: boolean) => void;
   selectDriver: (driver: DriverSummary) => void;
   setBookingStatus: (status: BookingStatus) => void;
@@ -66,6 +67,7 @@ export const useDemoStore = create<DemoStore>((set) => ({
   setRoute: (pickup, destination, departureTime, pickupPlace = null, destinationPlace = null, routeDetails = null) =>
     set({ pickup, destination, departureTime, pickupPlace, destinationPlace, routeDetails }),
   setPickupPlace: (pickupPlace) => set({ pickupPlace, pickup: pickupPlace.name }),
+  setDestinationPlace: (destinationPlace) => set({ destinationPlace, destination: destinationPlace?.name ?? '' }),
   setWomenOnly: (womenOnly) => set({ womenOnly }),
   selectDriver: (selectedDriver) =>
     set({ selectedDriver, settledFareMnt: null, bookingStatus: 'ACCEPTED' }),

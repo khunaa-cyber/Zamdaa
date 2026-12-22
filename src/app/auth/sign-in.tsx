@@ -10,6 +10,7 @@ import { AppText } from '@/components/ui/AppText';
 import { type FieldErrors, type SignInInput, validateSignIn } from '@/features/auth/schema';
 import { signInWithEmail } from '@/features/auth/service';
 import { useAuthStore } from '@/features/auth/store';
+import { DEMO_ALLOWED } from '@/features/demo/guard';
 import { spacing } from '@/theme/tokens';
 
 export default function SignInScreen() {
@@ -52,7 +53,7 @@ export default function SignInScreen() {
             <AppText tone="secondary">Бүртгэлгүй юу?</AppText>
             <TextLink label="Бүртгүүлэх" onPress={() => router.replace('/auth/sign-up')} />
           </View>
-          <AppButton title="Демо горимоор үргэлжлүүлэх" variant="ghost" onPress={enterDemo} />
+          {DEMO_ALLOWED ? <AppButton title="Демо горимоор үргэлжлүүлэх" variant="ghost" onPress={enterDemo} /> : null}
         </>
       )}>
       <AppText size={20} weight="900">Нэвтрэх</AppText>
@@ -62,7 +63,7 @@ export default function SignInScreen() {
         label="И-мэйл"
         value={email}
         onChangeText={(value) => { setEmail(value); setConfirmationEmail(null); setErrors((prev) => ({ ...prev, email: undefined })); }}
-        placeholder="name@example.com"
+        placeholder="И-мэйлээ оруулна уу"
         keyboardType="email-address"
         autoCapitalize="none"
         autoComplete="email"

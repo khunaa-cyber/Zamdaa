@@ -20,7 +20,7 @@ export function notificationFromRow(raw: unknown): AppNotification {
 }
 
 function client() {
-  if (!supabase) throw new Error('Supabase тохируулаагүй байна.');
+  if (!supabase) throw new Error('Сервертэй холбогдох тохиргоо дутуу байна.');
   return supabase;
 }
 
