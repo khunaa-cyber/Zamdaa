@@ -130,3 +130,15 @@ Supabase-ийн **Authentication → URL Configuration** хэсэгт:
 Баталгаажуулах имэйл ирэхгүй байвал **Authentication → Email / SMTP Settings** болон Auth логийг шалгана. Анхдагч илгээгчийн хүлээн авагч, давтамжийн хязгаар захидал хүрэхэд нөлөөлж болно; бодит хэрэглэгчдэд илгээхэд Supabase дээр баталгаажсан өөрийн SMTP илгээгчийг тохируулна. Аппын нийтэд ил байдаг түлхүүр эдгээр удирдлагын тохиргоог өөрчилж чадахгүй. Илгээх хүсэлт амжилттай болсон нь хүлээн авагчийн шуудангийн хайрцагт хүрснийг батлахгүй.
 
 Бүртгүүлсний дараах дэлгэц болон баталгаажаагүй бүртгэлээр нэвтрэх үед **Баталгаажуулах имэйл дахин авах** товч гарна. Дахин хүсэлт бүрийн дараа 60 секунд хүлээнэ. `/auth/callback` нь хуучин implicit холбоос, PKCE код болон `token_hash` холбоосыг шалгаж, Supabase-аас зөв сесс авсан үед нэвтрүүлнэ. Холбоосын нууц параметрийг браузерын хаягаас арилгана. Хүчингүй холбоосоор нэвтрүүлэхгүй; шинэ холбоос авах заавар харуулна.
+
+## How a passenger is matched to a route
+
+Routes are driver-first: the car follows `driver_routes.route_polyline` unchanged.
+
+1. **Saving the path.** The driver app gets the road path from Google Routes and simplifies it with Ramer–Douglas–Peucker (3 m tolerance, at most 400 points), so bends are kept. Without Google a straight line is saved.
+2. **Finding where to board and get off.** For each published route the passenger app builds a graph and runs Dijkstra (`src/features/passenger/ride-along.ts`, `src/features/maps/graph.ts`):
+   - nodes: the passenger's start, a point every ≤ 40 m along the path (plus the exact nearest points to the start and destination), the destination;
+   - edges: walk start → route point (within 1.5 km, and only where the passenger arrives before the car), ride route point → next point (forward only), walk route point → destination;
+   - cost: walking minutes × 2, riding minutes × 1, plus 2 minutes for boarding.
+   The cheapest path gives the boarding and alighting points. Routes are then ranked by walking plus arrival time.
+3. **The server checks it.** `request_ride` accepts the two points only if they lie on the path within 120 m and in driving order, and measures the shared distance along the path.
