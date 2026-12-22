@@ -1,4 +1,5 @@
 import { calculatePassengerFare, PRICING_PARAMETERS } from '@domain/engines/pricing';
+import { alongPathLegCost, bestSequence, MAX_RIDERS, stopKey } from '@domain/engines/stop-sequencer';
 
 import { distanceBetweenPointsKm } from '@/features/database/postgis';
 import type { GeoPoint } from '@/features/maps/types';
@@ -101,13 +102,25 @@ export type TripStop = {
   pinAttemptsLeft: number;
 };
 
-/** Pickups and drop-offs in route order (a pickup comes first at the same point). */
+/**
+ * Pickups and drop-offs in the order the car serves them. Up to three riders
+ * go through the domain stop sequencer (every pickup before its drop-off, the
+ * fastest order along the path); a larger car falls back to path order.
+ */
 export function buildStops(accepted: readonly RequestTemplate[]): TripStop[] {
   const stops: TripStop[] = accepted.flatMap((request) => [
     { id: `${request.id}:pickup`, requestId: request.id, kind: 'pickup' as const, label: request.pickup, passengerName: request.passengerName, position: request.pickupAt, status: 'pending' as const, arrivedAt: null, waitedMinutes: 0, pinAttemptsLeft: MAX_PIN_ATTEMPTS },
     { id: `${request.id}:dropoff`, requestId: request.id, kind: 'dropoff' as const, label: request.dropoff, passengerName: request.passengerName, position: request.dropoffAt, status: 'pending' as const, arrivedAt: null, waitedMinutes: 0, pinAttemptsLeft: MAX_PIN_ATTEMPTS },
   ]);
-  return stops.sort((a, b) => a.position - b.position || (a.kind === 'pickup' ? -1 : 1));
+  const byPosition = [...stops].sort((a, b) => a.position - b.position || (a.kind === 'pickup' ? -1 : 1));
+  if (accepted.length === 0 || accepted.length > MAX_RIDERS) return byPosition;
+  const along: Record<string, number> = { start: 0, end: 1 };
+  for (const stop of stops) along[stopKey(stop.requestId, stop.kind)] = stop.position;
+  // Positions are shares of the route; the server already checked seats and detour.
+  const result = bestSequence(accepted.map((request) => ({ id: request.id })), alongPathLegCost(along), { seats: accepted.length, maxDetourKm: Number.POSITIVE_INFINITY });
+  if (!result.ok) return byPosition;
+  const byKey = new Map(stops.map((stop) => [stopKey(stop.requestId, stop.kind), stop]));
+  return result.plan.stops.flatMap((stop) => byKey.get(stop.key) ?? []);
 }
 
 export function currentStop(stops: readonly TripStop[]): TripStop | null {

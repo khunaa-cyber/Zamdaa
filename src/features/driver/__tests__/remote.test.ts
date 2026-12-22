@@ -77,6 +77,18 @@ describe('database ↔ driver mapping', () => {
     expect(history[0]).toMatchObject({ passengers: 1, noShows: 1 });
     expect(history[0].earningsMnt).toBeGreaterThan(0);
   });
+
+  it('places stops by their distance along a curved road path, not straight from the start', () => {
+    // A U-shaped path: 2 km north, 1 km east, 2 km back south (5 km in all).
+    const north = (km: number) => km * 0.009;
+    const east = (km: number) => km * 0.01341;
+    const at = (eastKm: number, northKm: number) => ({ latitude: origin.latitude + north(northKm), longitude: origin.longitude + east(eastKm) });
+    const path = [at(0, 0), at(0, 2), at(1, 2), at(1, 0)];
+    // Boards on the way up, gets off near the end: close to the start in a straight line.
+    const request = toRequestTemplate(booking({ pickup: at(0, 1.5), dropoff: at(1, 0.2) }), route({ path }));
+    expect(request.pickupAt).toBeCloseTo(0.3, 2);
+    expect(request.dropoffAt).toBeCloseTo(0.96, 2);
+  });
 });
 
 describe('driver actions against a fake database', () => {

@@ -47,6 +47,15 @@ describe('driver logic', () => {
     expect(currentStop(stops)?.id).toBe('req-naraa:pickup');
   });
 
+  it('orders stops with the sequencer: path order, each pickup before its drop-off', () => {
+    const rider = (id: string, pickupAt: number, dropoffAt: number) => ({ ...saraa, id, pickupAt, dropoffAt });
+    const stops = buildStops([rider('c', 0.6, 0.9), rider('a', 0.1, 0.7), rider('b', 0.3, 0.4)]);
+    expect(stops.map((stop) => `${stop.requestId}:${stop.kind}`)).toEqual(['a:pickup', 'b:pickup', 'b:dropoff', 'c:pickup', 'a:dropoff', 'c:dropoff']);
+    // Four riders are past the sequencer's limit: plain path order.
+    const four = buildStops([rider('d', 0.5, 0.8), rider('c', 0.6, 0.9), rider('a', 0.1, 0.7), rider('b', 0.3, 0.4)]);
+    expect(four.map((stop) => stop.position)).toEqual([...four.map((stop) => stop.position)].sort((x, y) => x - y));
+  });
+
   it('charges waiting only after 3 free minutes', () => {
     expect(waitingFeeMnt(saraa, 1, 2.5)).toBe(0);
     expect(waitingFeeMnt(saraa, 1, 5.2)).toBeGreaterThan(0);

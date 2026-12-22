@@ -96,6 +96,18 @@ function project(path: readonly GeoPoint[], lengths: readonly number[], target: 
   return best;
 }
 
+/**
+ * How far along the path (0 at its start, 1 at its end) the point nearest to
+ * `point` lies; null for a path with no length. Orders a driver's stops.
+ */
+export function positionAlongPath(path: readonly GeoPoint[], point: GeoPoint): number | null {
+  if (path.length < 2) return null;
+  const lengths = segmentLengths(path, path[0]);
+  const total = lengths.reduce((sum, length) => sum + length, 0);
+  const nearest = project(path, lengths, point);
+  return nearest && total > 0 ? nearest.alongM / total : null;
+}
+
 const walkMinutes = (meters: number) => Math.max(1, Math.round((meters / 1000 / WALK_SPEED_KMH) * 60));
 
 /**

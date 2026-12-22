@@ -3,6 +3,7 @@ import { PRICING_PARAMETERS } from '@domain/engines/pricing';
 import type { BookingStatus, RemoteBooking, RemoteRoute } from '@/features/database/driver-repository';
 import { demoPlaces, haversineKm } from '@/features/maps/demo-places';
 import type { GeoPoint } from '@/features/maps/types';
+import { positionAlongPath } from '@/features/passenger/ride-along';
 
 import type { HistoryEntry, MapXY, RecurringRoute, RequestTemplate, Weekday } from './fixtures';
 import { AVERAGE_SPEED_KMH, tripEconomics, weekdayOf } from './logic';
@@ -78,7 +79,13 @@ export function toRequestTemplate(booking: RemoteBooking, route: RemoteRoute): R
   const sharedKm = booking.sharedKm ?? roadKm(booking.pickup, booking.dropoff, 5);
   const detourKm = booking.detourKm ?? 0.5;
   const routeKm = roadKm(route.origin, route.destination, 12);
-  const along = (point: GeoPoint | null) => (route.origin && point ? Math.min(1, roadKm(route.origin, point, 0) / Math.max(routeKm, 0.5)) : 0.5);
+  // Stops lie on the driver's road path, so their order is their place along it.
+  // Routes saved without a path fall back to the straight distance from the start.
+  const along = (point: GeoPoint | null) => {
+    const onPath = route.path && point ? positionAlongPath(route.path, point) : null;
+    if (onPath !== null) return onPath;
+    return route.origin && point ? Math.min(1, roadKm(route.origin, point, 0) / Math.max(routeKm, 0.5)) : 0.5;
+  };
   return {
     id: booking.id,
     passengerName: booking.passengerName,
