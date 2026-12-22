@@ -176,7 +176,11 @@ export default function ProfileScreen() {
             {driverAccess.status === 'loading' ? <View style={styles.inlineState}><LoadingState label="Жолоочийн бүртгэл шалгаж байна…" /></View> : null}
             {driverAccess.status === 'error' ? <MenuRow icon="warning" title="Жолоочийн мэдээлэл уншиж чадсангүй" detail="Дахин оролдох" onPress={driverAccess.retry} /> : null}
             {driverApproved ? <MenuRow icon={mode === 'account' ? 'idCard' : 'document'} title={mode === 'account' ? 'Машины мэдээлэл' : 'Баталгаажуулалт'} detail={mode === 'account' ? 'Марк, өнгө, улсын дугаар, суудал' : '5/5 алхам дууссан'} onPress={() => router.push(mode === 'account' ? { pathname: '/driver/onboarding', params: { section: 'car' } } : '/driver/onboarding')} /> : null}
-            {driverApproved && driverProfile ? <MenuRow icon="document" title="Баримт баталгаажуулах" detail={driverStatus} onPress={() => router.push('/driver/onboarding')} /> : null}
+            {driverApproved && driverProfile ? (
+              driverProfile.reviewStatus === 'approved' || driverProfile.reviewStatus === 'submitted'
+                ? <MenuRow icon="document" title="Баримт үзэх" detail={driverStatus} onPress={() => router.push('/driver/documents')} />
+                : <MenuRow icon="document" title="Баримт баталгаажуулах" detail={driverStatus} onPress={() => router.push('/driver/onboarding')} />
+            ) : null}
             {driverApproved ? <MenuRow icon="money" title="Орлогын тайлан" detail="7 хоногийн орлого, зардал" onPress={() => router.push('/driver/earnings')} last /> : null}
           </ListCard>
         ) : null}

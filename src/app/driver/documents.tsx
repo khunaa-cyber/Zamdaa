@@ -1,3 +1,4 @@
+import { Image } from 'expo-image';
 import { Redirect, router } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
@@ -20,7 +21,6 @@ import { useDriverDocuments, useSendDocuments } from '@/features/driver/use-driv
 import {
   documentKinds, documentText, paperDocumentKinds, reviewText, validateSubmission, type DocumentKind, type SubmissionErrors,
 } from '@/features/driver/verification';
-import { confirmAction } from '@/features/ui/dialogs';
 import { plainError } from '@/features/ui/errors';
 import { finishFlow } from '@/features/ui/navigation';
 import { colors, radii, spacing } from '@/theme/tokens';
@@ -35,10 +35,14 @@ export default function DriverDocumentsScreen() {
   const waiting = status === 'submitted';
   return (
     <ScreenContainer bottomInset={false}>
-      <ScreenHeader eyebrow="Жолооч" title={waiting ? 'Баримт шалгагдаж байна' : status === 'approved' ? 'Баримт' : 'Баримт бичиг'} back backFallback="/driver" />
+      <ScreenHeader eyebrow="Жолооч" title={waiting ? 'Баримт шалгагдаж байна' : status === 'approved' ? 'Миний баримт' : 'Баримт бичиг'} back backFallback="/driver" />
       {access.status === 'loading' ? <LoadingState label="Бүртгэл шалгаж байна…" /> : null}
       {access.status === 'error' ? <ErrorState title="Бүртгэл уншиж чадсангүй" description={access.errorMessage ?? ''} actionLabel="Дахин оролдох" onAction={access.retry} /> : null}
-      {access.profile ? (waiting ? <Waiting onRefresh={access.retry} /> : <Papers profile={access.profile} />) : null}
+      {access.profile
+        ? waiting ? <Waiting onRefresh={access.retry} />
+          : status === 'approved' ? <ApprovedPapers profile={access.profile} />
+            : <Papers profile={access.profile} />
+        : null}
     </ScreenContainer>
   );
 }
@@ -61,6 +65,49 @@ function Waiting({ onRefresh }: { onRefresh: () => void }) {
   );
 }
 
+/** What the admin approved, read-only. A new car goes through "Машин солих" and a new check. */
+function ApprovedPapers({ profile }: { profile: DriverProfile }) {
+  const userId = useAuthStore((state) => state.session?.user.id ?? null);
+  const documents = useDriverDocuments(userId);
+  return (
+    <View style={styles.body}>
+      <View accessibilityLiveRegion="polite" style={[styles.status, styles.statusGood, styles.statusRow]}>
+        <AppIcon name="shield" size={24} color={colors.primary} />
+        <View style={styles.grow}>
+          <AppText size={16} weight="900">{reviewText.approved.label}</AppText>
+          <AppText size={13} tone="secondary">Таны баримтыг админ шалгаж зөвшөөрсөн. Машинаа солибол шинээр шалгуулна.</AppText>
+        </View>
+      </View>
+      <View style={styles.facts}>
+        <Fact label="Үнэмлэхийн дугаар" value={profile.licenseNumber ?? '—'} />
+        <Fact label="Үнэмлэх дуусах" value={profile.licenseExpiresAt ?? '—'} />
+        <Fact label="Даатгал дуусах" value={profile.insuranceExpiresAt ?? '—'} last />
+      </View>
+      {documents.isPending ? <LoadingState label="Зураг нээж байна…" /> : null}
+      {documents.isError ? <ErrorState title="Зураг нээж чадсангүй" description={documents.error.message} actionLabel="Дахин оролдох" onAction={() => void documents.refetch()} /> : null}
+      {documents.data ? documentKinds.map((kind) => (
+        <View key={kind} style={styles.viewCard}>
+          <AppText weight="800">{documentText[kind].title}</AppText>
+          {documents.data[kind]
+            ? <Image source={{ uri: documents.data[kind] }} contentFit="contain" accessibilityLabel={documentText[kind].title} style={styles.viewImage} />
+            : <View style={[styles.viewImage, styles.viewEmpty]}><AppText size={13} tone="secondary">Хугацаа дууссан тул зураг устгагдсан</AppText></View>}
+        </View>
+      )) : null}
+      <AppButton title="Машин солих" variant="secondary" onPress={() => router.push({ pathname: '/driver/onboarding', params: { section: 'car' } })} />
+      <AppButton title="Жолоочийн нүүр рүү" variant="ghost" onPress={() => router.replace('/driver')} />
+    </View>
+  );
+}
+
+function Fact({ label, value, last = false }: { label: string; value: string; last?: boolean }) {
+  return (
+    <View style={[styles.factRow, last && styles.factLast]}>
+      <AppText size={13} tone="secondary" style={styles.grow}>{label}</AppText>
+      <AppText weight="800">{value}</AppText>
+    </View>
+  );
+}
+
 function Papers({ profile }: { profile: DriverProfile }) {
   const userId = useAuthStore((state) => state.session?.user.id ?? null);
   const documents = useDriverDocuments(userId);
@@ -78,7 +125,6 @@ function Papers({ profile }: { profile: DriverProfile }) {
 
   async function add(kind: DocumentKind, source: 'camera' | 'library') {
     if (upload.isPending) return;
-    if (approved && !(await confirmAction('Зургаа солих уу?', 'Солисны дараа баримтаа дахин илгээж, шалгуулах хүртэл чиглэл нийтлэх боломжгүй.', 'Солих'))) return;
     setProblem(null);
     try {
       const picked = await pickPhoto(source);
@@ -164,6 +210,13 @@ const styles = StyleSheet.create({
   consent: { minHeight: 44, flexDirection: 'row', alignItems: 'flex-start', gap: spacing.md, paddingVertical: spacing.sm },
   box: { width: 26, height: 26, borderRadius: radii.sm, borderWidth: 2, borderColor: colors.controlLine, alignItems: 'center', justifyContent: 'center' },
   boxOn: { backgroundColor: colors.primary, borderColor: colors.primary },
+  statusRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
+  facts: { paddingHorizontal: spacing.lg, borderRadius: radii.lg, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface },
+  factRow: { minHeight: 52, flexDirection: 'row', alignItems: 'center', gap: spacing.md, borderBottomWidth: 1, borderBottomColor: colors.border },
+  factLast: { borderBottomWidth: 0 },
+  viewCard: { gap: spacing.sm, padding: spacing.lg, borderRadius: radii.lg, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface },
+  viewImage: { width: '100%', height: 220, borderRadius: radii.md, backgroundColor: colors.surfaceMuted },
+  viewEmpty: { alignItems: 'center', justifyContent: 'center' },
   waiting: { alignItems: 'center', gap: spacing.lg, paddingVertical: spacing.xxl },
   hourglass: { width: 96, height: 96, borderRadius: 48, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.accentSoft },
   waitingActions: { alignSelf: 'stretch', gap: spacing.sm, marginTop: spacing.md },

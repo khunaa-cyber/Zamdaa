@@ -37,7 +37,7 @@ export function useDriverAccess(): DriverAccess {
   };
 }
 
-export type DriverSaveResult = { ok: true } | { ok: false; message: string };
+export type DriverSaveResult = { ok: true; profile: DriverProfile } | { ok: false; message: string };
 
 /** Saves the signed-in user's car and contact details; the driver section opens once it succeeds. */
 export function useSaveDriverProfile() {
@@ -55,8 +55,7 @@ export function useSaveDriverProfile() {
   async function save(input: DriverRegistration | { vehicle: DriverVehicle; vehicleOnly: true }): Promise<DriverSaveResult> {
     if (!accountId) return { ok: false, message: 'Жолоочоор бүртгүүлэхийн тулд нэвтэрнэ үү.' };
     try {
-      await mutation.mutateAsync({ userId: accountId, input });
-      return { ok: true };
+      return { ok: true, profile: await mutation.mutateAsync({ userId: accountId, input }) };
     } catch (error) {
       if (error instanceof DriverProfileSaveError || error instanceof Error) return { ok: false, message: error.message };
       return { ok: false, message: 'Хадгалж чадсангүй. Дахин оролдоно уу.' };

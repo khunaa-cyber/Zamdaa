@@ -1,3 +1,4 @@
+import { Image } from 'expo-image';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
@@ -23,6 +24,7 @@ import {
 } from '@/features/driver/registration';
 import { useDriverAccess, useSaveDriverProfile } from '@/features/driver/use-driver-access';
 import { useDriverDocuments, useSendDocuments } from '@/features/driver/use-driver-verification';
+import { reviewText } from '@/features/driver/verification';
 import {
   OTHER_VEHICLE, colorSwatches, composeVehicleModel, findMake, parseVehicleModel, seatLimit, vehicleColors, vehicleMakes, vehicleYears, type VehicleColor,
 } from '@/features/driver/vehicles';
@@ -153,6 +155,9 @@ function DriverWizard({ phone: initialPhone, gender: initialGender, existing, ca
   const savedCar = parseVehicleModel(existing?.vehicleModel ?? null);
 
   const [step, setStep] = useState<1 | 2>(carOnly ? 2 : 1);
+  // An approved or waiting driver first sees the car as it was checked; changing it starts a new check.
+  const checked = existing?.reviewStatus === 'approved' || existing?.reviewStatus === 'submitted';
+  const [changingCar, setChangingCar] = useState(!(carOnly && checked));
   const [lastName, setLastName] = useState(existing?.lastName ?? '');
   const [firstName, setFirstName] = useState(existing?.firstName ?? '');
   const [birth, setBirth] = useState<BirthParts>(() => splitDay(existing?.birthDate ?? null));
@@ -219,7 +224,7 @@ function DriverWizard({ phone: initialPhone, gender: initialGender, existing, ca
     if (!carUri) errors.photo = 'Машиныхаа зургийг авна уу.';
     setVehicleErrors(errors);
     if (!vehicle.ok || Object.keys(errors).length) return;
-    if ((existing?.reviewStatus === 'approved' || existing?.reviewStatus === 'submitted')
+    if (checked && !carOnly
       && !(await confirmAction('Мэдээллээ солих уу?', 'Нэр, машин эсвэл зураг өөрчлөгдвөл баримтыг тань дахин шалгах хүртэл чиглэл нийтлэх боломжгүй.', 'Хадгалах'))) return;
     setBusy(true);
     try {
@@ -232,12 +237,14 @@ function DriverWizard({ phone: initialPhone, gender: initialGender, existing, ca
         await upload.mutateAsync({ kind: 'face', photo: face.photo });
         setFace(null);
       }
+      const newCarPhoto = Boolean(carPhoto);
       if (carPhoto) {
         await upload.mutateAsync({ kind: 'vehicle_photo', photo: carPhoto.photo });
         setCarPhoto(null);
       }
       setRole('driver');
-      if (carOnly) goBack('/profile');
+      // Nothing the admin checked changed: back to the profile. Otherwise on to the papers for the new car.
+      if (carOnly && saved.profile.reviewStatus === existing?.reviewStatus && !newCarPhoto) goBack('/profile');
       else router.replace('/driver/documents');
     } catch (error) {
       setProblem(plainError(error instanceof Error ? error.message : null));
@@ -274,10 +281,18 @@ function DriverWizard({ phone: initialPhone, gender: initialGender, existing, ca
           onBack={step === 2 && !carOnly ? () => setStep(1) : carOnly ? () => goBack('/profile') : onLeave}
         />
         {carOnly ? null : <StepProgress step={step} total={3} title={step === 1 ? 'Таны мэдээлэл' : 'Машины мэдээлэл'} />}
-        {existing?.reviewStatus === 'approved' ? <FormMessage tone="info" message="Нэр, машин эсвэл зургаа солибол баталгаажуулалт цуцлагдаж, дахин шалгагдана." /> : null}
+        {existing?.reviewStatus === 'approved' && changingCar ? <FormMessage tone="info" message="Машинаа солибол баталгаажуулалт цуцлагдаж, гэрчилгээ, даатгалаа шинээр оруулна. Админ дахин зөвшөөрсний дараа чиглэл нийтэлнэ." /> : null}
         {problem ? <FormMessage tone="error" message={problem} /> : null}
 
-        {step === 1 ? (
+        {!changingCar && existing ? (
+          <CarSummary
+            existing={existing}
+            photo={documents.data?.vehicle_photo ?? null}
+            onChange={async () => {
+              if (await confirmAction('Машинаа солих уу?', 'Баталгаажуулалт цуцлагдана. Шинэ машины зураг, гэрчилгээ, даатгалаа оруулж илгээсний дараа админ дахин зөвшөөрнө.', 'Солих')) setChangingCar(true);
+            }}
+          />
+        ) : step === 1 ? (
           <View style={styles.form}>
             <PhotoSlot
               label="Нүүрний зураг"
@@ -364,6 +379,38 @@ function DriverWizard({ phone: initialPhone, gender: initialGender, existing, ca
   );
 }
 
+/** The car as the admin approved it. Read-only; changing it starts a new check. */
+function CarSummary({ existing, photo, onChange }: { existing: DriverProfile; photo: string | null; onChange: () => void }) {
+  const status = reviewText[existing.reviewStatus];
+  return (
+    <View style={styles.form}>
+      <View style={[styles.summaryStatus, existing.reviewStatus === 'approved' && styles.summaryApproved]}>
+        <AppIcon name={existing.reviewStatus === 'approved' ? 'shield' : 'hourglass'} size={22} color={existing.reviewStatus === 'approved' ? colors.primary : colors.brown} />
+        <AppText weight="800" style={styles.grow}>{status.label}</AppText>
+      </View>
+      {photo
+        ? <Image source={{ uri: photo }} contentFit="cover" accessibilityLabel="Машины зураг" style={styles.summaryPhoto} />
+        : <View style={[styles.summaryPhoto, styles.summaryEmpty]}><AppIcon name="car" size={40} color={colors.textSecondary} /></View>}
+      <View style={styles.summaryCard}>
+        <SummaryRow label="Машин" value={existing.vehicleModel ?? '—'} />
+        <SummaryRow label="Үйлдвэрлэсэн он" value={existing.vehicleYear ? String(existing.vehicleYear) : '—'} />
+        <SummaryRow label="Суудал (жолоочоос бусад)" value={existing.seats ? String(existing.seats) : '—'} />
+        <SummaryRow label="Улсын дугаар" value={existing.vehiclePlate ?? '—'} last />
+      </View>
+      <AppButton title="Машин солих" variant="secondary" onPress={onChange} />
+    </View>
+  );
+}
+
+function SummaryRow({ label, value, last = false }: { label: string; value: string; last?: boolean }) {
+  return (
+    <View style={[styles.summaryRow, last && styles.summaryRowLast]}>
+      <AppText size={13} tone="secondary" style={styles.grow}>{label}</AppText>
+      <AppText weight="800">{value}</AppText>
+    </View>
+  );
+}
+
 type BirthParts = { year: number | null; month: number | null; day: number | null };
 const partLabels = { year: 'Он', month: 'Сар', day: 'Өдөр' } as const;
 
@@ -401,6 +448,13 @@ const styles = StyleSheet.create({
   field: { gap: spacing.xs },
   grow: { flex: 1 },
   dateRow: { flexDirection: 'row', gap: spacing.sm },
+  summaryStatus: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, padding: spacing.lg, borderRadius: radii.lg, backgroundColor: colors.warningSoft },
+  summaryApproved: { backgroundColor: colors.mint },
+  summaryPhoto: { width: '100%', height: 200, borderRadius: radii.lg, backgroundColor: colors.surfaceMuted },
+  summaryEmpty: { alignItems: 'center', justifyContent: 'center' },
+  summaryCard: { paddingHorizontal: spacing.lg, borderRadius: radii.lg, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface },
+  summaryRow: { minHeight: 52, flexDirection: 'row', alignItems: 'center', gap: spacing.md, borderBottomWidth: 1, borderBottomColor: colors.border },
+  summaryRowLast: { borderBottomWidth: 0 },
   dateWide: { flex: 1.35 },
   page: { flex: 1, backgroundColor: colors.background },
   notice: { backgroundColor: colors.warningSoft, borderRadius: radii.lg, padding: spacing.md, gap: spacing.xs },
