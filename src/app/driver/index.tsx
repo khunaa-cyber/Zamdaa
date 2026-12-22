@@ -4,7 +4,6 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { DriverMap, type MapStop } from '@/components/driver/DriverMap';
 import { Card, Chip, DriverScreen, LimeButton, LocationNotice, Meter, Sheet, Tag, driverText, formatClock, useDriverLocation, useNow } from '@/components/driver/DriverUi';
 import { AppIcon } from '@/components/ui/AppIcon';
-import { signOut } from '@/features/auth/service';
 import { useAuthStore } from '@/features/auth/store';
 import { isSupabaseConfigured } from '@/features/database/supabase';
 import { toggleRoute as toggleRouteAction } from '@/features/driver/actions';
@@ -260,17 +259,7 @@ export default function DriverHomeScreen() {
             <Text style={driverText.small}>{week.trips} аялал · {week.passengers} зорчигч · ≈ {week.co2Kg} кг CO₂ бууруулсан</Text>
           </Card>
         </Pressable>
-        {source === 'supabase' && user ? (
-          <Card tone="success">
-            <View style={styles.rowBetween}>
-              <View style={styles.grow}>
-                <Text style={driverText.h3}>{driverName} · өгөгдлийн сан</Text>
-                <Text style={driverText.small}>{user.email} · маршрут, захиалга таны бүртгэлээс уншигдаж байна</Text>
-              </View>
-              <Pressable accessibilityRole="button" accessibilityLabel="Гарах" onPress={() => void signOut()} style={styles.link}><Text style={styles.linkText}>Гарах</Text></Pressable>
-            </View>
-          </Card>
-        ) : isSupabaseConfigured && authStatus === 'demo' ? (
+        {!(source === 'supabase' && user) && isSupabaseConfigured && authStatus === 'demo' ? (
           <Card tone="muted">
             <Text style={driverText.h3}>Демо өгөгдөл харагдаж байна</Text>
             <Text style={driverText.small}>Жолоочийн бүртгэлээрээ нэвтэрвэл бодит маршрут, захиалгууд өгөгдлийн сангаас ирнэ.</Text>
