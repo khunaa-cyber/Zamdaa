@@ -41,8 +41,6 @@ function EditProfileForm({ details, savesToAccount }: { details: ProfileDetails;
   const [phone, setPhone] = useState(details.phone);
   const [gender, setGender] = useState<ProfileGender>(details.gender);
   const [errors, setErrors] = useState<ProfileFieldErrors>({});
-  // Women-only routes rely on it, so the database lets an account choose once.
-  const genderLocked = savesToAccount && details.gender !== 'unspecified';
 
   async function save() {
     setSaveError(null);
@@ -94,8 +92,7 @@ function EditProfileForm({ details, savesToAccount }: { details: ProfileDetails;
                   <Pressable
                     key={option}
                     accessibilityRole="radio"
-                    accessibilityState={{ selected: active, disabled: genderLocked }}
-                    disabled={genderLocked}
+                    accessibilityState={{ selected: active }}
                     accessibilityLabel={genderLabels[option]}
                     onPress={() => setGender(option)}
                     style={[styles.chip, active && styles.chipActive]}>
@@ -104,7 +101,7 @@ function EditProfileForm({ details, savesToAccount }: { details: ProfileDetails;
                 );
               })}
             </View>
-            <AppText size={11} tone="secondary">{genderLocked ? 'Хүйсээ нэг удаа сонгосон тул өөрчлөх боломжгүй.' : 'Заавал биш. Жолоочид харагдана. Нэг удаа сонгосны дараа өөрчлөх боломжгүй.'}</AppText>
+            <AppText size={11} tone="secondary">Заавал биш. Захиалгын хүсэлт дээр жолоочид харагдана.</AppText>
           </View>
         </View>
       </SectionCard>

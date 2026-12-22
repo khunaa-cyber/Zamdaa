@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
 import {
-  documentRowSchema, mapSubmission, reviewQueueSchema, verificationMessage, type DocumentKind, type DriverSubmission,
+  documentRowSchema, mapSubmission, reviewQueueSchema, verificationMessage, type DocumentKind, type DriverSubmission, type Submission,
 } from '@/features/driver/verification';
 import { readReply } from './read';
 import { supabase } from './supabase';
@@ -47,9 +47,9 @@ export async function uploadDriverDocument(userId: string, kind: DocumentKind, p
   if (saveError) fail('Зураг хадгалж чадсангүй', saveError.message);
 }
 
-export async function submitDriverDocuments(input: { licenseExpiresAt: string; insuranceExpiresAt: string }): Promise<void> {
+export async function submitDriverDocuments(input: Submission): Promise<void> {
   const { error } = await client().rpc('submit_driver_documents', {
-    p_license_expires_at: input.licenseExpiresAt, p_insurance_expires_at: input.insuranceExpiresAt, p_consent: true,
+    p_license_number: input.licenseNumber, p_license_expires_at: input.licenseExpiresAt, p_insurance_expires_at: input.insuranceExpiresAt, p_consent: true,
   });
   if (error) fail('Илгээж чадсангүй', error.message);
 }

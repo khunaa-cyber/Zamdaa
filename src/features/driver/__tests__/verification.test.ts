@@ -17,13 +17,14 @@ describe('driver documents', () => {
   });
 
   it('submits only complete, unexpired documents with consent', () => {
-    const good = { licenseExpiresAt: '2028.05.31', insuranceExpiresAt: '2026-12-22', consent: true, uploaded: documentKinds };
-    expect(validateSubmission(good, '2026-12-22')).toEqual({ ok: true, value: { licenseExpiresAt: '2028-05-31', insuranceExpiresAt: '2026-12-22' } });
-    const bad = validateSubmission({ licenseExpiresAt: '2026-12-21', insuranceExpiresAt: 'x', consent: false, uploaded: ['license', 'insurance'] }, '2026-12-22');
+    const good = { licenseNumber: 'ab 123456', licenseExpiresAt: '2028.05.31', insuranceExpiresAt: '2026-12-22', consent: true, uploaded: documentKinds };
+    expect(validateSubmission(good, '2026-12-22')).toEqual({ ok: true, value: { licenseNumber: 'AB123456', licenseExpiresAt: '2028-05-31', insuranceExpiresAt: '2026-12-22' } });
+    const bad = validateSubmission({ licenseNumber: '12', licenseExpiresAt: '2026-12-21', insuranceExpiresAt: 'x', consent: false, uploaded: ['license', 'insurance'] }, '2026-12-22');
     expect(bad.ok).toBe(false);
     if (!bad.ok) {
-      expect(Object.keys(bad.errors).sort()).toEqual(['consent', 'documents', 'insuranceExpiresAt', 'licenseExpiresAt']);
+      expect(Object.keys(bad.errors).sort()).toEqual(['consent', 'documents', 'insuranceExpiresAt', 'licenseExpiresAt', 'licenseNumber']);
       expect(bad.errors.documents).toContain('Таны царай');
+      expect(bad.errors.documents).toContain('Машины зураг');
       expect(bad.errors.documents).not.toContain('Жолооны үнэмлэх');
     }
   });
@@ -49,8 +50,8 @@ describe('driver documents', () => {
 
   it('keeps the submission time exactly as the database sent it', () => {
     const submitted = '2026-12-22T04:00:00.123456+00:00';
-    expect(mapSubmission({ user_id: 'u1', full_name: ' ', phone: null, vehicle_model: 'Prius', vehicle_plate: '1234УБА', vehicle_seats: 4, license_expires_at: '2028-05-31', insurance_expires_at: '2027-05-31', submitted_at: submitted, same_plate_count: 1 }))
-      .toMatchObject({ fullName: 'Нэргүй', phone: '', submittedAt: submitted, samePlateCount: 1 });
+    expect(mapSubmission({ user_id: 'u1', full_name: ' ', phone: null, last_name: 'Мөнх', first_name: 'Бат', birth_date: '1995-04-21', gender: 'other', license_number: 'AB123456', vehicle_model: 'Prius', vehicle_year: 2015, vehicle_plate: '1234УБА', vehicle_seats: 4, license_expires_at: '2028-05-31', insurance_expires_at: '2027-05-31', submitted_at: submitted, same_plate_count: 1 }))
+      .toMatchObject({ fullName: 'Нэргүй', phone: '', lastName: 'Мөнх', gender: null, vehicleYear: 2015, submittedAt: submitted, samePlateCount: 1 });
   });
 
   it('explains database refusals', () => {

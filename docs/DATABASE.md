@@ -22,7 +22,7 @@ The schema lives in `supabase/migrations/`, applied in this order:
 | `20261222080000_abandon_by_booked_run.sql` | `bookings.run_departure` keeps the departure of the run a booking was made for; an unfinished ride is closed 12 h after that run, so rolling a recurring route forward no longer keeps it open |
 | `20261222090000_planned_detour_routes.sql` | Routes may detour: `request_ride` lets the car fetch a passenger more than 120 m from `route_polyline` when the driver allows it (out-and-back × 1.3 as `detour_km`, all detours within `max_detour_km`, checked again on accept); `driver_routes.planned_polyline` holds the driver's planned path, hidden from the API and cleared on a new run |
 | `20261222100000_flat_per_km_fare.sql` | `passenger_fare` becomes 800₮ × km ridden for every passenger (no rounding to 100₮, detour not charged, no cost cap); `final_price` is still set at drop-off |
-| `20261223090000_driver_verification.sql` | Drivers upload documents and an admin approves them before they can publish or accept rides; gender is locked after one choice; see [Driver documents](#driver-documents) |
+| `20261223090000_driver_verification.sql` | Three-step driver sign-up (person, car, papers) and admin approval before drivers can publish or accept rides; see [Driver documents](#driver-documents) |
 
 ## Deploy the migrations
 
@@ -60,7 +60,7 @@ Anyone may read published routes of drivers who may publish (RLS); a driver also
 | Who | May read | May change |
 | --- | --- | --- |
 | Not signed in | `id`, `full_name`, `rating_avg`, `is_verified` | Nothing |
-| Signed in | The same plus `gender` | Own `full_name`, `phone`; `gender` once |
+| Signed in | The same plus `gender` | Own `full_name`, `phone`, `gender` |
 
 The phone number is readable only by its owner, through `my_profile()`. `role`, `is_verified` and `rating_avg` can be changed only by the service role or in the SQL Editor. New `profiles` columns are private until a migration grants access to them, and `select *` on the table is refused.
 
@@ -169,17 +169,23 @@ Routes are driver-first: the car follows `driver_routes.route_polyline` unchange
 
 ## Driver documents
 
-A driver uploads four photos (`driver_documents.kind`: `license`, `vehicle_certificate`, `insurance`, `face`), types the two expiry dates and consents. A person compares them; there is no automatic face or document recognition. Do not collect photos of national ID cards.
+Driver sign-up in the app (`/driver/onboarding`, then `/driver/documents`) has three steps:
+
+1. **Person:** face photo (front camera only), family name, given name, birth date (18 or older), gender, phone. Passengers see the face and «М.Хунцэнгэл» (initial of the family name + given name), which is saved to `profiles.full_name`; birth date and gender stay private.
+2. **Car:** make and model from a list (the model caps the seat count), colour, year, seats, plate (4 digits + 3 Cyrillic letters; Latin letters are converted while typing), car photo. Saved as `driver_kyc.vehicle_model` = "Hyundai Accent · Цагаан", plus `vehicle_year`, `vehicle_seats`, `vehicle_plate`.
+3. **Papers:** licence, vehicle certificate, insurance, the licence number, both expiry dates, consent.
+
+That makes five photos (`driver_documents.kind`: `face`, `vehicle_photo`, `license`, `vehicle_certificate`, `insurance`). A person compares them; there is no automatic face or document recognition. Do not collect photos of national ID cards.
 
 | Step | Function | Result in `driver_kyc.review_status` |
 | --- | --- | --- |
 | Upload to the private `driver-documents` bucket, then register it | `save_driver_document` | `incomplete` |
 | Send for review | `submit_driver_documents` | `submitted` |
-| Admin decides in `/admin/drivers` | `review_driver` | `approved` or `rejected` with a reason |
+| Admin decides on the dashboard `/admin/drivers` (Профайл → Админ дашбоард; two columns on wide screens) | `review_driver` | `approved` or `rejected` with a reason |
 | A document passes its expiry date (checked hourly) | `expire_driver_approvals` | `expired` |
 
 - Only an approved, unexpired driver may publish, be requested or accept (`driver_may_publish`). `profiles.is_verified` follows the approval, so nobody sets it by hand.
-- Changing the name, the car or a photo cancels the approval. A new car also needs a new vehicle certificate and insurance.
+- Changing the name, birth date, year, seats, the car or a photo cancels the approval. A new car or plate also needs a new car photo, vehicle certificate and insurance.
 - Drivers registered before the migration keep publishing for 7 days (`grace_until`), shown to passengers as "Шалгагдаагүй".
 - One approved driver per plate. Unchecked claims to the same plate are allowed and flagged to the admin, so a false claim cannot lock out the owner.
 - A passenger sees the driver's face photo only while their ride is `ACCEPTED` or `IN_PROGRESS`.
