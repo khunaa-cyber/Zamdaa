@@ -57,6 +57,7 @@ export function toLocalRoute(route: RemoteRoute): RecurringRoute {
     oneOff: !route.isRecurring,
     fromGeo: route.origin ?? undefined,
     toGeo: route.destination ?? undefined,
+    path: route.path ?? undefined,
     remote: { origin: route.origin, destination: route.destination, departureIso: route.departureTime, femaleOnly: route.femaleOnly },
   };
 }

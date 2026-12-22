@@ -1,4 +1,5 @@
 import { quoteTrip } from '@/features/demo/selectors';
+import { dijkstra, type Edge, pathTo } from '@/features/maps/graph';
 import type { DriverSummary } from '@/features/drivers/types';
 import type { GeoPoint } from '@/features/maps/types';
 
@@ -9,12 +10,14 @@ import type { GeoPoint } from '@/features/maps/types';
  */
 
 /** Furthest the passenger is asked to walk to the route, and from it. */
-export const MAX_WALK_METERS = 1_200;
+export const MAX_WALK_METERS = 1_500;
 /** City streets are not straight lines: walking distance ≈ 1.25 × straight line. */
 const WALK_FACTOR = 1.25;
 const WALK_SPEED_KMH = 4.8;
 /** Average UB driving speed, the same as the driver side (logic.ts). */
 const DRIVE_SPEED_KMH = 22;
+/** Walking to and from the route may be at most this share of walking the whole way. */
+const MAX_WALK_SHARE = 0.7;
 /** Below this the ride is not worth taking: walking is as fast. */
 const MIN_RIDE_KM = 0.5;
 
@@ -99,32 +102,106 @@ const walkMinutes = (meters: number) => Math.max(1, Math.round((meters / 1000 / 
  * The best way to use this route for a trip from `from` to `to`, or null when
  * the route doesn't pass close enough, goes the other way, or the ride is too short.
  */
-export function planRideAlong(path: readonly GeoPoint[], from: GeoPoint, to: GeoPoint, maxWalkMeters = MAX_WALK_METERS): RideAlongPlan | null {
+/** How the search weighs a minute: walking is felt about twice as much as riding. */
+export const PLAN_WEIGHTS = { walk: 2, ride: 1, boarding: 2 } as const;
+/** Route nodes are placed at least this often along the path. */
+const NODE_SPACING_M = 40;
+
+type RouteNode = { point: GeoPoint; xy: { x: number; y: number }; alongM: number; segment: number };
+
+/** Points along the path every ≤ NODE_SPACING_M metres, plus the exact nearest points to the trip's ends. */
+function routeNodes(path: readonly GeoPoint[], lengths: readonly number[], extra: readonly Projection[]): RouteNode[] {
+  const origin = path[0];
+  const nodes: RouteNode[] = [];
+  let along = 0;
+  for (let index = 0; index < path.length - 1; index += 1) {
+    const length = lengths[index];
+    const steps = Math.max(1, Math.ceil(length / NODE_SPACING_M));
+    const a = toXY(path[index], origin);
+    const b = toXY(path[index + 1], origin);
+    for (let step = 0; step < steps; step += 1) {
+      const ratio = step / steps;
+      const xy = { x: a.x + (b.x - a.x) * ratio, y: a.y + (b.y - a.y) * ratio };
+      nodes.push({ point: step === 0 ? path[index] : fromXY(xy, origin), xy, alongM: along + length * ratio, segment: index });
+    }
+    along += length;
+  }
+  const last = path[path.length - 1];
+  nodes.push({ point: last, xy: toXY(last, origin), alongM: along, segment: path.length - 2 });
+  for (const projection of extra) nodes.push({ point: projection.point, xy: toXY(projection.point, origin), alongM: projection.alongM, segment: projection.segment });
+  return nodes.sort((p, q) => p.alongM - q.alongM);
+}
+
+/**
+ * The best way to use this route for a trip from `from` to `to`, found as a
+ * shortest path with Dijkstra's algorithm.
+ *
+ * Graph: node 0 is the passenger's start, nodes 1..n are points along the
+ * driver's path in driving order, node n+1 is the destination. Edges:
+ *   start → route point   walk (only within reach, and only where the passenger
+ *                         can get there before the car does)
+ *   route point → next    ride, forward only: the route never changes
+ *   route point → end     walk
+ * Walking minutes weigh twice riding minutes plus a small boarding cost, so
+ * the search can walk a little further to ride longer and get off closer,
+ * which the nearest-point rule could not.
+ *
+ * Null when the route doesn't pass close enough, goes the other way, the ride
+ * is too short, or riding saves too little walking.
+ */
+export function planRideAlong(path: readonly GeoPoint[], from: GeoPoint, to: GeoPoint, maxWalkMeters = MAX_WALK_METERS, carStartMinutes?: number): RideAlongPlan | null {
   if (path.length < 2) return null;
   const lengths = segmentLengths(path, path[0]);
-  const pickup = project(path, lengths, from);
-  if (!pickup) return null;
-  const dropoff = project(path, lengths, to, pickup.alongM + MIN_RIDE_KM * 1000);
-  if (!dropoff) return null;
-  const walkIn = Math.round(pickup.distanceM * WALK_FACTOR);
-  const walkOut = Math.round(dropoff.distanceM * WALK_FACTOR);
-  if (walkIn > maxWalkMeters || walkOut > maxWalkMeters) return null;
-  // Riding must at least halve the walking; a route that only grazes the trip is no help.
-  const end = toXY(to, from);
-  if (walkIn + walkOut > Math.hypot(end.x, end.y) * WALK_FACTOR * 0.5) return null;
-  const rideKm = Math.round((dropoff.alongM - pickup.alongM) / 10) / 100;
+  const nearFrom = project(path, lengths, from);
+  const nearTo = project(path, lengths, to);
+  const nodes = routeNodes(path, lengths, [nearFrom, nearTo].filter((item): item is Projection => item !== null));
+  const origin = path[0];
+  const start = toXY(from, origin);
+  const end = toXY(to, origin);
+  const walkFrom = nodes.map((node) => Math.hypot(node.xy.x - start.x, node.xy.y - start.y) * WALK_FACTOR);
+  const walkTo = nodes.map((node) => Math.hypot(node.xy.x - end.x, node.xy.y - end.y) * WALK_FACTOR);
+  const minutesWalking = (meters: number) => (meters / 1000 / WALK_SPEED_KMH) * 60;
+  const minutesDriving = (meters: number) => (meters / 1000 / DRIVE_SPEED_KMH) * 60;
+  const n = nodes.length;
+  const target = n + 1;
+
+  function* edges(node: number): Generator<Edge> {
+    if (node === 0) {
+      for (let index = 0; index < n; index += 1) {
+        if (walkFrom[index] > maxWalkMeters) continue;
+        // The passenger has to be there when the car passes (a minute of slack).
+        if (carStartMinutes !== undefined && minutesWalking(walkFrom[index]) > carStartMinutes + minutesDriving(nodes[index].alongM) + 1) continue;
+        yield { to: index + 1, weight: PLAN_WEIGHTS.walk * minutesWalking(walkFrom[index]) + PLAN_WEIGHTS.boarding };
+      }
+      return;
+    }
+    if (node === target) return;
+    const index = node - 1;
+    if (index + 1 < n) yield { to: node + 1, weight: PLAN_WEIGHTS.ride * minutesDriving(nodes[index + 1].alongM - nodes[index].alongM) };
+    if (walkTo[index] <= maxWalkMeters) yield { to: target, weight: PLAN_WEIGHTS.walk * minutesWalking(walkTo[index]) };
+  }
+
+  const route = pathTo(dijkstra(n + 2, edges, 0, target), target);
+  if (route.length < 3) return null;
+  const board = nodes[route[1] - 1];
+  const alight = nodes[route[route.length - 2] - 1];
+  const walkIn = Math.round(walkFrom[route[1] - 1]);
+  const walkOut = Math.round(walkTo[route[route.length - 2] - 1]);
+  const rideKm = Math.round((alight.alongM - board.alongM) / 10) / 100;
   if (rideKm < MIN_RIDE_KM) return null;
+  // Riding must spare a good part of the walk; a route that only grazes the trip is no help.
+  if (walkIn + walkOut > Math.hypot(end.x - start.x, end.y - start.y) * WALK_FACTOR * MAX_WALK_SHARE) return null;
   return {
-    pickup: pickup.point,
-    dropoff: dropoff.point,
+    pickup: board.point,
+    dropoff: alight.point,
     walkToPickupMeters: walkIn,
     walkToPickupMinutes: walkMinutes(walkIn),
     walkFromDropoffMeters: walkOut,
     walkFromDropoffMinutes: walkMinutes(walkOut),
     rideKm,
     rideMinutes: Math.max(1, Math.round((rideKm / DRIVE_SPEED_KMH) * 60)),
-    pickupAlongKm: Math.round(pickup.alongM / 10) / 100,
-    ridePath: [pickup.point, ...path.slice(pickup.segment + 1, dropoff.segment + 1), dropoff.point],
+    pickupAlongKm: Math.round(board.alongM / 10) / 100,
+    ridePath: route.slice(1, -1).map((node) => nodes[node - 1].point),
   };
 }
 
@@ -154,7 +231,7 @@ export function driverPath(driver: DriverSummary): GeoPoint[] {
 export function matchRoutes(drivers: readonly DriverSummary[], trip: { from: GeoPoint; to: GeoPoint }, maxWalkMeters = MAX_WALK_METERS): RouteMatch[] {
   return drivers
     .flatMap((driver): RouteMatch[] => {
-      const plan = planRideAlong(driverPath(driver), trip.from, trip.to, maxWalkMeters);
+      const plan = planRideAlong(driverPath(driver), trip.from, trip.to, maxWalkMeters, driver.arrivalMinutes);
       if (!plan) return [];
       const carAtPickupMinutes = driver.arrivalMinutes + Math.round((plan.pickupAlongKm / DRIVE_SPEED_KMH) * 60);
       const leaveInMinutes = carAtPickupMinutes - plan.walkToPickupMinutes;
@@ -172,4 +249,36 @@ export function matchRoutes(drivers: readonly DriverSummary[], trip: { from: Geo
       }];
     })
     .sort((a, b) => (a.plan.walkToPickupMinutes + a.plan.walkFromDropoffMinutes + a.arriveInMinutes) - (b.plan.walkToPickupMinutes + b.plan.walkFromDropoffMinutes + b.arriveInMinutes));
+}
+
+export type NoMatchReason =
+  | { kind: 'too_far'; walkMeters: number }
+  | { kind: 'wrong_way' }
+  | { kind: 'too_short' }
+  | { kind: 'too_late'; carAtPickupMinutes: number };
+
+/** Why a route did not make the list, with the walk it would take; for the "nothing fits" screen. */
+export function explainRoute(driver: DriverSummary, trip: { from: GeoPoint; to: GeoPoint }): { driver: DriverSummary; reason: NoMatchReason; walkMeters: number } | null {
+  const path = driverPath(driver);
+  if (path.length < 2) return null;
+  const lengths = segmentLengths(path, path[0]);
+  const pickup = project(path, lengths, trip.from);
+  const nearestDrop = project(path, lengths, trip.to);
+  if (!pickup || !nearestDrop) return null;
+  const walkMeters = Math.round((pickup.distanceM + nearestDrop.distanceM) * WALK_FACTOR);
+  // The route passes near both ends but reaches the destination first.
+  if (nearestDrop.alongM < pickup.alongM && walkMeters < MAX_WALK_METERS * 2) return { driver, reason: { kind: 'wrong_way' }, walkMeters };
+  if (Math.max(pickup.distanceM, nearestDrop.distanceM) * WALK_FACTOR > MAX_WALK_METERS) return { driver, reason: { kind: 'too_far', walkMeters }, walkMeters };
+  const plan = planRideAlong(path, trip.from, trip.to, Number.POSITIVE_INFINITY);
+  if (!plan) return { driver, reason: { kind: 'too_short' }, walkMeters };
+  const carAtPickupMinutes = driver.arrivalMinutes + Math.round((plan.pickupAlongKm / DRIVE_SPEED_KMH) * 60);
+  return { driver, reason: { kind: 'too_late', carAtPickupMinutes }, walkMeters: plan.walkToPickupMeters + plan.walkFromDropoffMeters };
+}
+
+/** The routes closest to the trip that did not fit, nearest first. */
+export function nearMisses(drivers: readonly DriverSummary[], trip: { from: GeoPoint; to: GeoPoint }, limit = 3) {
+  return drivers
+    .flatMap((driver) => explainRoute(driver, trip) ?? [])
+    .sort((a, b) => a.walkMeters - b.walkMeters)
+    .slice(0, limit);
 }

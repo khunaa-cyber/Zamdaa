@@ -32,7 +32,7 @@ const origin = { latitude: 47.9178, longitude: 106.8735 };
 const square = { latitude: 47.9189, longitude: 106.9177 };
 
 const route = (patch: Partial<RemoteRoute> = {}): RemoteRoute => ({
-  id: 'route-1', origin, destination: square, departureTime: new Date(Date.now() + 30 * 60_000).toISOString(),
+  id: 'route-1', origin, destination: square, path: null, departureTime: new Date(Date.now() + 30 * 60_000).toISOString(),
   isRecurring: false, totalSeats: 3, availableSeats: 1, maxDetourKm: 1.5, femaleOnly: false, status: 'published', ...patch,
 });
 const booking = (patch: Partial<RemoteBooking> = {}): RemoteBooking => ({

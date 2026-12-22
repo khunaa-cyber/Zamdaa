@@ -55,15 +55,17 @@ export async function resolvePlace(name: string): Promise<GeoPoint | null> {
 
 /**
  * The road path a route will follow. Passengers walk to it, so it is saved with
- * the route; without it the server falls back to the old detour rule.
+ * the route. A route with no path at all would fall back to the old detour rule,
+ * which refuses everyone when the driver allows no detour.
  */
-async function roadPath(origin: GeoPoint, destination: GeoPoint): Promise<GeoPoint[] | undefined> {
+async function roadPath(origin: GeoPoint, destination: GeoPoint): Promise<GeoPoint[]> {
   try {
     const route = await computeRoute(origin, destination);
-    return route.coordinates.length > 1 ? [...route.coordinates] : undefined;
+    if (route.coordinates.length > 1) return [...route.coordinates];
   } catch {
-    return undefined;
+    // Without Google's path a straight line still lets passengers meet the route.
   }
+  return [origin, destination];
 }
 
 async function guarded<T>(work: () => Promise<T>): Promise<T | null> {
@@ -125,7 +127,7 @@ export async function publishOffer(input: OfferInput): Promise<{ ok: boolean; me
     departureTime: new Date(Date.now() + input.waitMinutes * 60_000),
     isRecurring: false,
     seats: input.seats,
-    maxDetourKm: input.maxDetourKm ?? 1.5,
+    maxDetourKm: input.maxDetourKm ?? 0,
     femaleOnly: preferences.womenOnlyPassengers,
   }));
   if (!created) return { ok: false, message: store().syncError ?? undefined };
@@ -151,7 +153,8 @@ export async function saveRecurringRoute(route: RecurringRoute, isNew: boolean):
   if (!origin || !destination) return { ok: false, message: 'Хаанаас, хаашаа гэсэн газрыг олж чадсангүй. Санал болгосон жагсаалтаас сонгох эсвэл газрын зураг дээр дарна уу.' };
   const departureTime = nextDeparture(route.departureTime, route.days);
   const { driverId, preferences } = store();
-  const path = await roadPath(origin, destination);
+  // The way the driver picked among Google's options; otherwise Google's first.
+  const path = route.path && route.path.length > 1 ? [...route.path] : await roadPath(origin, destination);
   if (isNew) {
     const created = await guarded(() => remote.createRoute(driverId as string, { origin, destination, path, departureTime, isRecurring: true, seats: route.seats, maxDetourKm: route.maxDetourKm, femaleOnly: preferences.womenOnlyPassengers }));
     await refreshDriverData();
@@ -159,7 +162,7 @@ export async function saveRecurringRoute(route: RecurringRoute, isNew: boolean):
   }
   const booked = route.availableSeats !== undefined ? Math.max(0, (store().routes.find((item) => item.id === route.id)?.seats ?? route.seats) - route.availableSeats) : 0;
   // available_seats is recomputed by the database from the accepted bookings.
-  const patch: RoutePatch = { origin, destination, ...(path ? { path } : {}), departureTime, totalSeats: Math.max(route.seats, booked), maxDetourKm: route.maxDetourKm };
+  const patch: RoutePatch = { origin, destination, path, departureTime, totalSeats: Math.max(route.seats, booked), maxDetourKm: route.maxDetourKm };
   const ok = await write(() => remote.updateRoute(route.id, patch));
   return ok ? { ok } : { ok, message: store().syncError ?? undefined };
 }
@@ -167,7 +170,10 @@ export async function saveRecurringRoute(route: RecurringRoute, isNew: boolean):
 export async function toggleRoute(routeId: string): Promise<void> {
   const route = store().routes.find((item) => item.id === routeId);
   store().toggleRoute(routeId);
-  if (route) await write(() => remote.updateRoute(routeId, { status: route.active ? 'draft' : 'published' }));
+  if (!route) return;
+  // Switching a recurring route back on also moves it to its next run, in case its stored time has passed.
+  const resume = !route.active && !route.oneOff;
+  await write(() => remote.updateRoute(routeId, { status: route.active ? 'draft' : 'published', ...(resume ? { departureTime: nextDeparture(route.departureTime, route.days) } : {}) }));
 }
 
 /**

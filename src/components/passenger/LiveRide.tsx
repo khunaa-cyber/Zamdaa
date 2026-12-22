@@ -30,15 +30,15 @@ const statusText: Record<PassengerBooking['status'], { title: string; detail: st
   ACCEPTED: { title: 'Жолооч зөвшөөрлөө', detail: 'Жолоочийн зам дээрх суух цэг рүү алхаж очоод, суухдаа доорх кодоо жолоочид хэлээрэй.' },
   IN_PROGRESS: { title: 'Аялж байна', detail: 'Буух цэг дээр жолооч таныг буулгамагц төлбөрийн хэсэг нээгдэнэ. Тэндээс очих газар руугаа алхана.' },
   COMPLETED: { title: 'Та хүрлээ', detail: 'Аялал дууслаа.' },
-  CANCELLED: { title: 'Захиалга цуцлагдсан', detail: 'Өөр такси сонгож дахин захиалж болно.' },
-  REJECTED: { title: 'Жолооч татгалзлаа', detail: 'Санаа зоволтгүй, өөр такси сонгоод дахин хүсэлт илгээгээрэй.' },
-  EXPIRED: { title: 'Жолоочоос хариу ирсэнгүй', detail: 'Хүсэлтийн хугацаа дууслаа. Өөр такси сонгоно уу.' },
+  CANCELLED: { title: 'Захиалга цуцлагдсан', detail: 'Өөр жолооч сонгож дахин захиалж болно.' },
+  REJECTED: { title: 'Жолооч татгалзлаа', detail: 'Санаа зоволтгүй, өөр жолооч сонгоод дахин хүсэлт илгээгээрэй.' },
+  EXPIRED: { title: 'Жолоочоос хариу ирсэнгүй', detail: 'Хүсэлтийн хугацаа дууслаа. Өөр жолооч сонгоно уу.' },
 };
 
 const cancelText: Record<CancelReason, { title: string; detail: string }> = {
-  passenger: { title: 'Та захиалгаа цуцаллаа', detail: 'Өөр такси сонгож дахин захиалж болно.' },
-  driver: { title: 'Жолооч захиалгыг цуцаллаа', detail: 'Уучлаарай. Өөр такси сонгож дахин хүсэлт илгээнэ үү.' },
-  no_show: { title: 'Жолооч таныг ирээгүй гэж тэмдэглэлээ', detail: 'Захиалга хаагдсан, төлбөр авахгүй. Өөр такси сонгож болно.' },
+  passenger: { title: 'Та захиалгаа цуцаллаа', detail: 'Өөр жолооч сонгож дахин захиалж болно.' },
+  driver: { title: 'Жолооч захиалгыг цуцаллаа', detail: 'Уучлаарай. Өөр жолооч сонгож дахин хүсэлт илгээнэ үү.' },
+  no_show: { title: 'Жолооч таныг ирээгүй гэж тэмдэглэлээ', detail: 'Захиалга хаагдсан, төлбөр авахгүй. Өөр жолооч сонгож болно.' },
   abandoned: { title: 'Захиалга автоматаар хаагдлаа', detail: 'Аялал 12 цагийн дотор дуусаагүй тул хаасан. Төлбөр авахгүй.' },
 };
 
@@ -186,7 +186,7 @@ function RideDetails({ booking, offline }: { booking: PassengerBooking; offline:
         </View>
 
         {status === 'COMPLETED' ? <LimeButton title="Төлбөр рүү" onPress={pay} /> : null}
-        {failed ? <LimeButton icon="search" title="Өөр такси хайх" onPress={() => finishFlow(status === 'CANCELLED' && booking.cancelReason !== 'driver' ? '/' : '/passenger/matches')} /> : null}
+        {failed ? <LimeButton icon="search" title="Өөр жолооч хайх" onPress={() => finishFlow(status === 'CANCELLED' && booking.cancelReason !== 'driver' ? '/' : '/passenger/matches')} /> : null}
         {status === 'REQUESTED' || status === 'ACCEPTED' ? (
           <PillButton icon="close" tone="danger" title={cancelling ? 'Цуцалж байна…' : 'Захиалгаа цуцлах'} onPress={() => { if (!cancelling) void cancel(); }} />
         ) : null}

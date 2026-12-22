@@ -5,6 +5,7 @@ import { BOOKING_STATUSES, toEwkt, type BookingStatus } from './driver-repositor
 import { decodePostgisPoint } from './postgis';
 import { expireStaleRequests } from './realtime';
 import { supabase } from './supabase';
+import { readReply } from './read';
 
 /**
  * Passenger-side reads and writes. A request is created by the `request_ride`
@@ -89,7 +90,7 @@ const ACTIVE: BookingStatus[] = ['REQUESTED', 'ACCEPTED', 'IN_PROGRESS'];
 const ABANDONED_AFTER_MS = 12 * 3600_000;
 
 export function passengerBookingFromRow(raw: unknown, pin: string | null = null, vehicle: RideVehicle | null = null): PassengerBooking {
-  const row = bookingSchema.parse(raw);
+  const row = readReply(bookingSchema, raw, 'Захиалга');
   const route = row.driver_routes;
   return {
     id: row.id,
@@ -122,11 +123,11 @@ function client() {
 }
 
 const reserveErrors: Record<string, string> = {
-  'No available seats': 'Сул суудал дууссан байна. Өөр такси сонгоно уу.',
-  'Route is not published': 'Жолооч саналаа хаасан байна. Өөр такси сонгоно уу.',
-  'Route not found': 'Жолооч саналаа хаасан байна. Өөр такси сонгоно уу.',
+  'No available seats': 'Сул суудал дууссан байна. Өөр жолооч сонгоно уу.',
+  'Route is not published': 'Жолооч саналаа хаасан байна. Өөр жолооч сонгоно уу.',
+  'Route not found': 'Жолооч саналаа хаасан байна. Өөр жолооч сонгоно уу.',
   'Authentication required': 'Захиалахын тулд нэвтэрнэ үү.',
-  'Route departed': 'Энэ жолооч аль хэдийн хөдөлсөн байна. Өөр такси сонгоно уу.',
+  'Route departed': 'Энэ жолооч аль хэдийн хөдөлсөн байна. Өөр жолооч сонгоно уу.',
   'Own route': 'Өөрийн нийтэлсэн чиглэлд захиалга өгөх боломжгүй.',
   'Women only route': 'Энэ чиглэл зөвхөн эмэгтэй зорчигчдод зориулагдсан.',
   'Route too far': 'Таны авах/буух цэг жолоочийн чиглэлээс хэт хол байна.',
@@ -136,7 +137,7 @@ const reserveErrors: Record<string, string> = {
 };
 
 export function rideVehicleFromRows(raw: unknown): RideVehicle | null {
-  const [row] = z.array(vehicleSchema).parse(raw);
+  const [row] = readReply(z.array(vehicleSchema), raw, 'Машины мэдээлэл');
   const plate = row?.vehicle_plate?.trim();
   return plate ? { model: row.vehicle_model?.trim() ?? '', plate } : null;
 }
@@ -156,7 +157,7 @@ async function withRideDetails(raw: unknown): Promise<PassengerBooking> {
     booking.status === 'REQUESTED' ? null : fetchRideVehicle(booking.id),
   ]);
   if (error) throw new Error(`Суух кодыг уншиж чадсангүй: ${error.message}`);
-  return passengerBookingFromRow(raw, z.string().nullable().parse(data), vehicle);
+  return passengerBookingFromRow(raw, readReply(z.string().nullable(), data, 'Суух код'), vehicle);
 }
 
 export async function fetchBooking(id: string): Promise<PassengerBooking> {
@@ -231,6 +232,6 @@ export async function createBooking(input: NewBooking): Promise<string> {
     p_shared_km: input.sharedKm,
   });
   if (error) throw new Error(reserveErrors[error.message] ?? `Захиалга үүсгэж чадсангүй: ${error.message}`);
-  const { id } = z.object({ id: z.string() }).parse(Array.isArray(data) ? data[0] : data);
+  const { id } = readReply(z.object({ id: z.string() }), Array.isArray(data) ? data[0] : data, 'Захиалга');
   return id;
 }

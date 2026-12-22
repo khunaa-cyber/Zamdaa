@@ -136,7 +136,7 @@ export const useDriverStore = create<DriverState>((set, get) => ({
       routeKm: input.routeKm ?? 12,
       seats: input.seats,
       availableSeats: input.seats,
-      maxDetourKm: input.maxDetourKm ?? 1.5,
+      maxDetourKm: input.maxDetourKm ?? 0,
       active: true,
       oneOff: true,
       toGeo: input.destinationGeo,

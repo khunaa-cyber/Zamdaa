@@ -24,6 +24,8 @@ const routesResponseSchema = z.object({
     distanceMeters: z.number().nonnegative(),
     duration: z.string(),
     polyline: z.object({ encodedPolyline: z.string() }),
+    description: z.string().optional(),
+    routeLabels: z.array(z.string()).optional(),
   })).min(1),
 });
 
@@ -94,20 +96,24 @@ export async function searchGooglePlaces(query: string, signal?: AbortSignal): P
   }));
 }
 
-export async function computeGoogleRoute(origin: GeoPoint, destination: GeoPoint): Promise<RouteDetails> {
+/**
+ * Google Routes between two points. With `alternatives`, up to three ways the
+ * driver could take (Google returns them when they are meaningfully different).
+ */
+export async function computeGoogleRoutes(origin: GeoPoint, destination: GeoPoint, alternatives: boolean): Promise<RouteDetails[]> {
   const response = await fetch('https://routes.googleapis.com/directions/v2:computeRoutes', {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
       'X-Goog-Api-Key': getApiKey(),
-      'X-Goog-FieldMask': 'routes.distanceMeters,routes.duration,routes.polyline.encodedPolyline',
+      'X-Goog-FieldMask': 'routes.distanceMeters,routes.duration,routes.polyline.encodedPolyline,routes.description,routes.routeLabels',
     },
     body: JSON.stringify({
       origin: { location: { latLng: origin } },
       destination: { location: { latLng: destination } },
       travelMode: 'DRIVE',
       routingPreference: 'TRAFFIC_AWARE',
-      computeAlternativeRoutes: false,
+      computeAlternativeRoutes: alternatives,
       languageCode: 'mn',
       units: 'METRIC',
     }),
@@ -118,17 +124,25 @@ export async function computeGoogleRoute(origin: GeoPoint, destination: GeoPoint
   }
   const parsed = routesResponseSchema.safeParse(await response.json());
   if (!parsed.success) throw new Error('Google Routes хариу танигдсангүй.');
-  const route = parsed.data.routes[0];
-  const durationSeconds = Number.parseInt(route.duration.replace('s', ''), 10);
-  if (!Number.isFinite(durationSeconds)) throw new Error('Маршрутын хугацаа буруу байна.');
-  return {
-    distanceMeters: route.distanceMeters,
-    distanceKm: route.distanceMeters / 1_000,
-    durationSeconds,
-    durationMinutes: Math.max(1, Math.ceil(durationSeconds / 60)),
-    encodedPolyline: route.polyline.encodedPolyline,
-    coordinates: decodeGooglePolyline(route.polyline.encodedPolyline),
-  };
+  return parsed.data.routes.map((route) => {
+    const durationSeconds = Number.parseInt(route.duration.replace('s', ''), 10);
+    if (!Number.isFinite(durationSeconds)) throw new Error('Маршрутын хугацаа буруу байна.');
+    return {
+      distanceMeters: route.distanceMeters,
+      distanceKm: route.distanceMeters / 1_000,
+      durationSeconds,
+      durationMinutes: Math.max(1, Math.ceil(durationSeconds / 60)),
+      encodedPolyline: route.polyline.encodedPolyline,
+      coordinates: decodeGooglePolyline(route.polyline.encodedPolyline),
+      description: route.description,
+      labels: route.routeLabels,
+    };
+  });
+}
+
+export async function computeGoogleRoute(origin: GeoPoint, destination: GeoPoint): Promise<RouteDetails> {
+  const [route] = await computeGoogleRoutes(origin, destination, false);
+  return route;
 }
 
 export async function getCurrentPoint(): Promise<GeoPoint> {
@@ -148,6 +162,12 @@ export async function getCurrentPlace(): Promise<PlaceSuggestion> {
 export async function searchPlaces(query: string, signal?: AbortSignal): Promise<PlaceSuggestion[]> {
   if (!hasGoogleMapsApiKey()) return searchDemoPlaces(query);
   return searchGooglePlaces(query, signal);
+}
+
+/** The ways a driver could go, best first; offline there is only the estimate. */
+export async function computeRouteOptions(origin: GeoPoint, destination: GeoPoint): Promise<RouteDetails[]> {
+  if (!hasGoogleMapsApiKey()) return [estimateDemoRoute(origin, destination)];
+  return computeGoogleRoutes(origin, destination, true);
 }
 
 /** Uses Google Routes when a key is configured, otherwise an offline estimate. */

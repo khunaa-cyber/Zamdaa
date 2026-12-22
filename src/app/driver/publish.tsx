@@ -1,20 +1,22 @@
 import { calculatePassengerFare } from '@domain/engines/pricing';
 import { router, useLocalSearchParams } from 'expo-router';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, View, type GestureResponderEvent, type LayoutChangeEvent } from 'react-native';
 import { z } from 'zod';
 
 import { hasRealDriverMap } from '@/components/driver/DriverGeoMap';
 import { DriverMap } from '@/components/driver/DriverMap';
 import { PlaceAutocompleteField } from '@/components/driver/PlaceAutocompleteField';
-import { Card, Chip, DriverScreen, LimeButton, Row, SectionTitle, ToggleRow, TopBar, driverText, mnt, useDriverLocation } from '@/components/driver/DriverUi';
+import { Card, Chip, DriverScreen, LimeButton, Row, SectionTitle, Tag, ToggleRow, TopBar, driverText, mnt, useDriverLocation } from '@/components/driver/DriverUi';
 import { AppIcon } from '@/components/ui/AppIcon';
 import { estimateDriverRoute } from '@/features/demo/selectors';
 import { driverStartXY, weekdayLabels, type MapXY, type RecurringRoute, type Weekday } from '@/features/driver/fixtures';
 import { DEFAULT_ORIGIN, knownPlaces, publishOffer as publishOfferAction, saveRecurringRoute } from '@/features/driver/actions';
 import { describePoint } from '@/features/maps/device-location';
+import { hasGoogleMapsApiKey } from '@/features/maps/google-maps-service';
+import { buildRouteOptions, type RouteOption } from '@/features/driver/route-options';
 import type { GeoPoint, PlaceSuggestion } from '@/features/maps/types';
-import { useGoogleRoute } from '@/features/maps/use-google-route';
+import { useRouteOptions } from '@/features/maps/use-google-route';
 import { useDriverStore } from '@/features/driver/store';
 import { goBack } from '@/features/ui/navigation';
 import { driverColors as c } from '@/theme/tokens';
@@ -77,9 +79,9 @@ function QuickOfferEditor() {
   const MAP_HEIGHT = 250;
 
   const picked = mapDestinations.find((item) => item.name === destination.trim());
-  const fullFare = calculatePassengerFare({ passengerCount: seats, sharedDistanceKm: TYPICAL_SHARED_KM, additionalDetourKm: 1.5 }).farePerPassenger;
+  const fullFare = calculatePassengerFare({ passengerCount: seats, sharedDistanceKm: TYPICAL_SHARED_KM, additionalDetourKm: 0 }).farePerPassenger;
   const soloFare = calculatePassengerFare({ passengerCount: 1, sharedDistanceKm: TYPICAL_SHARED_KM, additionalDetourKm: 1 }).farePerPassenger;
-  const estimate = estimateDriverRoute({ routeKm: DEFAULT_ROUTE_KM, seats, maxDetourKm: 1.5 });
+  const estimate = estimateDriverRoute({ routeKm: DEFAULT_ROUTE_KM, seats, maxDetourKm: 0 });
 
   function tapMap(event: GestureResponderEvent) {
     if (!mapWidth) return;
@@ -186,6 +188,25 @@ function QuickOfferEditor() {
   );
 }
 
+function RouteOptionCard({ option, letter, selected, onPress }: { option: RouteOption; letter: string; selected: boolean; onPress: () => void }) {
+  return (
+    <Pressable
+      accessibilityRole="radio"
+      accessibilityState={{ checked: selected }}
+      accessibilityLabel={`Зам ${letter}: ${option.distanceKm.toFixed(1)} км${option.minutes ? `, ${option.minutes} минут` : ''}${option.via ? `, ${option.via}-аар` : ''}`}
+      onPress={onPress}
+      style={[styles.routeOption, selected && styles.routeOptionSelected]}>
+      <View style={[styles.routeLetter, selected && styles.routeLetterSelected]}><Text style={[styles.routeLetterText, selected && styles.routeLetterTextSelected]}>{letter}</Text></View>
+      <View style={styles.grow}>
+        <Text style={styles.routeMain}>{option.distanceKm.toFixed(1)} км{option.minutes ? ` · ${option.minutes} мин` : ''}</Text>
+        <Text style={styles.routeVia} numberOfLines={1}>{option.via ? (option.via.startsWith('Шулуун') ? `${option.via} (Google холбогдоогүй)` : `${option.via}-аар`) : option.tag === 'Хадгалсан' ? 'Өмнө сонгосон зам' : 'Google-ийн санал болгосон зам'}</Text>
+      </View>
+      {option.tag ? <Tag label={option.tag} /> : null}
+      {selected ? <AppIcon name="check" size={18} color={c.indigoBright} /> : null}
+    </Pressable>
+  );
+}
+
 function placeFromRoute(name: string | undefined, point: GeoPoint | undefined | null, id: string): PlaceSuggestion | null {
   return name && point ? { id, name, address: '', location: point } : null;
 }
@@ -202,15 +223,22 @@ function RecurringRouteEditor({ id }: { id?: string }) {
   const [departureTime, setDepartureTime] = useState(existing?.departureTime ?? '07:30');
   const [days, setDays] = useState<Weekday[]>(existing ? [...existing.days] : [1, 2, 3, 4, 5]);
   const [seats, setSeats] = useState(existing?.seats ?? 3);
-  const [maxDetourKm, setMaxDetourKm] = useState(existing?.maxDetourKm ?? 1.5);
+  // Driver-first: by default the route never bends; passengers walk to it.
+  const [maxDetourKm, setMaxDetourKm] = useState(existing?.maxDetourKm ?? 0);
   const [errors, setErrors] = useState<Partial<Record<'from' | 'to' | 'days', string>>>({});
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
-  const routeQuery = useGoogleRoute(fromPlace, toPlace);
-  const routeKm = routeQuery.data ? Math.max(1, Math.round(routeQuery.data.distanceKm * 10) / 10) : existing?.routeKm ?? DEFAULT_ROUTE_KM;
+  const optionsQuery = useRouteOptions(fromPlace, toPlace);
+  const [chosenRoute, setChosenRoute] = useState(0);
+  // The way saved last time stays first while both ends are unchanged.
+  const savedPath = existing?.path && fromPlace?.id === 'route-from' && toPlace?.id === 'route-to' ? existing.path : null;
+  const routeOptions = useMemo(() => buildRouteOptions(savedPath, optionsQuery.data ?? [], !hasGoogleMapsApiKey()), [optionsQuery.data, savedPath]);
+  const chosen = routeOptions[Math.min(chosenRoute, routeOptions.length - 1)] ?? null;
+  const routeKm = chosen ? Math.max(1, Math.round(chosen.distanceKm * 10) / 10) : existing?.routeKm ?? DEFAULT_ROUTE_KM;
   const estimate = estimateDriverRoute({ routeKm, seats, maxDetourKm });
 
   function assign(target: 'from' | 'to', place: PlaceSuggestion) {
+    setChosenRoute(0);
     if (target === 'from') {
       setFrom(place.name);
       setFromPlace(place);
@@ -247,6 +275,7 @@ function RecurringRouteEditor({ id }: { id?: string }) {
       to: parsed.data.to,
       fromGeo: fromPlace?.location,
       toGeo: toPlace?.location,
+      path: chosen?.coordinates,
       departureTime, days, routeKm, seats, maxDetourKm, active: true,
     };
     setSaving(true);
@@ -263,7 +292,8 @@ function RecurringRouteEditor({ id }: { id?: string }) {
     ...(fromPlace ? [{ id: 'from', label: `Хаанаас: ${fromPlace.name}`, location: fromPlace.location, tone: 'pickup' as const }] : []),
     ...(toPlace ? [{ id: 'to', label: `Хаашаа: ${toPlace.name}`, location: toPlace.location, tone: 'dropoff' as const }] : []),
   ];
-  const mapRoute = routeQuery.data?.coordinates.length ? [...routeQuery.data.coordinates] : fromPlace && toPlace ? [fromPlace.location, toPlace.location] : [];
+  const mapRoute = chosen ? [...chosen.coordinates] : fromPlace && toPlace ? [fromPlace.location, toPlace.location] : [];
+  const otherRoutes = routeOptions.filter((option) => option !== chosen).map((option) => option.coordinates);
 
   return (
     <DriverScreen
@@ -277,7 +307,7 @@ function RecurringRouteEditor({ id }: { id?: string }) {
           ...(toPlace ? [{ id: 'to', label: toPlace.name, x: 0.78, y: 0.28, tone: 'dropoff' as const }] : []),
         ]}
         route={fromPlace && toPlace ? [{ x: 0.22, y: 0.72 }, { x: 0.78, y: 0.28 }] : []}
-        geo={{ stops: mapStops, car: driverLocation, route: mapRoute, onPress: (point) => void pickOnMap(point) }}
+        geo={{ stops: mapStops, car: driverLocation, route: mapRoute, alternatives: otherRoutes, onPress: (point) => void pickOnMap(point) }}
         accessibilityLabel="Маршрутын газрын зураг: дарж цэг сонгоно">
         {hasRealDriverMap ? (
           <View pointerEvents="box-none" style={styles.hint}>
@@ -314,8 +344,20 @@ function RecurringRouteEditor({ id }: { id?: string }) {
           onChangeText={(value) => { setTo(value); setToPlace(null); setErrors((e) => ({ ...e, to: undefined })); }}
           onSelect={(place) => assign('to', place)}
           error={errors.to}
-          helper={routeQuery.data ? `Замаар ${routeQuery.data.distanceKm.toFixed(1)} км · ~${routeQuery.data.durationMinutes} мин` : undefined}
         />
+        {fromPlace && toPlace ? (
+          <>
+            <Text style={styles.label}>Явах зам</Text>
+            <Text style={styles.helper}>Зорчигчид таны сонгосон зам дээр алхаж ирж сууна. Зам тань өөрчлөгдөхгүй.</Text>
+            {optionsQuery.isPending ? <Text style={styles.helper}>Боломжит замуудыг тооцоолж байна…</Text> : null}
+            {optionsQuery.isError ? <Text style={[styles.helper, styles.errorText]}>{optionsQuery.error.message}</Text> : null}
+            <View style={styles.routeOptions}>
+              {routeOptions.map((option, index) => (
+                <RouteOptionCard key={option.key} option={option} letter={String.fromCharCode(65 + index)} selected={option === chosen} onPress={() => setChosenRoute(index)} />
+              ))}
+            </View>
+          </>
+        ) : null}
         <Text style={styles.label}>Хөдлөх цаг</Text>
         <View style={styles.wrap}>{timeOptions.map((time) => <Chip key={time} label={time} selected={departureTime === time} onPress={() => setDepartureTime(time)} />)}</View>
         <Text style={styles.label}>Давтагдах өдрүүд</Text>
@@ -326,7 +368,8 @@ function RecurringRouteEditor({ id }: { id?: string }) {
         <Text style={styles.label}>Суудлын тоо</Text>
         <View style={styles.wrap}>{[1, 2, 3, 4].map((value) => <Chip key={value} grow label={`${value}`} accessibilityLabel={`${value} суудал`} selected={seats === value} onPress={() => setSeats(value)} />)}</View>
         <Text style={styles.label}>Зөвшөөрөх тойруу зам</Text>
-        <View style={styles.wrap}>{[0.5, 1.5, 3].map((value) => <Chip key={value} grow label={`${value} км`} selected={maxDetourKm === value} onPress={() => setMaxDetourKm(value)} />)}</View>
+        <View style={styles.wrap}>{[0, 0.5, 1.5].map((value) => <Chip key={value} grow label={value === 0 ? 'Тойрохгүй' : `${value} км`} accessibilityLabel={value === 0 ? 'Тойруу замгүй' : `${value} км тойруу зам`} selected={maxDetourKm === value} onPress={() => setMaxDetourKm(value)} />)}</View>
+        <Text style={styles.helper}>{maxDetourKm === 0 ? 'Та замаа өөрчлөхгүй: зорчигч таны зам дээр алхаж ирж суугаад, зам дээр буух болно.' : `Замаасаа ${maxDetourKm} км хүртэл хазайж зорчигч авч болно.`}</Text>
         {saveError ? <Text style={[styles.helper, styles.errorText]}>{saveError}</Text> : null}
         <Card tone="lavender" style={styles.estimate}>
           <Row label={`Нэг аялал · ~${routeKm} км`} value={`${range(estimate.minPassengers, estimate.maxPassengers, String)} зорчигч`} />
@@ -350,6 +393,15 @@ const styles = StyleSheet.create({
   hint: { position: 'absolute', top: 12, left: 12, right: 12, flexDirection: 'row', alignItems: 'center', gap: 10, height: 46, paddingHorizontal: 14, borderRadius: 23, backgroundColor: '#FFFFFF', shadowColor: '#000', shadowOpacity: 0.08, shadowRadius: 8, shadowOffset: { width: 0, height: 2 }, elevation: 2 },
   hintText: { fontSize: 14, color: c.text },
   grow: { flex: 1 },
+  routeOptions: { gap: 8, marginBottom: 6 },
+  routeOption: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 60, paddingHorizontal: 14, paddingVertical: 10, borderRadius: 14, borderWidth: 2, borderColor: c.line, backgroundColor: '#FFFFFF' },
+  routeOptionSelected: { borderColor: c.indigoBright, backgroundColor: c.indigoSoft },
+  routeLetter: { width: 30, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center', backgroundColor: c.line },
+  routeLetterSelected: { backgroundColor: c.indigoBright },
+  routeLetterText: { fontSize: 14, fontWeight: '900', color: c.text },
+  routeLetterTextSelected: { color: '#FFFFFF' },
+  routeMain: { fontSize: 15, fontWeight: '800', color: c.text },
+  routeVia: { fontSize: 12, color: c.muted, marginTop: 2 },
   hintSwitch: { width: 30, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center', backgroundColor: c.indigoBright },
   hintSwitchText: { fontSize: 13, fontWeight: '900', color: '#FFFFFF' },
   label: { fontSize: 15, fontWeight: '800', color: c.text, marginBottom: 8, marginTop: 6 },

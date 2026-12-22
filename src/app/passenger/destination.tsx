@@ -161,7 +161,7 @@ export default function DestinationScreen() {
     setField('destination');
   }
 
-  const cta = !destination ? 'Очих газраа сонгоно уу' : !pickup ? 'Авах цэгээ сонгоно уу' : 'Такси хайх';
+  const cta = !destination ? 'Очих газраа сонгоно уу' : !pickup ? 'Авах цэгээ сонгоно уу' : 'Хайх';
 
   return (
     <KeyboardAvoidingView style={styles.page} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>

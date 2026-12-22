@@ -12,6 +12,8 @@ export type DriverGeoMapProps = {
   stops: readonly GeoStop[];
   car?: GeoPoint | null;
   route?: readonly GeoPoint[];
+  /** Other ways the driver could go, drawn thin and grey under the chosen `route`. */
+  alternatives?: readonly (readonly GeoPoint[])[];
   /** The active recurring route: a wide lime band with a dark edge, drawn under everything else. */
   commute?: readonly GeoPoint[];
   /** A circle around the car showing the pickup radius. */

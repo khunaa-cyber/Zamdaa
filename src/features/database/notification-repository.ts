@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
 import { supabase } from './supabase';
+import { readReply } from './read';
 
 /** Rows the database writes on booking changes (bookings_after_status). RLS: the recipient only. */
 const rowSchema = z.object({
@@ -14,7 +15,7 @@ const rowSchema = z.object({
 export type AppNotification = { id: string; title: string; body: string; read: boolean; createdAt: string };
 
 export function notificationFromRow(raw: unknown): AppNotification {
-  const row = rowSchema.parse(raw);
+  const row = readReply(rowSchema, raw, 'Мэдэгдэл');
   return { id: row.id, title: row.title, body: row.body, read: row.read_at !== null, createdAt: row.created_at };
 }
 

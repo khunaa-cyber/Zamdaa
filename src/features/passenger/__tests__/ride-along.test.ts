@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import type { DriverSummary } from '@/features/drivers/types';
-import { matchRoutes, planRideAlong } from '../ride-along';
+import { explainRoute, matchRoutes, MAX_WALK_METERS, nearMisses, planRideAlong } from '../ride-along';
 
 // Энхтайваны өргөн чөлөө, west → east, and the State Department Store → Sükhbaatar Square.
 const peaceAvenue = [
@@ -68,5 +68,59 @@ describe('matchRoutes', () => {
   it('falls back to a straight line for routes saved without a path', () => {
     const legacy = driver({ path: undefined, route: { origin: peaceAvenue[0], destination: peaceAvenue[2] } });
     expect(matchRoutes([legacy], { from: nearWestEnd, to: nearSquare })).toHaveLength(1);
+  });
+});
+
+describe('why a route does not fit', () => {
+  it('names a route going the other way', () => {
+    const reverse = driver({ path: [...peaceAvenue].reverse() });
+    expect(explainRoute(reverse, { from: nearWestEnd, to: nearSquare })?.reason.kind).toBe('wrong_way');
+  });
+
+  it('says how far a passing route is', () => {
+    const north = driver({ path: peaceAvenue.map((point) => ({ ...point, latitude: point.latitude + 0.02 })) });
+    const why = explainRoute(north, { from: nearWestEnd, to: nearSquare });
+    expect(why?.reason.kind).toBe('too_far');
+    expect(why?.walkMeters).toBeGreaterThan(3000);
+  });
+
+  it('lists the closest misses first', () => {
+    const near = driver({ id: 'near', path: [...peaceAvenue].reverse() });
+    const far = driver({ id: 'far', path: peaceAvenue.map((point) => ({ ...point, latitude: point.latitude + 0.05 })) });
+    expect(nearMisses([far, near], { from: nearWestEnd, to: nearSquare }).map((miss) => miss.driver.id)).toEqual(['near', 'far']);
+  });
+});
+
+describe('Dijkstra boarding search', () => {
+  // Metres east/north of a point in central Ulaanbaatar.
+  const at = (east: number, north: number) => ({ latitude: 47.91 + north / 111_320, longitude: 106.9 + east / 74_620 });
+  // East along the bottom, up, then back west along the top: it passes the start twice.
+  const loop = [at(0, 0), at(2000, 0), at(2000, 800), at(0, 800)];
+  const start = at(300, 700); // 100 m from the top leg, 700 m from the bottom one
+  const destination = at(1500, -200); // beside the bottom leg
+
+  it('boards on the earlier pass when the nearest one heads away from the destination', () => {
+    const plan = planRideAlong(loop, start, destination);
+    expect(plan).not.toBeNull();
+    expect(plan?.pickupAlongKm).toBeLessThan(0.5); // on the bottom leg, not the top one
+    expect(plan?.walkFromDropoffMeters).toBeLessThan(300);
+    expect(plan?.rideKm).toBeGreaterThan(1);
+  });
+
+  it('only boards where the passenger reaches the road before the car', () => {
+    const straight = [at(0, 0), at(4000, 0)];
+    const nearStartOfRoad = at(100, 400); // ~6 min walk to the road
+    const far = at(3800, 100);
+    expect(planRideAlong(straight, nearStartOfRoad, far, MAX_WALK_METERS, 30)).not.toBeNull();
+    // The car is already past the walkable stretch.
+    expect(planRideAlong(straight, nearStartOfRoad, far, MAX_WALK_METERS, 0)).toBeNull();
+  });
+
+  it('walks a little further to save a long walk at the end', () => {
+    // The road bends away from the destination near its end.
+    const bend = [at(0, 0), at(3000, 0), at(3000, -1500)];
+    const plan = planRideAlong(bend, at(200, 100), at(3300, -200));
+    expect(plan).not.toBeNull();
+    expect(plan!.walkFromDropoffMeters).toBeLessThan(450);
   });
 });

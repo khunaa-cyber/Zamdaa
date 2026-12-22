@@ -11,6 +11,7 @@ import { toggleRoute as toggleRouteAction } from '@/features/driver/actions';
 import { demoDriverProfile, driverStartXY, weekdayLabels, type RecurringRoute, type Weekday } from '@/features/driver/fixtures';
 import { documentReminders, groupByStop, previewRequest, summarizeWeek, todaysRoutes } from '@/features/driver/logic';
 import { useDriverStore } from '@/features/driver/store';
+import { distanceBetweenPointsKm } from '@/features/database/postgis';
 import { useGoogleRoute } from '@/features/maps/use-google-route';
 import { showNotice } from '@/features/ui/dialogs';
 import { driverColors as c } from '@/theme/tokens';
@@ -63,8 +64,11 @@ export default function DriverHomeScreen() {
     from: { id: `${commuteRoute.id}-from`, name: commuteRoute.from, address: '', location: commuteFrom },
     to: { id: `${commuteRoute.id}-to`, name: commuteRoute.to, address: '', location: commuteTo },
   } : null;
-  const commuteQuery = useGoogleRoute(commuteEnds?.from ?? null, commuteEnds?.to ?? null);
-  const commute = commuteEnds ? (commuteQuery.data?.coordinates.length ? commuteQuery.data.coordinates : [commuteEnds.from.location, commuteEnds.to.location]) : [];
+  // The way the driver chose when saving the route; Google's route only for older routes without one.
+  const savedCommute = commuteRoute?.path && commuteRoute.path.length > 1 ? commuteRoute.path : null;
+  const commuteQuery = useGoogleRoute(savedCommute ? null : commuteEnds?.from ?? null, savedCommute ? null : commuteEnds?.to ?? null);
+  const commute = commuteEnds ? (savedCommute ?? (commuteQuery.data?.coordinates.length ? commuteQuery.data.coordinates : [commuteEnds.from.location, commuteEnds.to.location])) : [];
+  const commuteKm = savedCommute ? savedCommute.reduce((km, point, index) => (index === 0 ? 0 : km + distanceBetweenPointsKm(savedCommute[index - 1], point)), 0) : commuteQuery.data?.distanceKm ?? null;
   const geo = {
     stops: [
       ...(commuteEnds ? [
@@ -113,7 +117,7 @@ export default function DriverHomeScreen() {
         {commuteRoute && commuteEnds ? (
           <View pointerEvents="none" style={styles.commutePill}>
             <View style={styles.commuteSwatch} />
-            <Text style={styles.commuteText} numberOfLines={1}>{commuteRoute.departureTime} · {short(commuteRoute.from)} → {short(commuteRoute.to)}{commuteQuery.data ? ` · ${commuteQuery.data.distanceKm.toFixed(1)} км` : ''}</Text>
+            <Text style={styles.commuteText} numberOfLines={1}>{commuteRoute.departureTime} · {short(commuteRoute.from)} → {short(commuteRoute.to)}{commuteKm ? ` · ${commuteKm.toFixed(1)} км` : ''}</Text>
           </View>
         ) : null}
       </DriverMap>
