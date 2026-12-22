@@ -12,12 +12,19 @@ import { DEMO_ALLOWED } from '@/features/demo/guard';
  */
 export type AuthStatus = 'loading' | 'signedOut' | 'signedIn' | 'demo' | 'unavailable';
 export type EmailConfirmationState = { status: 'idle' | 'pending' | 'complete' } | { status: 'error'; message: string };
+/**
+ * A password reset opened from its e-mail link: pending while the link is
+ * checked, ready while the new password is typed, done once it is saved.
+ */
+export type PasswordRecoveryState = { status: 'idle' | 'pending' | 'ready' | 'done' } | { status: 'error'; message: string };
 
 type AuthStore = {
   status: AuthStatus;
   session: Session | null;
   emailConfirmation: EmailConfirmationState;
   setEmailConfirmation: (state: EmailConfirmationState) => void;
+  passwordRecovery: PasswordRecoveryState;
+  setPasswordRecovery: (state: PasswordRecoveryState) => void;
   setSession: (session: Session | null) => void;
   enterDemo: () => void;
   leaveDemo: () => void;
@@ -28,6 +35,8 @@ export const useAuthStore = create<AuthStore>((set, get) => ({
   session: null,
   emailConfirmation: { status: 'idle' },
   setEmailConfirmation: (emailConfirmation) => set({ emailConfirmation }),
+  passwordRecovery: { status: 'idle' },
+  setPasswordRecovery: (passwordRecovery) => set({ passwordRecovery }),
   setSession: (session) => {
     if (session) {
       set({ session, status: 'signedIn' });

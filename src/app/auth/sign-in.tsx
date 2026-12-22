@@ -78,6 +78,9 @@ export default function SignInScreen() {
         onSubmitEditing={submit}
         error={errors.password}
       />
+      <View style={styles.forgot}>
+        <TextLink label="Нууц үгээ мартсан уу?" onPress={() => router.push({ pathname: '/auth/forgot-password', params: email.trim() ? { email: email.trim() } : {} })} />
+      </View>
       <AppButton title="Нэвтрэх" onPress={submit} loading={submitting} />
     </AuthShell>
   );
@@ -85,4 +88,5 @@ export default function SignInScreen() {
 
 const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
+  forgot: { alignItems: 'flex-end', marginTop: -spacing.sm },
 });
