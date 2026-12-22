@@ -15,6 +15,11 @@ export const demoPlaces: readonly PlaceSuggestion[] = [
   { id: 'demo-shangrila', name: 'Шангри-Ла төв', address: 'Сүхбаатар дүүрэг · демо байршил', location: ubLandmarks.shangriLa.location },
   { id: 'demo-state-store', name: ubLandmarks.stateDepartmentStore.name, address: 'Чингэлтэй дүүрэг', location: ubLandmarks.stateDepartmentStore.location },
   { id: 'demo-ub-store', name: ubLandmarks.ubDepartmentStore.name, address: 'Сүхбаатар дүүрэг', location: ubLandmarks.ubDepartmentStore.location },
+  { id: 'demo-zaisan', name: 'Зайсан', address: 'Хан-Уул дүүрэг · демо байршил', location: { latitude: 47.8795, longitude: 106.915 } },
+  { id: 'demo-34-district', name: '3, 4-р хороолол', address: 'Баянгол дүүрэг · демо байршил', location: { latitude: 47.923, longitude: 106.872 } },
+  { id: 'demo-bayanzurkh', name: 'Баянзүрх товчоо', address: 'Баянзүрх дүүрэг · демо байршил', location: { latitude: 47.918, longitude: 106.975 } },
+  { id: 'demo-hospital-1', name: ubLandmarks.firstCentralHospital.name, address: 'Сүхбаатар дүүрэг', location: ubLandmarks.firstCentralHospital.location },
+  { id: 'demo-cancer-center', name: ubLandmarks.cancerCenter.name, address: 'Баянзүрх дүүрэг', location: ubLandmarks.cancerCenter.location },
   { id: 'demo-erdene', name: 'Эрдэнэ хотхон', address: 'Хан-Уул дүүрэг · демо байршил', location: { latitude: 47.8925, longitude: 106.9035 } },
 ];
 

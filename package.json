@@ -10,6 +10,7 @@
     "dev": "expo start --web --max-workers 2",
     "start": "expo start",
     "dev:mobile": "expo start",
+    "demo": "EXPO_PUBLIC_SUPABASE_URL= EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY= EXPO_PUBLIC_GOOGLE_MAPS_API_KEY= EXPO_PUBLIC_ALLOW_DEMO=true expo start --clear",
     "android": "expo start --android",
     "ios": "expo start --ios",
     "web": "expo start --web",
