@@ -10,7 +10,10 @@ import { isSupabaseConfigured } from '@/features/database/supabase';
 import { toggleRoute as toggleRouteAction } from '@/features/driver/actions';
 import { demoDriverProfile, driverStartXY, weekdayLabels, type RecurringRoute, type Weekday } from '@/features/driver/fixtures';
 import { documentReminders, groupByStop, previewRequest, summarizeWeek, todaysRoutes } from '@/features/driver/logic';
+import { mayPublishRoutes } from '@/features/driver/registration';
 import { useDriverStore } from '@/features/driver/store';
+import { useDriverAccess } from '@/features/driver/use-driver-access';
+import { reviewText } from '@/features/driver/verification';
 import { distanceBetweenPointsKm } from '@/features/database/postgis';
 import { useGoogleRoute } from '@/features/maps/use-google-route';
 import { showNotice } from '@/features/ui/dialogs';
@@ -44,6 +47,9 @@ export default function DriverHomeScreen() {
   const user = source === 'supabase' && session ? session.user : null;
   const metadataName = user?.user_metadata?.full_name;
   const driverName = user ? (typeof metadataName === 'string' && metadataName.trim() ? metadataName.trim() : user.email ?? 'Жолооч') : demoDriverProfile.name;
+
+  const driverProfile = useDriverAccess().profile;
+  const review = driverProfile && driverProfile.reviewStatus !== 'approved' ? driverProfile : null;
 
   const recurring = routes.filter((route) => !route.oneOff);
   const today = todaysRoutes(recurring, new Date(now));
@@ -125,6 +131,15 @@ export default function DriverHomeScreen() {
 
       <Sheet>
         <LocationNotice />
+        {review ? (
+          <Pressable accessibilityRole="button" accessibilityLabel={`Баримт баталгаажуулах: ${reviewText[review.reviewStatus].label}`} onPress={() => router.push('/driver/documents')}>
+            <Card tone="amber">
+              <View style={styles.warnRow}><AppIcon name="document" size={16} color={c.text} /><Text style={[driverText.h3, styles.grow]}>{reviewText[review.reviewStatus].label}</Text><Text style={styles.chev}>›</Text></View>
+              <Text style={driverText.small}>{reviewText[review.reviewStatus].detail}</Text>
+              {review.graceUntil && mayPublishRoutes(review, new Date(now)) ? <Text style={driverText.small}>{new Date(review.graceUntil).toLocaleDateString('sv-SE')} хүртэл чиглэл тань хэвээр харагдана.</Text> : null}
+            </Card>
+          </Pressable>
+        ) : null}
         {trip ? (
           <Pressable accessibilityRole="button" accessibilityLabel="Идэвхтэй аялал руу очих" onPress={() => router.push('/driver/trip')}>
             <Card tone="ink">

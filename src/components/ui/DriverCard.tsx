@@ -19,7 +19,7 @@ export function DriverCard({ driver, fareMnt, distanceKm, selected, onPress }: P
       <View style={styles.info}>
         <View style={styles.nameRow}>
           <AppText weight="900">{driver.name} · үнэлгээ {driver.rating}</AppText>
-          {driver.verified ? <StatusBadge label="Баталгаатай" tone="neutral" /> : null}
+          <StatusBadge label={driver.verified ? 'Баталгаажсан' : 'Шалгагдаагүй'} tone={driver.verified ? 'neutral' : 'warning'} />
         </View>
         <AppText size={12} tone="secondary">{driver.vehicle} · {driver.plateNumber}</AppText>
         <AppText size={12}>{driver.arrivalMinutes} мин · {(distanceKm ?? driver.sharedDistanceKm).toFixed(1)} км · {driver.availableSeats} суудал</AppText>

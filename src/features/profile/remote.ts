@@ -12,6 +12,7 @@ export const profileRowSchema = z.object({
   gender: z.string().nullish(),
   rating_avg: z.union([z.number(), z.string()]).transform(Number).pipe(z.number().finite()),
   is_verified: z.boolean(),
+  role: z.string().nullish(),
 });
 
 export type ProfileRow = z.input<typeof profileRowSchema>;
@@ -28,6 +29,7 @@ export function mapProfileRow(row: z.output<typeof profileRowSchema>): ProfileVi
     gender: toGender(row.gender),
     rating: row.rating_avg,
     isVerified: row.is_verified,
+    isAdmin: row.role === 'admin',
   };
 }
 

@@ -43,6 +43,8 @@ export type ProfileView = ProfileDetails & {
   id: string;
   rating: number;
   isVerified: boolean;
+  /** Checks drivers' documents. Only the database decides; this just shows the menu. */
+  isAdmin: boolean;
 };
 
 export type ProfileSource = 'supabase' | 'demo';

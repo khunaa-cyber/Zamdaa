@@ -24,8 +24,8 @@ describe('driver registration', () => {
     expect(isDriverProfileComplete(mapKycRow(kyc))).toBe(true);
   });
 
-  it('reads rows from before the seats column existed', () => {
-    expect(mapKycRow(kyc)).toEqual({ vehicleModel: 'Toyota Prius', vehiclePlate: '1234УБА', seats: null, verified: false });
+  it('reads rows from before the seats and review columns existed', () => {
+    expect(mapKycRow(kyc)).toEqual({ vehicleModel: 'Toyota Prius', vehiclePlate: '1234УБА', seats: null, verified: false, reviewStatus: 'incomplete', rejectReason: null, licenseExpiresAt: null, insuranceExpiresAt: null, graceUntil: null });
   });
 });
 

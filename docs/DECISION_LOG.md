@@ -13,3 +13,4 @@
 - **D11 — Cross-platform dialogs:** React Native Web's `Alert.alert` is a no-op, so flows (reject, finish, pay, SOS) use `features/ui/dialogs` (`window.confirm/alert` on web, `Alert` on native).
 - **D12 — Keyless demo maps:** without `EXPO_PUBLIC_GOOGLE_MAPS_API_KEY` the app uses synthetic Ulaanbaatar places and a haversine × 1.3 route estimate instead of blocking the passenger flow.
 - **D13 — One fare source:** `quoteTrip(driver, distance)` feeds matches, active ride, checkout and receipt; the 10% platform fee is shown as part of the fare (deducted from the driver), never added on top.
+- **D14 — People check driver documents:** an admin compares four photos and approves or rejects; the database refuses to publish routes of unapproved drivers. No national ID photos and no automated face recognition.

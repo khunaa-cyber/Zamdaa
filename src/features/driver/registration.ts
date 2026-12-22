@@ -1,9 +1,10 @@
 import { z } from 'zod';
 
+import { todayInUlaanbaatar, type ReviewStatus } from './verification';
+
 /**
- * What a user fills in before the driver section opens. Document checks stay
- * outside the MVP (no real identity integrations), so a driver profile is the
- * person's name and phone plus their car.
+ * What a user fills in before the driver section opens: name, phone and car.
+ * Publishing a route also needs approved documents (see verification.ts).
  */
 export type DriverRegistration = {
   fullName: string;
@@ -69,6 +70,12 @@ const kycRowSchema = z.object({
   license_status: z.string(),
   insurance_status: z.string(),
   selfie_status: z.string(),
+  // Missing until supabase/migrations/20261223090000_driver_verification.sql is applied.
+  review_status: z.enum(['incomplete', 'submitted', 'approved', 'rejected', 'expired']).optional(),
+  reject_reason: z.string().nullish(),
+  license_expires_at: z.string().nullish(),
+  insurance_expires_at: z.string().nullish(),
+  grace_until: z.string().nullish(),
 });
 
 export function mapKycRow(raw: unknown): DriverProfile {
@@ -77,7 +84,12 @@ export function mapKycRow(raw: unknown): DriverProfile {
     vehicleModel: row.vehicle_model,
     vehiclePlate: row.vehicle_plate,
     seats: row.vehicle_seats ?? null,
-    verified: [row.id_status, row.license_status, row.insurance_status, row.selfie_status].every((status) => status === 'approved'),
+    verified: row.review_status === 'approved',
+    reviewStatus: row.review_status ?? 'incomplete',
+    rejectReason: row.reject_reason ?? null,
+    licenseExpiresAt: row.license_expires_at ?? null,
+    insuranceExpiresAt: row.insurance_expires_at ?? null,
+    graceUntil: row.grace_until ?? null,
   };
 }
 
@@ -86,9 +98,22 @@ export type DriverProfile = {
   vehicleModel: string | null;
   vehiclePlate: string | null;
   seats: number | null;
-  /** True once every document check is approved (only the seeded test driver today). */
+  /** True once an admin approved the documents. */
   verified: boolean;
+  reviewStatus: ReviewStatus;
+  rejectReason: string | null;
+  licenseExpiresAt: string | null;
+  insuranceExpiresAt: string | null;
+  /** Drivers from before document checks may keep publishing until then. */
+  graceUntil: string | null;
 };
+
+/** The same rule as driver_may_publish() in the database, which has the last word. */
+export function mayPublishRoutes(profile: DriverProfile, now = new Date()): boolean {
+  const today = todayInUlaanbaatar(now);
+  const approved = profile.reviewStatus === 'approved' && (profile.licenseExpiresAt ?? '') >= today && (profile.insuranceExpiresAt ?? '') >= today;
+  return approved || (profile.graceUntil !== null && Date.parse(profile.graceUntil) > now.getTime());
+}
 
 /** Only a car the user entered opens the driver section; an empty or half-made row does not. */
 export function isDriverProfileComplete(profile: DriverProfile | null): profile is DriverProfile & { vehicleModel: string; vehiclePlate: string } {

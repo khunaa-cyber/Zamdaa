@@ -177,14 +177,15 @@ const bookingErrors: Record<string, string> = {
   'Request expired': 'Хүсэлтийн хугацаа дууссан байна.',
   'No available seats': 'Сул суудал үлдээгүй байна.',
   'Invalid booking transition': 'Захиалгын төлөв аль хэдийн өөрчлөгдсөн байна.',
+  'Driver not approved': 'Баримтаа баталгаажуулсны дараа зорчигч авна уу.',
   'Seats below booked': 'Суудлын тоо авсан зорчигчдоос цөөн байж болохгүй.',
 };
 
 const startRideSchema = z.object({ ok: z.boolean(), attempts_left: z.number().int() });
 
-/** RLS refuses a published route from a user without a registered car. */
+/** RLS refuses a published route from a driver whose documents are not approved. */
 function routeError(error: { code?: string; message: string }): string {
-  return error.code === '42501' ? 'Машинаа бүртгүүлсний дараа чиглэл нийтэлнэ үү.' : error.message;
+  return error.code === '42501' ? 'Баримтаа баталгаажуулсны дараа чиглэл нийтэлнэ үү.' : error.message;
 }
 
 function fail(action: string, message: string): never {

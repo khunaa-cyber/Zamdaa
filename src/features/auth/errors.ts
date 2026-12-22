@@ -37,6 +37,9 @@ export function toAuthMessage(error: AuthErrorLike | null | undefined): string {
   if (code === '23505') {
     return 'Энэ утасны дугаар өөр бүртгэлд ашиглагдаж байна.';
   }
+  if (message.includes('gender is locked')) {
+    return 'Хүйсээ нэг удаа сонгосон тул өөрчлөх боломжгүй.';
+  }
   if (message.includes('failed to fetch') || message.includes('network')) {
     return 'Сүлжээний алдаа. Интернэт холболтоо шалгана уу.';
   }

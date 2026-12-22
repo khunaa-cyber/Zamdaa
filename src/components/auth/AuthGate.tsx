@@ -19,7 +19,7 @@ export function AuthGate() {
   const previousUser = useRef(userId);
   const queryClient = useQueryClient();
   const confirmation = useAuthStore((state) => state.emailConfirmation);
-  const segments = useSegments();
+  const segments: readonly string[] = useSegments();
   const inAuthGroup = segments[0] === 'auth';
   const inCallback = inAuthGroup && segments[1] === 'callback';
   const inReset = inAuthGroup && segments[1] === 'reset';

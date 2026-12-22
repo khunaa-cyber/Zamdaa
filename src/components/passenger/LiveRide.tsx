@@ -1,4 +1,5 @@
-import { useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
@@ -11,6 +12,7 @@ import { AppText } from '@/components/ui/AppText';
 import { SOSButton } from '@/components/ui/SOSButton';
 import { ErrorState, LoadingState } from '@/components/ui/StateView';
 import { cancelBooking, type CancelReason, type PassengerBooking } from '@/features/database/booking-repository';
+import { fetchRideDriverPhoto } from '@/features/database/driver-verification-repository';
 import { quoteTrip } from '@/features/demo/selectors';
 import { distanceBetweenPointsKm } from '@/features/database/postgis';
 import { useDemoStore } from '@/features/demo/store';
@@ -94,6 +96,9 @@ function RideDetails({ booking, offline }: { booking: PassengerBooking; offline:
   const ended = isBookingEnded(status);
   const failed = ended && status !== 'COMPLETED';
   const text = status === 'CANCELLED' && booking.cancelReason ? cancelText[booking.cancelReason] : statusText[status];
+  const boarding = status === 'ACCEPTED' || status === 'IN_PROGRESS';
+  // The link lives 5 minutes, so it is renewed a little earlier.
+  const photo = useQuery({ queryKey: ['ride-driver-photo', booking.id], queryFn: () => fetchRideDriverPhoto(booking.id), enabled: boarding, staleTime: 240_000, refetchInterval: 240_000 }).data;
   const secondsLeft = useSecondsLeft(status === 'REQUESTED' ? booking.expiresAt : null);
   const routeQuery = useGoogleRoute(
     useMemo(() => (pickup ? { id: 'pickup', name: '', address: '', location: pickup } : null), [pickup]),
@@ -154,12 +159,15 @@ function RideDetails({ booking, offline }: { booking: PassengerBooking; offline:
         </View>
 
         <View style={styles.driverRow}>
-          <Avatar name={driver.name} size={52} />
+          {boarding && photo
+            ? <Image source={{ uri: photo }} contentFit="cover" accessibilityLabel={`${driver.name}, жолоочийн зураг`} style={styles.photo} />
+            : <Avatar name={driver.name} size={52} />}
           <View style={styles.grow}>
             <AppText size={18} weight="800">{driver.name}</AppText>
             <AppText size={13} tone="secondary">
               {driver.rating > 0 ? `Үнэлгээ ${driver.rating.toFixed(1)}` : 'Шинэ жолооч'}{route ? ` · ${formatBookingTime(new Date(route.departureTime))} хөдөлнө` : ''}
             </AppText>
+            <AppText size={12} weight="700" tone={driver.verified ? 'primary' : 'secondary'}>{driver.verified ? 'Баримт нь баталгаажсан' : 'Баримт нь шалгагдаагүй'}</AppText>
           </View>
         </View>
 
@@ -168,7 +176,7 @@ function RideDetails({ booking, offline }: { booking: PassengerBooking; offline:
             <View accessible accessibilityLabel={`Машин ${booking.vehicle.model}, улсын дугаар ${booking.vehicle.plate}`} style={styles.codeBox}>
               <View style={styles.grow}>
                 <AppText size={16} weight="800">{booking.vehicle.model || 'Машин'}</AppText>
-                <AppText size={12} tone="secondary">Суухаасаа өмнө улсын дугаарыг тулгаж шалгаарай</AppText>
+                <AppText size={12} tone="secondary">{photo ? 'Суухаасаа өмнө улсын дугаар, жолоочийн царайг тулгаж шалгаарай' : 'Суухаасаа өмнө улсын дугаарыг тулгаж шалгаарай'}</AppText>
               </View>
               <AppText size={20} weight="900" style={styles.plate}>{booking.vehicle.plate}</AppText>
             </View>
@@ -219,6 +227,7 @@ const styles = StyleSheet.create({
   walkHint: { color: colors.indigo },
   status: { gap: spacing.xs, padding: 14, borderRadius: radii.lg, backgroundColor: colors.indigoSoft },
   statusCancelled: { backgroundColor: colors.dangerSoft },
+  photo: { width: 72, height: 72, borderRadius: 36, backgroundColor: colors.indigoSoft },
   driverRow: { flexDirection: 'row', alignItems: 'center', gap: 14 },
   codeBox: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingHorizontal: spacing.lg, paddingVertical: 14, borderRadius: radii.lg, borderWidth: 1.5, borderColor: colors.border, backgroundColor: colors.indigoTint },
   plate: { color: colors.indigo, letterSpacing: 1 },

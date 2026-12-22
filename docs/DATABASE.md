@@ -22,10 +22,11 @@ The schema lives in `supabase/migrations/`, applied in this order:
 | `20261222080000_abandon_by_booked_run.sql` | `bookings.run_departure` keeps the departure of the run a booking was made for; an unfinished ride is closed 12 h after that run, so rolling a recurring route forward no longer keeps it open |
 | `20261222090000_planned_detour_routes.sql` | Routes may detour: `request_ride` lets the car fetch a passenger more than 120 m from `route_polyline` when the driver allows it (out-and-back × 1.3 as `detour_km`, all detours within `max_detour_km`, checked again on accept); `driver_routes.planned_polyline` holds the driver's planned path, hidden from the API and cleared on a new run |
 | `20261222100000_flat_per_km_fare.sql` | `passenger_fare` becomes 800₮ × km ridden for every passenger (no rounding to 100₮, detour not charged, no cost cap); `final_price` is still set at drop-off |
+| `20261223090000_driver_verification.sql` | Drivers upload documents and an admin approves them before they can publish or accept rides; gender is locked after one choice; see [Driver documents](#driver-documents) |
 
 ## Deploy the migrations
 
-> **Not yet on the live project (as of 2026-12-22):** `20261222080000_abandon_by_booked_run.sql`, `20261222090000_planned_detour_routes.sql` and `20261222100000_flat_per_km_fare.sql` are in `main` but have not been applied to `avdtgluxwequlynpclna`. Until they are, rides left open on recurring routes keep their seat, door pickups are refused with "Not on route", the driver app skips saving `planned_polyline`, and the server still settles fares with the old cost-sharing rule. Apply them in this order. Whether `20261216040000_roll_recurring_routes.sql` was applied has not been confirmed.
+> **Not yet on the live project (as of 2026-12-22):** `20261222080000_abandon_by_booked_run.sql`, `20261222090000_planned_detour_routes.sql`, `20261222100000_flat_per_km_fare.sql` and `20261223090000_driver_verification.sql` have not been applied to `avdtgluxwequlynpclna`. Until they are, rides left open on recurring routes keep their seat, door pickups are refused with "Not on route", the driver app skips saving `planned_polyline`, and the server still settles fares with the old cost-sharing rule. Apply them in this order. Whether `20261216040000_roll_recurring_routes.sql` was applied has not been confirmed.
 
 Apply the migrations through the Supabase CLI, which skips those already applied:
 
@@ -52,14 +53,14 @@ The current public route query intentionally selects only the driver's display n
 
 ## Route access
 
-Anyone may read published routes (RLS); a driver also reads their own drafts. Every `driver_routes` column is readable except `planned_polyline`: the planned path passes riders' own addresses, so nobody reads it through the API. Only the route's driver may write a route, including its planned path. A plan belongs to one run: it is cleared whenever `departure_time` changes. New `driver_routes` columns are private until a migration grants access to them.
+Anyone may read published routes of drivers who may publish (RLS); a driver also reads their own routes, and a passenger the routes they booked. Every `driver_routes` column is readable except `planned_polyline`: the planned path passes riders' own addresses, so nobody reads it through the API. Only the route's driver may write a route, including its planned path. A plan belongs to one run: it is cleared whenever `departure_time` changes. New `driver_routes` columns are private until a migration grants access to them.
 
 ## Profile access
 
 | Who | May read | May change |
 | --- | --- | --- |
 | Not signed in | `id`, `full_name`, `rating_avg`, `is_verified` | Nothing |
-| Signed in | The same plus `gender` | Own `full_name`, `phone`, `gender` |
+| Signed in | The same plus `gender` | Own `full_name`, `phone`; `gender` once |
 
 The phone number is readable only by its owner, through `my_profile()`. `role`, `is_verified` and `rating_avg` can be changed only by the service role or in the SQL Editor. New `profiles` columns are private until a migration grants access to them, and `select *` on the table is refused.
 
@@ -125,7 +126,7 @@ Drivers use the app-wide Supabase sign-in (`/auth/sign-in`, `features/auth`). Af
 
 Reads (`driver_routes` of the driver plus `bookings` on them with the passenger's name, gender and rating) refresh on Realtime events and every 15 seconds. Trip history and earnings come from the passengers dropped off in the last 30 days: the fare the database settled (`final_price`) when there is one, otherwise 800₮ × km. `final_price`, `wait_fee` and `payments` are not written by the app.
 
-A signed-in user registers before the driver section opens: name and phone go to `profiles`, car model, plate and seats to their own `driver_kyc` row. The document statuses stay `pending`, because the app does not check documents; only the service role or the SQL Editor can change them. Guest demo mode uses a 5-step demo checklist instead, stored only on the device. The database refuses a published route from a user without a car model and plate, but it does not check that the car is real or that the documents are approved.
+A signed-in user registers before the driver section opens: name and phone go to `profiles`, car model, plate and seats to their own `driver_kyc` row. They then send their documents (see [Driver documents](#driver-documents)). Guest demo mode uses a 5-step demo checklist instead, stored only on the device. The database refuses a published route from a user without a car model and plate, and from a driver whose documents are not approved.
 
 Limitations to close before production (D07): recurring weekdays are not stored (the schema only has `is_recurring`, so recurring routes are treated as Monday–Friday); passenger ratings and insurance expiry have no table yet.
 
@@ -165,3 +166,29 @@ Routes are driver-first: the car follows `driver_routes.route_polyline` unchange
    The cheapest path gives the boarding and alighting points. Routes are then ranked by walking plus arrival time.
 3. **The server checks it.** `request_ride` accepts the two points in driving order. Within 120 m of the path the passenger walks (detour 0). Further away the car fetches them only if the driver allows a detour: the out-and-back distance × 1.3 becomes `detour_km`, and all accepted detours on the route stay within `max_detour_km` (checked again when the driver accepts). The passenger app offers such a door pickup only when walking to the path does not work.
 4. **The driver's stop order and planned path.** When the driver starts a trip with up to three riders, the app orders the six pickups and drop-offs with `bestSequence` (`packages/domain/src/engines/stop-sequencer.ts`): every valid order (each pickup before its drop-off, never more riders than seats, at most 90) is tried on road times from Google's route matrix (straight line × 1.3 without a key), and the fastest wins as long as nobody rides longer than 1.5 × their direct drive + 5 minutes. The road path through the stops (Google Routes with waypoints) is saved as `planned_polyline`; `route_polyline` stays the published path.
+
+## Driver documents
+
+A driver uploads four photos (`driver_documents.kind`: `license`, `vehicle_certificate`, `insurance`, `face`), types the two expiry dates and consents. A person compares them; there is no automatic face or document recognition. Do not collect photos of national ID cards.
+
+| Step | Function | Result in `driver_kyc.review_status` |
+| --- | --- | --- |
+| Upload to the private `driver-documents` bucket, then register it | `save_driver_document` | `incomplete` |
+| Send for review | `submit_driver_documents` | `submitted` |
+| Admin decides in `/admin/drivers` | `review_driver` | `approved` or `rejected` with a reason |
+| A document passes its expiry date (checked hourly) | `expire_driver_approvals` | `expired` |
+
+- Only an approved, unexpired driver may publish, be requested or accept (`driver_may_publish`). `profiles.is_verified` follows the approval, so nobody sets it by hand.
+- Changing the name, the car or a photo cancels the approval. A new car also needs a new vehicle certificate and insurance.
+- Drivers registered before the migration keep publishing for 7 days (`grace_until`), shown to passengers as "Шалгагдаагүй".
+- One approved driver per plate. Unchecked claims to the same plate are allowed and flagged to the admin, so a false claim cannot lock out the owner.
+- A passenger sees the driver's face photo only while their ride is `ACCEPTED` or `IN_PROGRESS`.
+- Document photos are deleted 30 days after the decision, and replaced photos as well. This runs when an admin opens `/admin/drivers`, because only the Storage API deletes files.
+
+Appoint an admin in the SQL Editor. Nobody can do it from the app:
+
+```sql
+update public.profiles set role = 'admin' where id = '<user id>';
+```
+
+Never run `scripts/seed-supabase-demo.sql` on the live project: it creates an approved driver with a password that is in the repository.

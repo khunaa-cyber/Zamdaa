@@ -18,6 +18,7 @@ export const demoProfile: ProfileView = {
   id: demoProfileId,
   rating: demoPassenger.rating,
   isVerified: false,
+  isAdmin: false,
 };
 
 export const demoDriverVehicle = {
