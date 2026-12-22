@@ -5,7 +5,7 @@ import { isSupabaseConfigured, supabase } from './supabase';
 /** Name, rating and verified badge of any profile; phone and gender stay empty. */
 export async function fetchPublicProfile(profileId: string): Promise<ProfileView> {
   if (!supabase || !isSupabaseConfigured) {
-    throw new Error('Supabase тохиргоо дутуу байна.');
+    throw new Error('Сервертэй холбогдох тохиргоо дутуу байна.');
   }
 
   const { data, error } = await supabase
@@ -14,19 +14,19 @@ export async function fetchPublicProfile(profileId: string): Promise<ProfileView
     .eq('id', profileId)
     .maybeSingle();
 
-  if (error) throw new Error(`Supabase-аас профайл уншиж чадсангүй: ${error.message}`);
-  if (!data) throw new Error('Supabase-д энэ профайл олдсонгүй. Seed скрипт ажилласан эсэхийг шалгана уу.');
+  if (error) throw new Error(`Профайл уншиж чадсангүй: ${error.message}`);
+  if (!data) throw new Error('Таны профайл олдсонгүй. Гараад дахин нэвтэрнэ үү.');
   return parseProfileRow(data);
 }
 
 /** The signed-in user's own profile, including the phone number nobody else can read. */
 export async function fetchOwnProfile(): Promise<ProfileView> {
   if (!supabase || !isSupabaseConfigured) {
-    throw new Error('Supabase тохиргоо дутуу байна.');
+    throw new Error('Сервертэй холбогдох тохиргоо дутуу байна.');
   }
 
   const { data, error } = await supabase.rpc('my_profile').maybeSingle();
-  if (error) throw new Error(`Supabase-аас профайл уншиж чадсангүй: ${error.message}`);
+  if (error) throw new Error(`Профайл уншиж чадсангүй: ${error.message}`);
   if (!data) throw new Error('Таны профайл олдсонгүй. Дахин нэвтэрнэ үү.');
   return parseProfileRow(data);
 }
@@ -41,7 +41,7 @@ export class ProfileSaveError extends Error {
 /** Updates only user-editable columns; the database refuses any other column or another user's row. */
 export async function updateProfile(profileId: string, details: ProfileDetails): Promise<ProfileView> {
   if (!supabase || !isSupabaseConfigured) {
-    throw new ProfileSaveError('Supabase тохиргоо дутуу байна.');
+    throw new ProfileSaveError('Сервертэй холбогдох тохиргоо дутуу байна.');
   }
 
   const { data, error } = await supabase

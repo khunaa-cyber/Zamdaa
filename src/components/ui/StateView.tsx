@@ -1,5 +1,6 @@
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
 
+import { plainError } from '@/features/ui/errors';
 import { colors, radii, spacing } from '@/theme/tokens';
 import { AppButton } from './AppButton';
 import { AppText } from './AppText';
@@ -17,7 +18,7 @@ function StateCard({ title, description, actionLabel, onAction }: Props) {
 }
 
 export function EmptyState(props: Props) { return <StateCard {...props} />; }
-export function ErrorState(props: Props) { return <StateCard {...props} />; }
+export function ErrorState(props: Props) { return <StateCard {...props} description={plainError(props.description)} />; }
 export function LoadingState({ label = 'Уншиж байна…' }: { label?: string }) {
   return <View style={styles.card}><ActivityIndicator color={colors.primary} /><AppText tone="secondary">{label}</AppText></View>;
 }

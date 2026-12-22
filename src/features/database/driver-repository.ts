@@ -168,7 +168,7 @@ const BOOKING_COLUMNS = 'id, route_id, passenger_id, pickup, dropoff, shared_km,
 const HISTORY_DAYS = 30;
 
 function client() {
-  if (!supabase) throw new Error('Supabase тохируулаагүй байна.');
+  if (!supabase) throw new Error('Сервертэй холбогдох тохиргоо дутуу байна.');
   return supabase;
 }
 

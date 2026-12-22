@@ -12,6 +12,7 @@ import { demoCurrentPlace, hitchOffers, type HitchOffer } from '@/features/passe
 import { departureTimeFor } from '@/features/passenger/selectors';
 import { formatMnt } from '@/features/ui/format';
 import { colors, radii, spacing } from '@/theme/tokens';
+import { DemoOnly } from '@/components/ui/DemoOnly';
 
 type SortKey = 'near' | 'soon' | 'cheap';
 
@@ -23,7 +24,12 @@ const sorts: readonly { key: SortKey; label: string; compare: (a: PricedOffer, b
   { key: 'cheap', label: 'Хямд', compare: (a, b) => a.fareMnt - b.fareMnt },
 ];
 
+/** Made-up drivers only: guests in demo mode see it, signed-in users get an honest empty screen. */
 export default function HitchScreen() {
+  return <DemoOnly title="Дайгдах аялал"><HitchScreenContent /></DemoOnly>;
+}
+
+function HitchScreenContent() {
   const insets = useSafeAreaInsets();
   const pickupPlace = useDemoStore((state) => state.pickupPlace);
   const setRoute = useDemoStore((state) => state.setRoute);

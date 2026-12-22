@@ -134,7 +134,7 @@ export default function ProfileScreen() {
         )}
         {errorMessage ? (
           <View style={styles.errorCard}>
-            <AppText size={12} weight="900" style={styles.errorText}>Supabase-аас профайл уншиж чадсангүй</AppText>
+            <AppText size={12} weight="900" style={styles.errorText}>Профайл уншиж чадсангүй</AppText>
             <AppText size={12} tone="secondary">{errorMessage} {mode === 'account' ? 'Бүртгэлийн үндсэн мэдээллийг харуулж байна.' : 'Одоогоор демо мэдээлэл харуулж байна.'}</AppText>
             <AppButton title="Дахин оролдох" variant="secondary" onPress={retry} />
           </View>
@@ -221,7 +221,7 @@ export default function ProfileScreen() {
         ) : null}
 
         <View style={styles.demoNote}>
-          <AppText size={12} weight="900">{source === 'supabase' ? 'Профайл: Supabase' : 'Профайл: демо өгөгдөл'}</AppText>
+          <AppText size={12} weight="900">{source === 'supabase' ? 'Профайл: таны бүртгэл' : 'Профайл: демо өгөгдөл'}</AppText>
           <AppText size={12} tone="secondary">
             {mode === 'account'
               ? 'Профайл, захиалга, аяллын түүх таны бүртгэлд хадгалагдана. Төлбөр, жолоочийн баталгаажуулалт, SMS, SOS демо хэвээр.'

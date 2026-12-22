@@ -12,6 +12,14 @@ npm run build
 
 Domain tests cover one/multiple passengers, fare rounding and cap, waiting fees, segmented routes, refund idempotency, every counterfactual class, negative impact, shared-trip deduplication, direction/seats/approval/detour/time/preferences, booking transitions, seat capacity, and payment callback idempotency.
 
+## Main flow and demo-data tests
+
+- `src/features/passenger/__tests__/main-flow.test.ts` walks the passenger's path on the functions the screens call: destination preview, route and estimated fare, matching drivers, the `request_ride` call (server mocked), the driver accepting, payment and the receipt's CO₂. It does not render screens: there is no React Native test renderer in the project yet.
+- `src/features/demo/__tests__/demo-guard.test.ts` fails when a screen or component imports made-up data (demo drivers, places, trips, the demo start position) without a gate that keeps it to demo mode, when a gate is removed, or when database code imports demo data. `demo-guard-production.test.ts` checks that a production build cannot enter demo mode and reads live drivers when the backend is configured.
+- `booking-status.test.ts` covers the home screen's request card; `src/features/ui/__tests__/errors.test.ts` the plain error messages.
+
+Demo data runs only in development or with `EXPO_PUBLIC_ALLOW_DEMO=true` (`src/features/demo/guard.ts`).
+
 ## Manual Expo Go smoke test
 
 1. Open the QR code and confirm the home screen appears after the splash.

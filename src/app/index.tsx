@@ -1,12 +1,12 @@
 import { router } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
-import { Keyboard, KeyboardAvoidingView, Pressable, StyleSheet, View } from 'react-native';
+import { Keyboard, KeyboardAvoidingView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { GoogleRouteMap, type MapMarkerSpec } from '@/components/maps/GoogleRouteMap';
 import { Chip, CircleButton, LimeButton, Logo, Sheet } from '@/components/passenger/PassengerUI';
+import { BookingStatusCard } from '@/components/passenger/BookingStatusCard';
 import { TripFields, TripPreview, TripSuggestions } from '@/components/passenger/TripPlanner';
-import { AppIcon } from '@/components/ui/AppIcon';
 import { AppText } from '@/components/ui/AppText';
 import { useDemoStore } from '@/features/demo/store';
 import { isSupabaseConfigured } from '@/features/database/supabase';
@@ -15,10 +15,11 @@ import type { GeoPoint } from '@/features/maps/types';
 import { useNotifications } from '@/features/notifications/use-notifications';
 import { demoCurrentPlace, departureOptions, popularPlaces, savedPlaces } from '@/features/passenger/fixtures';
 import { departureTimeFor, placeFromPoint } from '@/features/passenger/selectors';
-import { useActiveBooking } from '@/features/passenger/use-booking';
+import { bookingStatusCard } from '@/features/passenger/booking-status';
+import { useHomeBooking } from '@/features/passenger/use-booking';
 import { useTripSearch } from '@/features/passenger/use-trip-search';
 import { showNotice } from '@/features/ui/dialogs';
-import { colors, radii, spacing } from '@/theme/tokens';
+import { colors, spacing } from '@/theme/tokens';
 
 // "Гэр" and "Ажил" are sample addresses, so real users get well-known places instead.
 const shortcuts = isSupabaseConfigured ? popularPlaces : savedPlaces;
@@ -50,11 +51,11 @@ export default function HomeScreen() {
   const keyboardOpen = useKeyboardOpen();
   const [timeIndex, setTimeIndex] = useState(0);
   const [locating, setLocating] = useState(false);
-  const activeBooking = useActiveBooking().data;
+  const homeBooking = useHomeBooking().data ?? null;
+  const [dismissedBooking, setDismissedBooking] = useState<string | null>(null);
+  const statusCard = homeBooking && homeBooking.id !== dismissedBooking ? bookingStatusCard(homeBooking) : null;
   const unread = useNotifications().data?.filter((item) => !item.read).length ?? 0;
   const [locationFailed, setLocationFailed] = useState(false);
-  // Only a map centre until the passenger's own position is known.
-  const here = pickupPlace ?? demoCurrentPlace;
   const pickupPlaceholder = pickupPlace ? pickupPlace.name : locationFailed ? 'Авах цэгээ бичнэ үү' : 'Байршил тогтоож байна…';
 
   useEffect(() => {
@@ -72,8 +73,9 @@ export default function HomeScreen() {
   }, [pickupPlace, setPickupPlace]);
 
   const markers = useMemo<MapMarkerSpec[]>(
-    () => (trip.pickup || trip.destination ? [] : [{ id: 'me', coordinate: here.location, title: 'Улаанбаатар', color: colors.indigo, variant: 'dot' }]),
-    [here.location, trip.destination, trip.pickup],
+    // The passenger's dot only once their position is known; before that the map just shows the city.
+    () => (trip.pickup || trip.destination || !pickupPlace ? [] : [{ id: 'me', coordinate: pickupPlace.location, title: 'Та энд байна', color: colors.indigo, variant: 'dot' }]),
+    [pickupPlace, trip.destination, trip.pickup],
   );
 
   async function locate() {
@@ -127,18 +129,21 @@ export default function HomeScreen() {
       <Sheet>
         {keyboardOpen || trip.destination ? null : <AppText accessibilityRole="header" size={19} weight="800" style={styles.center}>Сайн байна уу, та хаашаа явах вэ?</AppText>}
 
-        {activeBooking && !keyboardOpen ? (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Идэвхтэй захиалга руу очих"
-            onPress={() => router.push({ pathname: '/passenger/active', params: { booking: activeBooking.id } })}
-            style={({ pressed }) => [styles.active, pressed && styles.pressed]}>
-            <View style={styles.grow}>
-              <AppText size={15} weight="800">Идэвхтэй захиалга</AppText>
-              <AppText size={12} tone="secondary">{activeBooking.route?.driverName ?? 'Жолооч'} · {activeBooking.status === 'REQUESTED' ? 'хариу хүлээж байна' : activeBooking.status === 'ACCEPTED' ? 'зөвшөөрсөн' : 'аялж байна'}</AppText>
-            </View>
-            <AppIcon name="forward" color={colors.textSecondary} />
-          </Pressable>
+        {statusCard && homeBooking ? (
+          <BookingStatusCard
+            card={statusCard}
+            compact={keyboardOpen}
+            onAction={() => {
+              if (statusCard.action === 'open') {
+                router.push({ pathname: '/passenger/active', params: { booking: homeBooking.id } });
+                return;
+              }
+              // Search again: with both ends chosen the list opens; otherwise the passenger picks them first.
+              setDismissedBooking(homeBooking.id);
+              if (trip.pickup && trip.destination && route.data) findDrivers();
+            }}
+            onDismiss={statusCard.tone === 'ended' ? () => setDismissedBooking(homeBooking.id) : undefined}
+          />
         ) : null}
 
         <TripFields search={search} pickupPlaceholder={pickupPlaceholder} onLocate={() => void locate()} locating={locating} />
@@ -173,6 +178,5 @@ const styles = StyleSheet.create({
   header: { position: 'absolute', left: spacing.lg, right: spacing.lg, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   headerActions: { flexDirection: 'row', gap: spacing.sm },
 
-  active: { minHeight: 56, flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingHorizontal: spacing.md, paddingVertical: spacing.sm, borderRadius: radii.lg, borderWidth: 1.5, borderColor: colors.indigoLine, backgroundColor: colors.surface },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
 });

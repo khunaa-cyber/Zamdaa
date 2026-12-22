@@ -7,7 +7,7 @@ import { isSupabaseConfigured, supabase } from './supabase';
  */
 
 function client() {
-  if (!supabase || !isSupabaseConfigured) throw new Error('Supabase тохиргоо дутуу байна.');
+  if (!supabase || !isSupabaseConfigured) throw new Error('Сервертэй холбогдох тохиргоо дутуу байна.');
   return supabase;
 }
 

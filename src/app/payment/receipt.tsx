@@ -9,13 +9,23 @@ import { ScreenContainer } from '@/components/ui/ScreenContainer';
 import { ScreenHeader } from '@/components/ui/ScreenHeader';
 import { impactOptions } from '@/features/demo/fixtures';
 import { calculateTripImpactKg, findDemoDriver, quoteTrip } from '@/features/demo/selectors';
+import { NothingToPay } from '@/components/payment/NothingToPay';
+import { useAuthStore } from '@/features/auth/store';
 import { useDemoStore } from '@/features/demo/store';
+import { hasTripToPay } from '@/features/passenger/trip-to-pay';
 import { finishFlow } from '@/features/ui/navigation';
 import { formatMnt } from '@/features/ui/format';
 import { colors, radii, spacing } from '@/theme/tokens';
 import { AppIcon } from '@/components/ui/AppIcon';
 
 export default function ReceiptScreen() {
+  const status = useAuthStore((state) => state.status);
+  const selectedDriverId = useDemoStore((state) => state.selectedDriver?.id ?? null);
+  if (!hasTripToPay(status, selectedDriverId)) return <NothingToPay title="Баримт ба нөлөөлөл" />;
+  return <ReceiptScreenContent />;
+}
+
+function ReceiptScreenContent() {
   const answer = useDemoStore((state) => state.impactAnswer);
   const selectedDriver = useDemoStore((state) => state.selectedDriver);
   const paymentMethod = useDemoStore((state) => state.paymentMethod);

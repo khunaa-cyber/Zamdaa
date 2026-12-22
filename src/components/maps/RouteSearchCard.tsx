@@ -34,7 +34,7 @@ export function RouteSearchCard({
         <View style={styles.pickup}>
           <PlaceSearchField
             label="Эхлэх газар"
-            placeholder="Жишээ: МУИС, Сүхбаатарын талбай"
+            placeholder="Авах газраа бичнэ үү"
             value={pickup}
             markerColor={colors.primary}
             allowCurrentLocation

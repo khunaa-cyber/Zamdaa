@@ -12,10 +12,16 @@ import { sharedLine } from '@/features/passenger/fixtures';
 import { departureTimeFor, lineDistanceKm } from '@/features/passenger/selectors';
 import { formatMnt } from '@/features/ui/format';
 import { colors, radii, spacing } from '@/theme/tokens';
+import { DemoOnly } from '@/components/ui/DemoOnly';
 
 type Slot = 'from' | 'to';
 
+/** Made-up drivers only: guests in demo mode see it, signed-in users get an honest empty screen. */
 export default function SharedRideScreen() {
+  return <DemoOnly title="Хамтдаа явах"><SharedRideScreenContent /></DemoOnly>;
+}
+
+function SharedRideScreenContent() {
   const setRoute = useDemoStore((state) => state.setRoute);
   const resetTrip = useDemoStore((state) => state.resetTrip);
   const stops = sharedLine.stops;

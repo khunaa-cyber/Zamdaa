@@ -9,6 +9,7 @@ import { roughFare, type TripField } from '@/features/passenger/trip-search';
 import type { TripSearch } from '@/features/passenger/use-trip-search';
 import { formatMnt } from '@/features/ui/format';
 import { colors, radii, spacing } from '@/theme/tokens';
+import { plainError } from '@/features/ui/errors';
 
 type FieldsProps = { search: TripSearch; pickupPlaceholder: string; onLocate: () => void; locating: boolean };
 
@@ -85,7 +86,7 @@ function TripInput({ search, field, label, placeholder, action }: { search: Trip
 export function TripPreview({ search }: { search: TripSearch }) {
   const { trip, route } = search;
   if (!trip.pickup || !trip.destination) return null;
-  if (route.isError) return <AppText size={12} style={styles.error}>{route.error.message}</AppText>;
+  if (route.isError) return <AppText size={12} style={styles.error}>{plainError(route.error.message)}</AppText>;
   if (!route.data) {
     return (
       <View style={styles.preview}>
@@ -164,7 +165,7 @@ const styles = StyleSheet.create({
   icon: { width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surface },
   destinationIcon: { backgroundColor: colors.dangerSoft },
   dot: { width: 12, height: 12, borderRadius: 6 },
-  input: { minHeight: 28, padding: 0, color: colors.textPrimary, fontSize: 16, fontWeight: '700' },
+  input: { minHeight: 44, padding: 0, color: colors.textPrimary, fontSize: 16, fontWeight: '700' },
   action: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   divider: { height: 1, backgroundColor: colors.border },
 

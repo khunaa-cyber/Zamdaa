@@ -55,7 +55,7 @@ function minutesUntil(departureTime: string): number {
 /** Open offers that have not departed yet; a driver never sees their own route. */
 export async function listPublishedDrivers(womenOnly: boolean, userId: string | null = null): Promise<readonly DriverSummary[]> {
   if (!supabase || !isSupabaseConfigured) {
-    throw new Error('Supabase тохиргоо дутуу байна.');
+    throw new Error('Сервертэй холбогдох тохиргоо дутуу байна.');
   }
 
   let query = supabase
@@ -84,12 +84,12 @@ export async function listPublishedDrivers(womenOnly: boolean, userId: string | 
 
   const { data, error } = await query;
   if (error) {
-    throw new Error(`Supabase-аас маршрут уншиж чадсангүй: ${error.message}`);
+    throw new Error(`Жолоочдын маршрут уншиж чадсангүй: ${error.message}`);
   }
 
   const parsed = routeListSchema.safeParse(data);
   if (!parsed.success) {
-    throw new Error('Supabase маршрутын өгөгдлийн бүтэц migration-тэй тохирохгүй байна.');
+    throw new Error('Жолоочдын маршрутыг уншиж чадсангүй. Аппаа шинэчлээд дахин оролдоно уу.');
   }
 
   return parsed.data.map((route) => {

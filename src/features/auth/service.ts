@@ -8,7 +8,7 @@ import { useAuthStore } from './store';
 export type AuthResult = { ok: true } | { ok: false; message: string; needsEmailConfirmation?: boolean };
 export type SignUpResult = { ok: true; needsEmailConfirmation: boolean } | { ok: false; message: string };
 
-const notConfigured = { ok: false, message: 'Supabase тохиргоо дутуу байна. Демо горимоор үргэлжлүүлнэ үү.' } as const;
+const notConfigured = { ok: false, message: 'Сервертэй холбогдох тохиргоо дутуу байна. Дараа дахин оролдоно уу.' } as const;
 
 export async function signInWithEmail(email: string, password: string): Promise<AuthResult> {
   if (!supabase) return notConfigured;
