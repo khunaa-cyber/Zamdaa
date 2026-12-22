@@ -256,7 +256,10 @@ export async function planTrip(): Promise<void> {
   // The driver may have finished or restarted meanwhile.
   if (store().trip?.startedAt !== trip.startedAt) return;
   store().applyPlan(plan.stopIds, path);
-  if (isRemote()) await write(() => remote.updateRoute(route.id, { plannedPath: path }));
+  if (!isRemote()) return;
+  // Saving the plan is a convenience: a failure (offline, or a database that
+  // doesn't have planned_polyline yet) must not show the driver an error.
+  await remote.updateRoute(route.id, { plannedPath: path }).catch(() => undefined);
 }
 
 /** With Supabase the server compares the code and starts the ride; the app never sees the right one. */
