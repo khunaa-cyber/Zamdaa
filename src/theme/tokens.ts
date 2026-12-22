@@ -36,6 +36,11 @@ export const colors = {
   ink: '#151515',
   chipMuted: '#F4F2FF',
   overlay: 'rgba(12, 44, 33, 0.54)',
+  /** Disabled buttons: grey surface with dark text (≥ 4.5:1), never a faded brand colour. */
+  disabled: '#E4E2EA',
+  disabledText: '#5F5D6B',
+  /** Outline of empty controls (stars, code boxes), ≥ 3:1 on white. */
+  controlLine: '#8A8797',
   transparent: 'transparent',
 } as const;
 

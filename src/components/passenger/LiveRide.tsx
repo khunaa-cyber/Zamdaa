@@ -19,10 +19,11 @@ import { useAddressLabel } from '@/features/maps/device-location';
 import { useGoogleRoute } from '@/features/maps/use-google-route';
 import type { GeoPoint, PlaceSuggestion } from '@/features/maps/types';
 import { bookingDriver } from '@/features/passenger/live';
-import { formatBookingTime, formatMnt, rideStepIndex, rideSteps } from '@/features/passenger/selectors';
+import { formatBookingTime, rideStepIndex, rideSteps } from '@/features/passenger/selectors';
 import { isBookingEnded, useBooking } from '@/features/passenger/use-booking';
 import { confirmAction, showNotice } from '@/features/ui/dialogs';
 import { finishFlow } from '@/features/ui/navigation';
+import { formatMnt } from '@/features/ui/format';
 import { colors, radii, spacing } from '@/theme/tokens';
 
 const statusText: Record<PassengerBooking['status'], { title: string; detail: string }> = {

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
-import { departureTimeFor, formatMnt, lineDistanceKm, placeFromPoint, pointAlongPath, rideStepIndex } from '../selectors';
+import { departureTimeFor, lineDistanceKm, placeFromPoint, pointAlongPath, rideStepIndex } from '../selectors';
+import { formatMnt } from '../../ui/format';
 import { sharedLine } from '../fixtures';
 
 describe('passenger selectors', () => {
@@ -13,8 +14,11 @@ describe('passenger selectors', () => {
   });
 
   it('formats tugrik amounts with thousands separators', () => {
-    expect(formatMnt(13000)).toBe('₮13,000');
-    expect(formatMnt(3700)).toBe('₮3,700');
+    expect(formatMnt(13000)).toBe('13,000₮');
+    expect(formatMnt(3700)).toBe('3,700₮');
+    expect(formatMnt(1_234_567.4)).toBe('1,234,567₮');
+    expect(formatMnt(0)).toBe('0₮');
+    expect(formatMnt(-1500)).toBe('−1,500₮');
   });
 
   it('computes departure times relative to now, across midnight', () => {

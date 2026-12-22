@@ -12,14 +12,13 @@ import type { DemoPaymentMethod } from '@/features/demo/fixtures';
 import { findDemoDriver, quoteTrip } from '@/features/demo/selectors';
 import { useDemoStore } from '@/features/demo/store';
 import { confirmAction } from '@/features/ui/dialogs';
+import { formatMnt } from '@/features/ui/format';
 import { colors, radii, spacing } from '@/theme/tokens';
 
 const methods: readonly { value: DemoPaymentMethod; title: string; description: string }[] = [
   { value: 'qpay', title: 'Демо QPay', description: 'QR кодоор симуляци хийх' },
   { value: 'cash', title: 'Бэлэн', description: 'Жолоочид өгсөн гэж тэмдэглэх' },
 ] as const;
-
-const mnt = (value: number) => `${value.toLocaleString('mn-MN')}₮`;
 
 export default function PaymentScreen() {
   const method = useDemoStore((state) => state.paymentMethod);
@@ -37,7 +36,7 @@ export default function PaymentScreen() {
   async function confirm() {
     const confirmed = await confirmAction(
       method === 'qpay' ? 'Демо QPay' : 'Демо бэлэн төлбөр',
-      `${mnt(quote.farePerPassenger)} төлсөн гэж симуляци хийнэ. Энэ нь бодит мөнгөн гүйлгээ биш.`,
+      `${formatMnt(quote.farePerPassenger)} төлсөн гэж симуляци хийнэ. Энэ нь бодит мөнгөн гүйлгээ биш.`,
     );
     if (!confirmed) return;
     setPaying(true);
@@ -50,13 +49,13 @@ export default function PaymentScreen() {
       <ScreenHeader eyebrow="Аялал дууслаа" title="Төлбөр" back backFallback="/passenger/active" />
       <FareBreakdown
         rows={[
-          { label: `Аялал · ${quote.distanceKm.toFixed(1)} км · ${quote.passengerCount} зорчигч`, value: mnt(quote.farePerPassenger), emphasized: true },
-          { label: 'Үүнээс жолоочид (90%)', value: mnt(quote.driverSharePerPassenger) },
-          { label: 'Үүнээс Замдаа үйлчилгээ (10%)', value: mnt(quote.platformFeePerPassenger) },
-          { label: `Такси ≈ ${mnt(quote.taxiMnt)}-тай харьцуулахад хэмнэсэн`, value: mnt(quote.passengerSavings), positive: true },
+          { label: `Аялал · ${quote.distanceKm.toFixed(1)} км · ${quote.passengerCount} зорчигч`, value: formatMnt(quote.farePerPassenger), emphasized: true },
+          { label: 'Үүнээс жолоочид (90%)', value: formatMnt(quote.driverSharePerPassenger) },
+          { label: 'Үүнээс Замдаа үйлчилгээ (10%)', value: formatMnt(quote.platformFeePerPassenger) },
+          { label: `Такси ≈ ${formatMnt(quote.taxiMnt)}-тай харьцуулахад хэмнэсэн`, value: formatMnt(quote.passengerSavings), positive: true },
         ]}
         totalLabel="Нийт төлөх"
-        total={mnt(quote.farePerPassenger)}
+        total={formatMnt(quote.farePerPassenger)}
       />
       <AppText size={11} tone="secondary" style={styles.note}>Зорчигчоос нэмэлт шимтгэл авахгүй. 10%-ийг жолоочийн хэсгээс суутгана.</AppText>
 
@@ -75,7 +74,7 @@ export default function PaymentScreen() {
       {method === 'qpay' ? <View style={styles.qr}><DemoQrCode /></View> : (
         <View style={styles.cashNotice}><AppText weight="800">Бэлэн төлбөрийн демо</AppText><AppText size={12} tone="secondary">Жолооч баталгаажуулсны дараа төлөгдсөн гэж тэмдэглэгдэх ёстой.</AppText></View>
       )}
-      <AppButton title={`${mnt(quote.farePerPassenger)} төлсөн гэж симуляци хийх`} loading={paying} onPress={confirm} />
+      <AppButton title={`${formatMnt(quote.farePerPassenger)} төлсөн гэж симуляци хийх`} loading={paying} onPress={confirm} />
     </ScreenContainer>
   );
 }

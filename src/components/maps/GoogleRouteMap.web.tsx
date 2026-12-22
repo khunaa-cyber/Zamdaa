@@ -94,6 +94,8 @@ function InteractiveGoogleMap({ origin, destination, routeCoordinates = EMPTY_RO
           mapTypeControl: false,
           streetViewControl: false,
           zoomControl: false,
+          // Google's own camera button would sit under the app's location button.
+          cameraControl: false,
         });
 
         map.addListener('click', (event: google.maps.MapMouseEvent) => {

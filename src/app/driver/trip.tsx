@@ -1,18 +1,20 @@
 import { PRICING_PARAMETERS } from '@domain/engines/pricing';
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { DriverMap, type MapPoint, type MapStop } from '@/components/driver/DriverMap';
-import { Card, DriverScreen, LimeButton, Row, SectionTitle, Stepper, Tag, TopBar, driverText, formatClock, mnt, useNow } from '@/components/driver/DriverUi';
+import { Card, DriverScreen, LimeButton, Row, SectionTitle, Stepper, Tag, TopBar, driverText, formatClock, useNow } from '@/components/driver/DriverUi';
 import { AppIcon } from '@/components/ui/AppIcon';
+import { CodeInput } from '@/components/ui/CodeInput';
 import { driverStartGeo, driverStartXY, type GeoPoint, type HistoryEntry } from '@/features/driver/fixtures';
 import { cancelOffer as cancelOfferAction, completeDropoff as completeDropoffAction, finishTrip as finishTripAction, markNoShow as markNoShowAction, verifyPickupPin as verifyPickupPinAction } from '@/features/driver/actions';
 import { currentStop, tripEconomics, tripMinutes, waitingFeeMnt } from '@/features/driver/logic';
 import { useDriverStore, type DriverRequest } from '@/features/driver/store';
 import { confirmAction, showNotice } from '@/features/ui/dialogs';
 import { finishFlow, goBack } from '@/features/ui/navigation';
-import { driverColors as c } from '@/theme/tokens';
+import { formatMnt } from '@/features/ui/format';
+import { colors, driverColors as c } from '@/theme/tokens';
 
 const STAR_ON = '#F4B41A';
 const FREE_WAIT_SECONDS = PRICING_PARAMETERS.freeWaitingMinutes * 60;
@@ -56,10 +58,10 @@ export default function DriverTripScreen() {
           <Stepper steps={STEPS} current={4} />
           <Card tone="lime">
             <Text style={driverText.small}>Танд орох (10% шимтгэл хассан)</Text>
-            <Text style={driverText.priceBig}>{mnt(finished.entry.earningsMnt)}</Text>
+            <Text style={driverText.priceBig}>{formatMnt(finished.entry.earningsMnt)}</Text>
             <Row label="Хүргэсэн зорчигч" value={`${finished.entry.passengers} хүн`} />
             {finished.entry.noShows > 0 ? <Row label="Ирээгүй зорчигч" value={`${finished.entry.noShows} хүн · төлбөргүй`} /> : null}
-            {finished.entry.waitingFeeMnt > 0 ? <Row label="Хүлээлтийн төлбөр" value={mnt(finished.entry.waitingFeeMnt)} /> : null}
+            {finished.entry.waitingFeeMnt > 0 ? <Row label="Хүлээлтийн төлбөр" value={formatMnt(finished.entry.waitingFeeMnt)} /> : null}
           </Card>
           <SectionTitle>Зорчигчдод үнэлгээ өгөх</SectionTitle>
           {finished.riders.map((rider) => (
@@ -68,7 +70,7 @@ export default function DriverTripScreen() {
               <View style={styles.stars}>
                 {[1, 2, 3, 4, 5].map((star) => (
                   <Pressable key={star} accessibilityRole="button" accessibilityLabel={`${rider.passengerName}-д ${star} од`} onPress={() => ratePassenger(rider.id, star)} style={styles.star}>
-                    <AppIcon name="star" size={30} color={(ratings[rider.id] ?? 0) >= star ? STAR_ON : c.line} />
+                    <AppIcon name={(ratings[rider.id] ?? 0) >= star ? 'star' : 'starEmpty'} size={30} color={(ratings[rider.id] ?? 0) >= star ? STAR_ON : colors.controlLine} />
                   </Pressable>
                 ))}
               </View>
@@ -129,7 +131,7 @@ export default function DriverTripScreen() {
           </View>
           <View style={styles.tags}>
             <Tag tone="amber" label={full ? 'Дүүрсэн' : 'Нээлттэй'} />
-            {perSeat ? <Tag label={`${mnt(perSeat)} / суудал`} /> : null}
+            {perSeat ? <Tag label={`${formatMnt(perSeat)} / суудал`} /> : null}
             <Tag label={`→ ${short(route.to)}`} />
           </View>
 
@@ -212,6 +214,8 @@ export default function DriverTripScreen() {
       setPin('');
       setPinError(null);
     } else {
+      // A wrong code is retyped from scratch; after a connection error the same code is sent again.
+      if (!result.message) setPin('');
       setPinError(result.message ? result.message : result.attemptsLeft > 0 ? `Код буруу байна. ${result.attemptsLeft} оролдлого үлдлээ.` : 'Олон удаа буруу орууллаа. Зорчигчтой холбогдох эсвэл “Ирсэнгүй” гэж тэмдэглэнэ үү.');
     }
   }
@@ -285,21 +289,17 @@ export default function DriverTripScreen() {
                       {waitedSeconds < FREE_WAIT_SECONDS
                         ? `Үнэгүй хүлээлт · ${formatClock(FREE_WAIT_SECONDS - waitedSeconds)} үлдлээ`
                         : fee > 0
-                          ? `Хүлээлтийн төлбөр: ${mnt(fee)} (дээд хязгаартай)`
+                          ? `Хүлээлтийн төлбөр: ${formatMnt(fee)} (дээд хязгаартай)`
                           : 'Үнэ зардлын дээд хязгаарт хүрсэн тул хүлээлтийн төлбөр нэмэгдэхгүй'}
                     </Text>
                   </View>
                   <Text style={[driverText.small, styles.center]}>Зорчигчоос 4 оронтой кодыг асууна уу</Text>
-                  <TextInput
-                    accessibilityLabel="Зорчигчийн код"
+                  <CodeInput
+                    label="Зорчигчийн код"
                     value={pin}
-                    onChangeText={(text) => { setPin(text.replace(/\D/g, '').slice(0, 4)); setPinError(null); }}
-                    keyboardType="number-pad"
-                    maxLength={4}
-                    placeholder="••••"
-                    placeholderTextColor={c.muted}
+                    onChange={(digits) => { setPin(digits); setPinError(null); }}
                     editable={item.pinAttemptsLeft > 0}
-                    style={styles.pinInput}
+                    invalid={pinError !== null}
                   />
                   <Text style={[driverText.small, styles.center, pinError ? styles.pinError : null]}>{pinError ?? (request.pin ? `Демо: зорчигчийн код ${request.pin}` : 'Код зорчигчийн аяллын дэлгэц дээр харагдана')}</Text>
                   <LimeButton title="Зорчигч ирсэнгүй" tone="outline" style={styles.cardButton} onPress={() => void noShow()} />
@@ -314,7 +314,7 @@ export default function DriverTripScreen() {
             <View style={styles.moneyIcon}><AppIcon name="money" color={c.success} /></View>
             <View style={styles.grow}>
               <Text style={driverText.small}>Нийт орлого (10% хассан)</Text>
-              <Text style={driverText.priceBig}>{mnt(income)}</Text>
+              <Text style={driverText.priceBig}>{formatMnt(income)}</Text>
             </View>
             <View style={styles.right}>
               <Text style={driverText.small}>Хугацаа</Text>
@@ -347,7 +347,6 @@ const styles = StyleSheet.create({
   waitBox: { alignItems: 'center', gap: 4, padding: 12, borderRadius: 14, backgroundColor: c.amberSoft },
   waitClock: { color: c.amber, fontSize: 32, fontWeight: '900' },
   waitNote: { color: c.amber, fontSize: 12, textAlign: 'center' },
-  pinInput: { alignSelf: 'center', width: 210, minHeight: 60, textAlign: 'center', fontSize: 28, fontWeight: '900', letterSpacing: 12, color: c.text, backgroundColor: c.indigoSoft, borderRadius: 14 },
   pinError: { color: c.danger },
   stopCard: { gap: 12, padding: 12, marginBottom: 10, borderRadius: 16, borderWidth: 1, borderColor: c.line, backgroundColor: '#FFFFFF' },
   stopCurrent: { borderColor: c.success, borderWidth: 1.5 },

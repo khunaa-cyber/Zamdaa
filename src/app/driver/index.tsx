@@ -2,7 +2,7 @@ import { router } from 'expo-router';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { DriverMap, type MapStop } from '@/components/driver/DriverMap';
-import { Card, Chip, DriverScreen, LimeButton, LocationNotice, Meter, Sheet, Tag, driverText, formatClock, mnt, useDriverLocation, useNow } from '@/components/driver/DriverUi';
+import { Card, Chip, DriverScreen, LimeButton, LocationNotice, Meter, Sheet, Tag, driverText, formatClock, useDriverLocation, useNow } from '@/components/driver/DriverUi';
 import { AppIcon } from '@/components/ui/AppIcon';
 import { signOut } from '@/features/auth/service';
 import { useAuthStore } from '@/features/auth/store';
@@ -14,6 +14,7 @@ import { useDriverStore } from '@/features/driver/store';
 import { distanceBetweenPointsKm } from '@/features/database/postgis';
 import { useGoogleRoute } from '@/features/maps/use-google-route';
 import { showNotice } from '@/features/ui/dialogs';
+import { formatMnt } from '@/features/ui/format';
 import { driverColors as c } from '@/theme/tokens';
 
 const allDays: Weekday[] = [1, 2, 3, 4, 5, 6, 7];
@@ -106,8 +107,8 @@ export default function DriverHomeScreen() {
             <AppIcon name="bell" color={c.text} />
             {reminders.length ? <View style={styles.redDot} /> : null}
           </Pressable>
-          <Pressable accessibilityRole="button" accessibilityLabel={`Энэ долоо хоногийн орлого ${mnt(week.earningsMnt)}`} onPress={() => router.push('/driver/earnings')} style={styles.pill}>
-            <Text style={styles.earnText}>{mnt(week.earningsMnt)}</Text>
+          <Pressable accessibilityRole="button" accessibilityLabel={`Энэ долоо хоногийн орлого ${formatMnt(week.earningsMnt)}`} onPress={() => router.push('/driver/earnings')} style={styles.pill}>
+            <Text style={styles.earnText}>{formatMnt(week.earningsMnt)}</Text>
             <AppIcon name="chart" size={16} color={c.indigo} />
           </Pressable>
           <Pressable accessibilityRole="button" accessibilityLabel="Профайл ба зорчигч горим руу шилжих" onPress={() => router.push('/profile')} style={[styles.round, styles.avatar]}>
@@ -184,7 +185,7 @@ export default function DriverHomeScreen() {
                         <Text style={styles.arrow}>→</Text>
                         <Text style={[driverText.body, styles.grow]} numberOfLines={1}>Буух: {request.dropoff}</Text>
                         <Text style={driverText.small}>1 хүн</Text>
-                        <Text style={styles.fare}>{mnt(fare)}</Text>
+                        <Text style={styles.fare}>{formatMnt(fare)}</Text>
                       </View>
                     );
                   })}
@@ -233,7 +234,7 @@ export default function DriverHomeScreen() {
             <View style={styles.rowBetween}>
               <View style={styles.grow}>
                 <Text style={driverText.small}>Энэ долоо хоног · 10% шимтгэл хассан</Text>
-                <Text style={driverText.priceBig}>{mnt(week.earningsMnt)}</Text>
+                <Text style={driverText.priceBig}>{formatMnt(week.earningsMnt)}</Text>
               </View>
               <View style={styles.right}>
                 <Text style={driverText.small}>Шатахуун нөхсөн</Text>

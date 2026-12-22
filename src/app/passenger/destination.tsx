@@ -15,8 +15,9 @@ import { autocompletePlaces, formatDistance, newSessionToken, resolvePrediction,
 import type { GeoPoint, PlaceSuggestion } from '@/features/maps/types';
 import { useGoogleRoute } from '@/features/maps/use-google-route';
 import { demoCurrentPlace, departureOptions, popularPlaces, savedPlaces } from '@/features/passenger/fixtures';
-import { departureTimeFor, formatMnt, placeFromPoint } from '@/features/passenger/selectors';
+import { departureTimeFor, placeFromPoint } from '@/features/passenger/selectors';
 import { showNotice } from '@/features/ui/dialogs';
+import { formatMnt } from '@/features/ui/format';
 import { colors, radii, shadows, spacing } from '@/theme/tokens';
 
 type Field = 'destination' | 'pickup';
@@ -168,8 +169,8 @@ export default function DestinationScreen() {
       <TopBar title="Явах газар сонгох" softBack />
 
       <View style={styles.segment} accessibilityRole="tablist">
-        <SegmentButton label="Очих цэг" dotColor={colors.danger} active={field === 'destination'} onPress={() => setField('destination')} />
         <SegmentButton label="Авах цэг" dotColor={colors.indigo} active={field === 'pickup'} onPress={() => setField('pickup')} />
+        <SegmentButton label="Очих цэг" dotColor={colors.danger} active={field === 'destination'} onPress={() => setField('destination')} />
       </View>
 
       <View style={styles.mapArea}>
@@ -229,6 +230,14 @@ export default function DestinationScreen() {
           <>
             <View style={styles.fields}>
               <PointRow
+                dotColor={colors.indigoBright}
+                iconBackground={colors.surface}
+                label="Авах цэг"
+                value={pickup?.name ?? 'Газрын зурагт дарна уу'}
+                active={field === 'pickup'}
+                onPress={() => setField('pickup')}
+              />
+              <PointRow
                 dotColor={colors.danger}
                 iconBackground={colors.dangerSoft}
                 label="Очих цэг"
@@ -236,14 +245,6 @@ export default function DestinationScreen() {
                 active={field === 'destination'}
                 onPress={() => setField('destination')}
                 onClear={clearDestination}
-              />
-              <PointRow
-                dotColor={colors.indigoBright}
-                iconBackground={colors.surface}
-                label="Авах цэг"
-                value={pickup?.name ?? 'Газрын зурагт дарна уу'}
-                active={field === 'pickup'}
-                onPress={() => setField('pickup')}
               />
             </View>
 

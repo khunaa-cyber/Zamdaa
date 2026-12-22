@@ -5,7 +5,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AppIcon, type IconName } from '@/components/ui/AppIcon';
 import { AppText } from '@/components/ui/AppText';
-import { formatMnt, walkingMinutes } from '@/features/passenger/selectors';
+import { walkingMinutes } from '@/features/passenger/selectors';
+import { formatMnt } from '@/features/ui/format';
 import { colors, radii, shadows, spacing } from '@/theme/tokens';
 
 export function Logo() {
@@ -65,8 +66,8 @@ export function LimeButton({ title, icon, disabled, onPress, style }: LimeButton
       disabled={disabled}
       onPress={onPress}
       style={({ pressed }) => [styles.lime, pressed && styles.pressed, disabled && styles.disabled, style]}>
-      {icon ? <AppIcon name={icon} /> : null}
-      <AppText size={16} weight="800">{title}</AppText>
+      {icon ? <AppIcon name={icon} color={disabled ? colors.disabledText : colors.textPrimary} /> : null}
+      <AppText size={16} weight="800" style={disabled && styles.disabledText}>{title}</AppText>
     </Pressable>
   );
 }
@@ -272,7 +273,8 @@ const styles = StyleSheet.create({
   grow: { flex: 1 },
   center: { textAlign: 'center' },
   pressed: { opacity: 0.78 },
-  disabled: { opacity: 0.5 },
+  disabled: { backgroundColor: colors.disabled },
+  disabledText: { color: colors.disabledText },
   indigoText: { color: colors.indigo },
   dangerText: { color: colors.danger },
   priceText: { color: colors.indigoBright },

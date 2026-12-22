@@ -18,9 +18,9 @@ import { useDemoStore } from '@/features/demo/store';
 import { useAddressLabel } from '@/features/maps/device-location';
 import { placeLabel } from '@/features/driver/remote-mapping';
 import { driverPath, matchRoutes, MAX_WALK_METERS, nearMisses, type NoMatchReason, type RouteMatch } from '@/features/passenger/ride-along';
-import { formatMnt } from '@/features/passenger/selectors';
 import { useUserId } from '@/features/passenger/use-booking';
 import { showNotice } from '@/features/ui/dialogs';
+import { formatMnt } from '@/features/ui/format';
 import { colors, radii, spacing } from '@/theme/tokens';
 
 function clockIn(minutes: number, now = new Date()): string {

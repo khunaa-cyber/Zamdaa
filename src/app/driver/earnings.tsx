@@ -1,11 +1,12 @@
 import { StyleSheet, Text, View } from 'react-native';
 
-import { Card, DriverScreen, LimeButton, Meter, Row, SectionTitle, TopBar, driverText, mnt } from '@/components/driver/DriverUi';
+import { Card, DriverScreen, LimeButton, Meter, Row, SectionTitle, TopBar, driverText } from '@/components/driver/DriverUi';
 import { weekdayLabels, type Weekday } from '@/features/driver/fixtures';
 import { summarizeWeek } from '@/features/driver/logic';
 import { useDriverStore } from '@/features/driver/store';
 import { showNotice } from '@/features/ui/dialogs';
 import { finishFlow, goBack } from '@/features/ui/navigation';
+import { formatMnt } from '@/features/ui/format';
 import { driverColors as c } from '@/theme/tokens';
 
 const WEEKS_PER_MONTH = 52 / 12;
@@ -30,22 +31,22 @@ export default function EarningsScreen() {
       <View style={styles.body}>
         <Card tone="ink" style={styles.hero}>
           <Text style={styles.kicker}>ЭНЭ ДОЛОО ХОНОГ</Text>
-          <Text style={styles.heroValue}>{mnt(week.earningsMnt)}</Text>
+          <Text style={styles.heroValue}>{formatMnt(week.earningsMnt)}</Text>
           <Text style={styles.heroSub}>{week.trips} аялал · {week.passengers} зорчигч · {week.passengerKm} зорчигч-км</Text>
           <Meter percent={week.coveragePercent} />
           <Text style={styles.heroSub}>Шатахууны зардлын <Text style={styles.lime}>{week.coveragePercent}%</Text>-ийг нөхөв · 10% платформын шимтгэл хассан</Text>
         </Card>
 
         <View style={styles.statRow}>
-          <Card style={styles.stat}><Text style={driverText.small}>Сарын төсөөлөл</Text><Text style={driverText.price}>≈ {mnt(monthlyMnt)}</Text></Card>
-          <Card style={styles.stat}><Text style={driverText.small}>Шатахуун · {Math.round(week.vehicleKm * 10) / 10} км</Text><Text style={driverText.h3}>{mnt(week.fuelCostMnt)}</Text></Card>
+          <Card style={styles.stat}><Text style={driverText.small}>Сарын төсөөлөл</Text><Text style={driverText.price}>≈ {formatMnt(monthlyMnt)}</Text></Card>
+          <Card style={styles.stat}><Text style={driverText.small}>Шатахуун · {Math.round(week.vehicleKm * 10) / 10} км</Text><Text style={driverText.h3}>{formatMnt(week.fuelCostMnt)}</Text></Card>
         </View>
 
         {latest ? (
           <Card tone="lime">
             <Text style={driverText.small}>Сүүлийн аялал · {latest.label}</Text>
             <View style={styles.rowBetween}>
-              <Text style={driverText.priceBig}>{mnt(latest.earningsMnt)}</Text>
+              <Text style={driverText.priceBig}>{formatMnt(latest.earningsMnt)}</Text>
               <Text style={driverText.h3}>{latest.passengers} зорчигч · {latest.vehicleKm} км</Text>
             </View>
           </Card>
@@ -75,9 +76,9 @@ export default function EarningsScreen() {
         </Card>
 
         <Card>
-          <Row label="Хүлээлтийн төлбөр" value={mnt(waitingTotal)} />
+          <Row label="Хүлээлтийн төлбөр" value={formatMnt(waitingTotal)} />
           <Row label="Ирээгүй зорчигч" value={`${noShows} удаа`} />
-          <Row label="Буцаалт" value={mnt(0)} />
+          <Row label="Буцаалт" value={formatMnt(0)} />
           <LimeButton title="Орлого татах" tone="outline" onPress={() => void showNotice('Демо горим', 'Бодит төлбөр шилжүүлэлт демо горимд байхгүй. 2-р үе шатанд банкны дансанд долоо хоног бүр шилжүүлнэ.')} />
         </Card>
 
@@ -87,9 +88,9 @@ export default function EarningsScreen() {
             <View style={styles.day}><Text style={styles.dayText}>{weekdayLabels[(entry.dayIndex + 1) as Weekday]}</Text></View>
             <View style={styles.grow}>
               <Text style={driverText.h3}>{entry.label}</Text>
-              <Text style={driverText.small}>{entry.dateIso ? `${formatDay(entry.dateIso)} · ` : ''}{entry.passengers} зорчигч · {entry.vehicleKm} км{entry.noShows > 0 ? ` · ${entry.noShows} ирээгүй` : ''}{entry.waitingFeeMnt > 0 ? ` · хүлээлт ${mnt(entry.waitingFeeMnt)}` : ''}</Text>
+              <Text style={driverText.small}>{entry.dateIso ? `${formatDay(entry.dateIso)} · ` : ''}{entry.passengers} зорчигч · {entry.vehicleKm} км{entry.noShows > 0 ? ` · ${entry.noShows} ирээгүй` : ''}{entry.waitingFeeMnt > 0 ? ` · хүлээлт ${formatMnt(entry.waitingFeeMnt)}` : ''}</Text>
             </View>
-            <Text style={[driverText.price, entry.earningsMnt === 0 && styles.muted]}>{mnt(entry.earningsMnt)}</Text>
+            <Text style={[driverText.price, entry.earningsMnt === 0 && styles.muted]}>{formatMnt(entry.earningsMnt)}</Text>
           </View>
         ))}
 

@@ -13,9 +13,7 @@ import { useDriverStore } from '@/features/driver/store';
 import { useDriverAccess } from '@/features/driver/use-driver-access';
 import { useDeviceLocation } from '@/features/maps/device-location';
 import type { GeoPoint } from '@/features/maps/types';
-import { driverColors as c } from '@/theme/tokens';
-
-export const mnt = (value: number) => `₮${Math.round(value).toLocaleString('mn-MN')}`;
+import { colors, driverColors as c } from '@/theme/tokens';
 
 /** Re-renders every `intervalMs`; drives countdowns and the waiting timer. */
 export function useNow(intervalMs = 1000): number {
@@ -162,7 +160,8 @@ export function TopBar({ title, onBack, right }: { title: string; onBack?: () =>
 
 export function LimeButton({ title, onPress, disabled, loading, icon, tone = 'lime', accessibilityLabel, style }: { title: string; onPress: () => void; disabled?: boolean; loading?: boolean; icon?: IconName; tone?: 'lime' | 'ink' | 'outline' | 'danger'; accessibilityLabel?: string; style?: StyleProp<ViewStyle> }) {
   const off = disabled || loading;
-  const inverse = tone === 'ink' || tone === 'danger';
+  const greyed = disabled && !loading;
+  const inverse = !greyed && (tone === 'ink' || tone === 'danger');
   return (
     <Pressable
       accessibilityRole="button"
@@ -170,11 +169,11 @@ export function LimeButton({ title, onPress, disabled, loading, icon, tone = 'li
       accessibilityState={{ disabled: off, busy: loading }}
       disabled={off}
       onPress={onPress}
-      style={({ pressed }) => [styles.button, styles[`button_${tone}`], pressed && styles.pressed, off && styles.disabled, style]}>
-      {loading ? <ActivityIndicator color={c.ink} /> : (
+      style={({ pressed }) => [styles.button, styles[`button_${tone}`], pressed && styles.pressed, greyed && styles.disabled, style]}>
+      {loading ? <ActivityIndicator color={inverse ? c.sheet : c.ink} /> : (
         <View style={styles.buttonContent}>
-          {icon ? <AppIcon name={icon} color={inverse ? c.sheet : c.ink} /> : null}
-          <Text style={[styles.buttonText, inverse && styles.buttonTextInverse]}>{title}</Text>
+          {icon ? <AppIcon name={icon} color={greyed ? colors.disabledText : inverse ? c.sheet : c.ink} /> : null}
+          <Text style={[styles.buttonText, inverse && styles.buttonTextInverse, greyed && styles.disabledText]}>{title}</Text>
         </View>
       )}
     </Pressable>
@@ -306,7 +305,8 @@ const styles = StyleSheet.create({
   buttonText: { fontSize: 16, fontWeight: '800', color: c.ink },
   buttonTextInverse: { color: '#FFFFFF' },
   pressed: { opacity: 0.85, transform: [{ scale: 0.99 }] },
-  disabled: { opacity: 0.4 },
+  disabled: { backgroundColor: colors.disabled, borderColor: colors.disabled },
+  disabledText: { color: colors.disabledText },
   card: { borderRadius: 18, padding: 14, gap: 8, marginBottom: 10, borderWidth: 1, borderColor: c.line },
   card_surface: { backgroundColor: c.card },
   card_lime: { backgroundColor: c.limeSoft, borderColor: c.limeBorder },
