@@ -67,6 +67,11 @@ export function replanScope(state: { trip: { routeId: string; stops: readonly Pl
   return { routeId, riderIds: accepted.filter((request) => request.routeId === routeId).map((request) => request.id), onboard: [], midTrip: false };
 }
 
+/** The stop the car is at or served last: where it is when GPS gives no answer; null before the first stop. */
+export function lastKnownStop<T extends PlanStop>(stops: readonly T[]): T | null {
+  return stops.find((stop) => stop.status === 'arrived') ?? [...stops].reverse().find((stop) => stop.status === 'boarded' || stop.status === 'dropped' || stop.status === 'no_show') ?? null;
+}
+
 /**
  * Changes when a booking is accepted or cancelled (or a rider is a no-show),
  * not when a stop is served: serving stops in the planned order keeps it best.
