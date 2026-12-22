@@ -4,7 +4,6 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { goBack } from '@/features/ui/navigation';
 import { colors, spacing } from '@/theme/tokens';
 import { AppText } from './AppText';
-import { StatusBadge } from './StatusBadge';
 
 type Props = {
   eyebrow?: string;
@@ -14,11 +13,10 @@ type Props = {
   backFallback?: Href;
   /** Custom back behaviour, e.g. leaving driver mode. */
   onBack?: () => void;
-  demo?: boolean;
   right?: React.ReactNode;
 };
 
-export function ScreenHeader({ eyebrow, title, back = false, backFallback = '/', onBack, demo = true, right }: Props) {
+export function ScreenHeader({ eyebrow, title, back = false, backFallback = '/', onBack, right }: Props) {
   return (
     <View style={styles.header}>
       {back ? (
@@ -30,7 +28,7 @@ export function ScreenHeader({ eyebrow, title, back = false, backFallback = '/',
         {eyebrow ? <AppText size={11} tone="secondary">{eyebrow}</AppText> : null}
         <AppText size={22} weight="900">{title}</AppText>
       </View>
-      {right ?? (demo ? <StatusBadge label="Демо горим" tone="neutral" /> : null)}
+      {right}
     </View>
   );
 }

@@ -47,7 +47,7 @@ function ReceiptScreenContent() {
 
   return (
     <ScreenContainer>
-      <ScreenHeader title="Баримт ба нөлөөлөл" demo={false} />
+      <ScreenHeader title="Баримт ба нөлөөлөл" />
       <View style={styles.success}>
         <View style={styles.check}><AppIcon name="check" size={24} color={colors.surface} /></View>
         <View><AppText size={19} weight="900">Төлбөр амжилттай</AppText><AppText size={12} tone="secondary">Демо гүйлгээ · {paymentMethod === 'qpay' ? 'QPay' : 'Бэлэн'} · {driver.name}</AppText></View>
