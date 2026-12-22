@@ -21,11 +21,12 @@ import type { GeoPoint, PlaceSuggestion } from '@/features/maps/types';
 import { bookingDriver } from '@/features/passenger/live';
 import { formatBookingTime, rideStepIndex, rideSteps } from '@/features/passenger/selectors';
 import { isBookingEnded, useBooking } from '@/features/passenger/use-booking';
-import { confirmAction, showNotice } from '@/features/ui/dialogs';
+import { showNotice } from '@/features/ui/dialogs';
 import { finishFlow } from '@/features/ui/navigation';
 import { formatMnt } from '@/features/ui/format';
 import { colors, radii, spacing } from '@/theme/tokens';
 import { plainError } from '@/features/ui/errors';
+import { CancelRideSheet } from '@/components/passenger/CancelRideSheet';
 
 const statusText: Record<PassengerBooking['status'], { title: string; detail: string }> = {
   REQUESTED: { title: 'Жолоочийн хариуг хүлээж байна', detail: 'Жолооч зөвшөөрмөгц энд шууд харагдана.' },
@@ -80,6 +81,7 @@ function RideDetails({ booking, offline }: { booking: PassengerBooking; offline:
   const pickupPlace = useDemoStore((state) => state.pickupPlace);
   const destinationPlace = useDemoStore((state) => state.destinationPlace);
   const [cancelling, setCancelling] = useState(false);
+  const [askCancel, setAskCancel] = useState(false);
 
   const { pickup, dropoff, status, route } = booking;
   // The pickup and drop-off are points on the driver's route, so name them by their street.
@@ -110,8 +112,8 @@ function RideDetails({ booking, offline }: { booking: PassengerBooking; offline:
     ...(destinationPlace && dropoff && walkOutMeters > 30 ? [{ id: 'walk-out', coordinates: [dropoff, destinationPlace.location], color: colors.textSecondary, dashed: true }] : []),
   ], [destinationPlace, dropoff, pickup, pickupPlace, walkInMeters, walkOutMeters]);
 
+  // The reason is asked so a stray tap never cancels; it is not stored yet (bookings.cancel_reason only says who).
   async function cancel() {
-    if (!(await confirmAction('Захиалгаа цуцлах уу?', 'Жолоочид цуцлагдсан гэж харагдана.'))) return;
     setCancelling(true);
     try {
       const cancelled = await cancelBooking(booking.id);
@@ -121,6 +123,7 @@ function RideDetails({ booking, offline }: { booking: PassengerBooking; offline:
     }
     await Promise.all([queryClient.invalidateQueries({ queryKey: ['booking', booking.id] }), queryClient.invalidateQueries({ queryKey: ['active-booking'] })]);
     setCancelling(false);
+    setAskCancel(false);
   }
 
   function pay() {
@@ -190,10 +193,17 @@ function RideDetails({ booking, offline }: { booking: PassengerBooking; offline:
         {status === 'COMPLETED' ? <LimeButton title="Төлбөр рүү" onPress={pay} /> : null}
         {failed ? <LimeButton icon="search" title="Өөр жолооч хайх" onPress={() => finishFlow(status === 'CANCELLED' && booking.cancelReason !== 'driver' ? '/' : '/passenger/matches')} /> : null}
         {status === 'REQUESTED' || status === 'ACCEPTED' ? (
-          <PillButton icon="close" tone="danger" title={cancelling ? 'Цуцалж байна…' : 'Захиалгаа цуцлах'} onPress={() => { if (!cancelling) void cancel(); }} />
+          <PillButton icon="close" tone="danger" title={cancelling ? 'Цуцалж байна…' : 'Захиалгаа цуцлах'} onPress={() => { if (!cancelling) setAskCancel(true); }} />
         ) : null}
         {status === 'ACCEPTED' || status === 'IN_PROGRESS' ? <SOSButton /> : null}
       </ScrollView>
+      <CancelRideSheet
+        visible={askCancel}
+        message={status === 'ACCEPTED' ? 'Жолооч таныг авахаар явж байна.' : 'Жолооч таны хүсэлтийг хараахан хариулаагүй байна.'}
+        busy={cancelling}
+        onClose={() => setAskCancel(false)}
+        onConfirm={() => void cancel()}
+      />
     </View>
   );
 }
