@@ -1,11 +1,12 @@
 import type { Session } from '@supabase/supabase-js';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { completeEmailConfirmation, resendConfirmationEmail, signInWithEmail, signUpWithEmail } from '../service';
+import { completeEmailConfirmation, requestPasswordReset, resendConfirmationEmail, setNewPassword, signInWithEmail, signUpWithEmail } from '../service';
 import { useAuthStore } from '../store';
 
 const auth = vi.hoisted(() => ({
   signInWithPassword: vi.fn(), signUp: vi.fn(), resend: vi.fn(),
   setSession: vi.fn(), exchangeCodeForSession: vi.fn(), verifyOtp: vi.fn(), signOut: vi.fn(),
+  resetPasswordForEmail: vi.fn(), updateUser: vi.fn(),
 }));
 vi.mock('@/features/database/supabase', () => ({ supabase: { auth } }));
 vi.mock('../email-redirect', () => ({ getEmailRedirectUrl: () => 'https://zamdaa.example/auth/callback' }));
@@ -17,7 +18,7 @@ const session: Session = {
 
 beforeEach(() => {
   vi.resetAllMocks();
-  useAuthStore.setState({ session: null, status: 'signedOut', emailConfirmation: { status: 'idle' } });
+  useAuthStore.setState({ session: null, status: 'signedOut', emailConfirmation: { status: 'idle' }, passwordRecovery: false });
 });
 
 describe('registration and sign-in', () => {
@@ -122,5 +123,33 @@ describe('confirmation callback', () => {
     auth.exchangeCodeForSession.mockRejectedValue(new Error('private transport details'));
     expect(await completeEmailConfirmation('https://zamdaa.example/auth/callback?code=failed'))
       .toEqual({ ok: false, message: 'Алдаа гарлаа. Дахин оролдоно уу.' });
+  });
+});
+
+describe('password reset', () => {
+  it('asks for a link returning to this app', async () => {
+    auth.resetPasswordForEmail.mockResolvedValue({ error: null });
+    expect(await requestPasswordReset(' Sara@example.com ')).toEqual({ ok: true });
+    expect(auth.resetPasswordForEmail).toHaveBeenCalledWith(expect.stringMatching(/^sara@example\.com$/i), { redirectTo: 'https://zamdaa.example/auth/callback' });
+    expect((await requestPasswordReset('not-an-email')).ok).toBe(false);
+    expect(auth.resetPasswordForEmail).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps asking for a new password until one is saved', async () => {
+    auth.setSession.mockResolvedValue({ data: { session }, error: null });
+    await completeEmailConfirmation('https://zamdaa.example/auth/callback#access_token=reset-access&refresh_token=reset-refresh&type=recovery');
+    expect(useAuthStore.getState().passwordRecovery).toBe(true);
+    auth.updateUser.mockResolvedValueOnce({ error: { code: 'same_password', message: 'same' } });
+    expect((await setNewPassword('fixture-password1')).ok).toBe(false);
+    expect(useAuthStore.getState().passwordRecovery).toBe(true);
+    auth.updateUser.mockResolvedValueOnce({ error: null });
+    expect(await setNewPassword('fixture-password2')).toEqual({ ok: true });
+    expect(useAuthStore.getState().passwordRecovery).toBe(false);
+  });
+
+  it('does not ask for a password after an ordinary confirmation', async () => {
+    auth.setSession.mockResolvedValue({ data: { session }, error: null });
+    await completeEmailConfirmation('https://zamdaa.example/auth/callback#access_token=plain-access&refresh_token=plain-refresh&type=signup');
+    expect(useAuthStore.getState().passwordRecovery).toBe(false);
   });
 });

@@ -17,6 +17,9 @@ type AuthStore = {
   status: AuthStatus;
   session: Session | null;
   emailConfirmation: EmailConfirmationState;
+  /** Opened from a password reset link: the next screen asks for a new password. */
+  passwordRecovery: boolean;
+  setPasswordRecovery: (value: boolean) => void;
   setEmailConfirmation: (state: EmailConfirmationState) => void;
   setSession: (session: Session | null) => void;
   enterDemo: () => void;
@@ -27,6 +30,8 @@ export const useAuthStore = create<AuthStore>((set, get) => ({
   status: 'loading',
   session: null,
   emailConfirmation: { status: 'idle' },
+  passwordRecovery: false,
+  setPasswordRecovery: (passwordRecovery) => set({ passwordRecovery }),
   setEmailConfirmation: (emailConfirmation) => set({ emailConfirmation }),
   setSession: (session) => {
     if (session) {
@@ -34,7 +39,7 @@ export const useAuthStore = create<AuthStore>((set, get) => ({
       return;
     }
     // Keep demo mode when a sign-out event arrives while the user is browsing as a guest.
-    set({ session: null, status: get().status === 'demo' ? 'demo' : 'signedOut' });
+    set({ session: null, passwordRecovery: false, status: get().status === 'demo' ? 'demo' : 'signedOut' });
   },
   // Demo mode never starts in a build that does not allow demo data (features/demo/guard).
   enterDemo: () => set({ session: null, status: DEMO_ALLOWED ? 'demo' : 'signedOut' }),

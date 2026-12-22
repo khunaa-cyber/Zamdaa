@@ -19,8 +19,15 @@ describe('email confirmation links', () => {
       .toEqual({ kind: 'tokenHash', tokenHash: 'fixture-hash', type: 'signup' });
   });
 
-  it('rejects partial, missing, and unrelated recovery proof', () => {
-    for (const suffix of ['', '#access_token=fixture', '?token_hash=fixture', '#access_token=a&refresh_token=b&type=recovery']) {
+  it('marks password reset links so the app asks for a new password', () => {
+    expect(parseEmailConfirmationUrl(`${callback}#access_token=a&refresh_token=b&type=recovery`))
+      .toEqual({ kind: 'session', accessToken: 'a', refreshToken: 'b', recovery: true });
+    expect(parseEmailConfirmationUrl(`${callback}?token_hash=fixture-hash&type=recovery`))
+      .toEqual({ kind: 'tokenHash', tokenHash: 'fixture-hash', type: 'recovery' });
+  });
+
+  it('rejects partial, missing, and unrelated proof', () => {
+    for (const suffix of ['', '#access_token=fixture', '?token_hash=fixture', '#access_token=a&refresh_token=b&type=email_change']) {
       expect(parseEmailConfirmationUrl(callback + suffix)).toEqual({ kind: 'error', code: 'invalid_confirmation' });
     }
     expect(parseEmailConfirmationUrl('invalid')).toEqual({ kind: 'error', code: 'invalid_confirmation' });

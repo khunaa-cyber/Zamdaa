@@ -20,7 +20,9 @@ describe('parseProfileRow', () => {
       gender: 'female',
       rating: 4.7,
       isVerified: true,
+      isAdmin: false,
     });
+    expect(parseProfileRow({ ...row, role: 'admin' }).isAdmin).toBe(true);
   });
 
   it('falls back for empty name, phone and unknown gender', () => {

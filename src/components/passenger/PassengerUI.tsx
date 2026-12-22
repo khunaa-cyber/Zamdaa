@@ -172,6 +172,8 @@ export function OfferCard({ offer, selected = false, onPress }: { offer: OfferCa
 
 export type RouteMatchCardData = {
   driverName: string;
+  /** An admin checked this driver's documents. */
+  verified: boolean;
   rating: number;
   vehicle: string;
   priceMnt: number;
@@ -246,6 +248,7 @@ export function RouteMatchCard({ match, selected = false, onPress }: { match: Ro
       <View style={styles.offerDriver}>
         <AppIcon name="star" size={13} color={colors.accent} />
         <AppText size={13} weight="600">{match.rating > 0 ? match.rating.toFixed(1) : 'Шинэ'}</AppText>
+        <AppText size={12} weight="700" tone={match.verified ? 'primary' : 'secondary'}>{match.verified ? '· Баталгаажсан' : '· Шалгагдаагүй'}</AppText>
         <AppText size={13} tone="secondary" numberOfLines={1} style={styles.grow}>{match.vehicle ? `· ${match.vehicle}` : ''}</AppText>
         <AppText size={12} weight="700" tone="secondary">{match.arriveClock}-д хүрнэ</AppText>
       </View>

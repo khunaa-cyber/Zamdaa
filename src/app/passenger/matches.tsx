@@ -48,6 +48,7 @@ function MatchItem({ match, selected, onPress }: { match: RouteMatch; selected: 
       onPress={onPress}
       match={{
         driverName: match.driver.name,
+        verified: match.driver.verified,
         rating: match.driver.rating,
         vehicle: match.driver.vehicle,
         priceMnt: match.fareMnt,

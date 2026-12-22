@@ -24,6 +24,14 @@ export default ({ config }: ConfigContext): ExpoConfig => {
           locationWhenInUsePermission: 'Замдаа эхлэх байршлыг сонгохын тулд таны байршлыг ашиглана.',
         },
       ],
+      [
+        'expo-image-picker',
+        {
+          cameraPermission: 'Замдаа жолоочийн баримт, царайны зураг авахад камер ашиглана.',
+          photosPermission: 'Замдаа жолоочийн баримтын зураг оруулахад зургийн санг ашиглана.',
+          microphonePermission: false,
+        },
+      ],
       ...nativeMapsPlugin,
     ],
   };

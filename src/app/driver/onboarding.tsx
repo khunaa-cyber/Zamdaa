@@ -139,7 +139,7 @@ function DriverRegistrationForm({ fullName: initialName, phone: initialPhone, ex
       return;
     }
     setRole('driver');
-    router.replace('/driver');
+    router.replace('/driver/documents');
   }
 
   return (
@@ -148,7 +148,7 @@ function DriverRegistrationForm({ fullName: initialName, phone: initialPhone, ex
         <ScreenHeader eyebrow="Жолооч болох" title={existing ? 'Машины мэдээлэл' : 'Жолоочийн бүртгэл'} back onBack={onLeave} />
         <View style={styles.notice}>
           <AppText weight="900">{existing ? 'Мэдээллээ шинэчлэх' : 'Жолоочийн хэсэг рүү орохын өмнө'}</AppText>
-          <AppText size={12} tone="secondary">Нэр, утас, машины мэдээллээ оруулна уу. Зорчигчид таны машиныг эдгээрээр таньна.</AppText>
+          <AppText size={12} tone="secondary">{existing?.verified ? 'Нэр, машин эсвэл улсын дугаараа солибол баталгаажуулалт цуцлагдаж, баримтаа дахин илгээнэ.' : 'Нэр, утас, машины мэдээллээ оруулна уу. Дараагийн алхамд баримтын зургаа оруулна.'}</AppText>
         </View>
         <View style={styles.form}>
           {saveError ? <FormMessage tone="error" message={saveError} /> : null}

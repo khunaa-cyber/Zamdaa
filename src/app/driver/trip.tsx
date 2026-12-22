@@ -142,7 +142,7 @@ export default function DriverTripScreen() {
                   <Text style={driverText.h3}>{request.passengerName}</Text>
                   <Text style={driverText.small}>{maskedPhone(request.phoneTail)}</Text>
                 </View>
-                <Tag tone="success" label="Баталгаажсан" />
+                <Tag tone="success" label="Хүлээн авсан" />
               </View>
               <LimeButton title={`Авах цэг: ${request.pickup}`} accessibilityLabel={`${request.passengerName}-г авах цэгийн мэдээлэл`} tone="outline" style={styles.cardButton} onPress={() => void showNotice(request.passengerName, `Авах: ${request.pickup}\nБуулгах: ${request.dropoff}`)} />
             </Card>

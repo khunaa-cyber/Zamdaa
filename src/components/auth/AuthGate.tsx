@@ -19,7 +19,9 @@ export function AuthGate() {
   const previousUser = useRef(userId);
   const queryClient = useQueryClient();
   const confirmation = useAuthStore((state) => state.emailConfirmation);
-  const segments = useSegments();
+  const passwordRecovery = useAuthStore((state) => state.passwordRecovery);
+  const segments: readonly string[] = useSegments();
+  const onResetScreen = segments[1] === 'reset-password';
   const inAuthGroup = segments[0] === 'auth';
   const inCallback = inAuthGroup && segments[1] === 'callback';
 
@@ -27,7 +29,7 @@ export function AuthGate() {
     if (status === 'loading') return;
     if (confirmation.status === 'complete') {
       useAuthStore.getState().setEmailConfirmation({ status: 'idle' });
-      router.replace('/');
+      router.replace(passwordRecovery ? '/auth/reset-password' : '/');
       return;
     }
     if (inCallback) return;
@@ -35,9 +37,14 @@ export function AuthGate() {
       router.replace('/auth/callback');
       return;
     }
+    // A reset link signs the user in, but they still have to choose a password.
+    if (status === 'signedIn' && passwordRecovery) {
+      if (!onResetScreen) router.replace('/auth/reset-password');
+      return;
+    }
     if (status === 'signedOut' && !inAuthGroup) router.replace('/auth/sign-in');
     else if (status !== 'signedOut' && inAuthGroup) router.replace('/');
-  }, [status, inAuthGroup, inCallback, confirmation.status]);
+  }, [status, inAuthGroup, inCallback, confirmation.status, passwordRecovery, onResetScreen]);
 
   // Two people may try the app on one device: nothing of the previous account stays behind.
   useEffect(() => {

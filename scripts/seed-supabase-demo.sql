@@ -57,18 +57,18 @@ where id in (
   '10000000-0000-4000-8000-000000000002'
 );
 
-insert into public.driver_kyc (user_id, id_status, license_status, vehicle_plate, vehicle_model, insurance_status, selfie_status, bank_account)
+-- An approved driver whose password is in this file: never run this on the live project.
+insert into public.driver_kyc (user_id, vehicle_plate, vehicle_model, review_status, license_expires_at, insurance_expires_at, bank_account)
 values (
   '10000000-0000-4000-8000-000000000001',
-  'approved', 'approved', '0001УХА', 'Toyota Prius', 'approved', 'approved', 'TEST-BANK-ACCOUNT'
+  '0001УХА', 'Toyota Prius', 'approved', current_date + 365, current_date + 365, 'TEST-BANK-ACCOUNT'
 )
  on conflict (user_id) do update set
-  id_status = excluded.id_status,
-  license_status = excluded.license_status,
+  review_status = excluded.review_status,
+  license_expires_at = excluded.license_expires_at,
+  insurance_expires_at = excluded.insurance_expires_at,
   vehicle_plate = excluded.vehicle_plate,
   vehicle_model = excluded.vehicle_model,
-  insurance_status = excluded.insurance_status,
-  selfie_status = excluded.selfie_status,
   bank_account = excluded.bank_account,
   updated_at = now();
 

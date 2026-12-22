@@ -79,6 +79,7 @@ export default function SignInScreen() {
         error={errors.password}
       />
       <AppButton title="Нэвтрэх" onPress={submit} loading={submitting} />
+      <TextLink label="Нууц үгээ мартсан уу?" onPress={() => router.push('/auth/forgot-password')} />
     </AuthShell>
   );
 }

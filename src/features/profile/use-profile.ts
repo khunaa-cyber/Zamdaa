@@ -55,6 +55,7 @@ export function useProfile(): ProfileState {
         gender: 'unspecified',
         rating: 0,
         isVerified: false,
+        isAdmin: false,
       }
     : null;
 

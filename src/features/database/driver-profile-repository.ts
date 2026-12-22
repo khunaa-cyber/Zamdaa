@@ -28,6 +28,7 @@ export class DriverProfileSaveError extends Error {
 function saveMessage(error: { code?: string; message: string }): string {
   if (error.code === '23505') return 'Энэ утасны дугаар өөр бүртгэлд ашиглагдаж байна.';
   if (error.code === 'PGRST204' || /vehicle_seats/.test(error.message)) return 'Өгөгдлийн сангийн шинэчлэл (vehicle_seats) хийгдээгүй байна.';
+  if (/Invalid plate/.test(error.message)) return 'Улсын дугаар буруу байна (жишээ: 1234УБА).';
   return error.message;
 }
 

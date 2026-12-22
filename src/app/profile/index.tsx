@@ -16,6 +16,7 @@ import { forgetDriverApproval } from '@/features/demo/driver-approval';
 import { useDemoStore } from '@/features/demo/store';
 import { useDriverStore } from '@/features/driver/store';
 import { useDriverAccess } from '@/features/driver/use-driver-access';
+import { reviewText } from '@/features/driver/verification';
 import { demoDriverVehicle } from '@/features/profile/fixtures';
 import { calculateProfileStats, genderLabels, initialsOf, maskPhone, tripCountLabel } from '@/features/profile/selectors';
 import { useProfileStore } from '@/features/profile/store';
@@ -121,7 +122,7 @@ export default function ProfileScreen() {
   const driverStatus = driverAccess.status === 'loading' ? 'Шалгаж байна'
     : driverAccess.status === 'error' ? 'Уншиж чадсангүй'
     : !driverApproved ? 'Бүртгэлгүй'
-    : driverAccess.verified ? 'Зөвшөөрөгдсөн' : 'Шалгагдаж байна';
+    : driverProfile ? reviewText[driverProfile.reviewStatus].label : 'Зөвшөөрөгдсөн';
   const vehicleLine = mode === 'account'
     ? (driverApproved && driverProfile ? `${driverProfile.vehicleModel ?? 'Машин'} · ${driverProfile.vehiclePlate}${driverProfile.seats ? ` · ${driverProfile.seats} суудал` : ''}` : 'Машинаа бүртгүүлээгүй')
     : (driverApproved ? `${demoDriverVehicle.model} · ${demoDriverVehicle.plateNumber}` : 'Демо баталгаажуулалт хийгээгүй');
@@ -175,6 +176,7 @@ export default function ProfileScreen() {
             {driverAccess.status === 'loading' ? <View style={styles.inlineState}><LoadingState label="Жолоочийн бүртгэл шалгаж байна…" /></View> : null}
             {driverAccess.status === 'error' ? <MenuRow icon="warning" title="Жолоочийн мэдээлэл уншиж чадсангүй" detail="Дахин оролдох" onPress={driverAccess.retry} /> : null}
             {driverApproved ? <MenuRow icon={mode === 'account' ? 'idCard' : 'document'} title={mode === 'account' ? 'Машины мэдээлэл' : 'Баталгаажуулалт'} detail={mode === 'account' ? 'Марк, улсын дугаар, суудал' : '5/5 алхам дууссан'} onPress={() => router.push('/driver/onboarding')} /> : null}
+            {driverApproved && driverProfile ? <MenuRow icon="document" title="Баримт баталгаажуулах" detail={driverStatus} onPress={() => router.push('/driver/documents')} /> : null}
             {driverApproved ? <MenuRow icon="money" title="Орлогын тайлан" detail="7 хоногийн орлого, зардал" onPress={() => router.push('/driver/earnings')} last /> : null}
           </ListCard>
         ) : null}
@@ -184,6 +186,12 @@ export default function ProfileScreen() {
           <MenuRow icon="history" title="Аяллын түүх" detail={tripCountLabel(trips, role)} onPress={() => router.push({ pathname: '/profile/trips', params: { role } })} last={isDriver} />
           {isDriver ? null : <MenuRow icon="car" title="Жолооч болох" detail="Замдаа зорчигч аваад зардлаа хуваа" onPress={() => { setRole('driver'); openDriverFlow(); }} last />}
         </ListCard>
+
+        {mode === 'account' && profile.isAdmin ? (
+          <ListCard title="Админ">
+            <MenuRow icon="idCard" title="Жолоочийн баримт шалгах" detail="Зөвшөөрөх, буцаах" onPress={() => router.push('/admin/drivers')} last />
+          </ListCard>
+        ) : null}
 
         <ListCard title="Тохиргоо">
           <ToggleRow icon="bell" title="Мэдэгдэл" detail="Жолооч ирэх, аялал эхлэх үед" value={notificationsEnabled} onValueChange={setNotificationsEnabled} last />

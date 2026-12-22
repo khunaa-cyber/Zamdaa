@@ -8,15 +8,24 @@ export const signInSchema = z.object({
   password: z.string().min(1, 'Нууц үгээ оруулна уу.'),
 });
 
+const password = z
+  .string()
+  .min(8, 'Нууц үг хамгийн багадаа 8 тэмдэгт байна.')
+  .regex(/[A-Za-z]/, 'Нууц үгэнд үсэг орсон байх ёстой.')
+  .regex(/\d/, 'Нууц үгэнд тоо орсон байх ёстой.');
+
+/** The first problem with a new password, or null when it can be saved. */
+export function newPasswordError(value: string, repeated: string): string | null {
+  const result = password.safeParse(value);
+  if (!result.success) return result.error.issues[0].message;
+  return value === repeated ? null : 'Нууц үг таарахгүй байна.';
+}
+
 export const signUpSchema = z
   .object({
     fullName: z.string().trim().min(2, 'Нэр хамгийн багадаа 2 үсэг байна.').max(40, 'Нэр 40 тэмдэгтээс хэтрэхгүй.'),
     email,
-    password: z
-      .string()
-      .min(8, 'Нууц үг хамгийн багадаа 8 тэмдэгт байна.')
-      .regex(/[A-Za-z]/, 'Нууц үгэнд үсэг орсон байх ёстой.')
-      .regex(/\d/, 'Нууц үгэнд тоо орсон байх ёстой.'),
+    password,
     confirmPassword: z.string(),
   })
   .refine((value) => value.password === value.confirmPassword, {

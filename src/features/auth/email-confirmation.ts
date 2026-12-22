@@ -1,8 +1,8 @@
 /** Only authentication proof returned by Supabase is accepted; URLs never choose a destination. */
 export type EmailConfirmationPayload =
-  | { kind: 'session'; accessToken: string; refreshToken: string }
+  | { kind: 'session'; accessToken: string; refreshToken: string; recovery?: true }
   | { kind: 'code'; code: string }
-  | { kind: 'tokenHash'; tokenHash: string; type: 'signup' | 'email' }
+  | { kind: 'tokenHash'; tokenHash: string; type: 'signup' | 'email' | 'recovery' }
   | { kind: 'error'; code: string };
 
 export function isEmailConfirmationUrl(value: string): boolean {
@@ -26,14 +26,14 @@ export function parseEmailConfirmationUrl(value: string): EmailConfirmationPaylo
     const param = (key: string) => hash.get(key) ?? url.searchParams.get(key);
     if (param('error') || param('error_code')) return { kind: 'error', code: param('error_code') ?? 'invalid_confirmation' };
     const type = param('type');
-    if (type && type !== 'signup' && type !== 'email') return { kind: 'error', code: 'invalid_confirmation' };
+    if (type && type !== 'signup' && type !== 'email' && type !== 'recovery') return { kind: 'error', code: 'invalid_confirmation' };
     const code = param('code');
     if (code) return { kind: 'code', code };
     const tokenHash = param('token_hash');
-    if (tokenHash && (type === 'signup' || type === 'email')) return { kind: 'tokenHash', tokenHash, type };
+    if (tokenHash && (type === 'signup' || type === 'email' || type === 'recovery')) return { kind: 'tokenHash', tokenHash, type };
     const accessToken = param('access_token');
     const refreshToken = param('refresh_token');
-    if (accessToken && refreshToken) return { kind: 'session', accessToken, refreshToken };
+    if (accessToken && refreshToken) return { kind: 'session', accessToken, refreshToken, ...(type === 'recovery' ? { recovery: true as const } : {}) };
   } catch {
     // Invalid and incomplete links have the same safe, actionable result.
   }

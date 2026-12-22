@@ -90,7 +90,34 @@ async function verifyEmailConfirmation(url: string): Promise<AuthResult> {
         : await supabase.auth.setSession({ access_token: payload.accessToken, refresh_token: payload.refreshToken });
     if (error) return { ok: false, message: toAuthMessage(error) };
     if (!data.session) return { ok: false, message: 'И-мэйл баталгаажсан бол нууц үгээрээ нэвтэрнэ үү.' };
+    const recovery = (payload.kind === 'session' && payload.recovery === true) || (payload.kind === 'tokenHash' && payload.type === 'recovery');
+    useAuthStore.getState().setPasswordRecovery(recovery);
     useAuthStore.getState().setSession(data.session);
+    return { ok: true };
+  } catch (error) {
+    return { ok: false, message: toAuthMessage(error instanceof Error ? error : null) };
+  }
+}
+
+/** Never tells whether an account exists for the address. */
+export async function requestPasswordReset(email: string): Promise<AuthResult> {
+  if (!supabase) return notConfigured;
+  const parsed = confirmationEmailSchema.safeParse(email);
+  if (!parsed.success) return { ok: false, message: 'И-мэйл хаягаа зөв оруулна уу.' };
+  try {
+    const { error } = await supabase.auth.resetPasswordForEmail(parsed.data, { redirectTo: getEmailRedirectUrl() });
+    return error ? { ok: false, message: toAuthMessage(error) } : { ok: true };
+  } catch (error) {
+    return { ok: false, message: toAuthMessage(error instanceof Error ? error : null) };
+  }
+}
+
+export async function setNewPassword(password: string): Promise<AuthResult> {
+  if (!supabase) return notConfigured;
+  try {
+    const { error } = await supabase.auth.updateUser({ password });
+    if (error) return { ok: false, message: toAuthMessage(error) };
+    useAuthStore.getState().setPasswordRecovery(false);
     return { ok: true };
   } catch (error) {
     return { ok: false, message: toAuthMessage(error instanceof Error ? error : null) };
