@@ -51,7 +51,7 @@ describe('matchRoutes', () => {
     const [match] = matchRoutes([driver()], { from: nearWestEnd, to: nearSquare });
     expect(match.driver.additionalDetourKm).toBe(0);
     expect(match.fareMnt).toBeGreaterThan(0);
-    expect(match.fareMnt % 100).toBe(0);
+    expect(match.fareMnt).toBe(Math.round(800 * match.plan.rideKm));
     expect(match.carAtPickupMinutes).toBeGreaterThanOrEqual(10);
   });
 

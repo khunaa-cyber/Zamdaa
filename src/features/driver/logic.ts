@@ -39,22 +39,20 @@ export type TripEconomics = {
   fuelCostMnt: number;
   vehicleCostMnt: number;
   coveragePercent: number;
-  withinCostCap: boolean;
   shares: PassengerShare[];
 };
 
 /**
- * Driver-side economics for a set of passengers on one route. Each fare uses the
- * domain cost-sharing rule with n = number of passengers; the 10% fee comes out
- * of the driver share. Coverage is measured against fuel; the cap against the
- * full vehicle cost (≤ 100%, risk R2).
+ * Driver-side economics for a set of passengers on one route: each passenger
+ * pays 800₮ per km they ride (domain pricing) and the 10% fee comes out of the
+ * driver share. Coverage is measured against fuel; vehicle cost is shown for
+ * reference, it no longer caps the fare.
  */
 export function tripEconomics(routeKm: number, passengers: readonly Pick<RequestTemplate, 'id' | 'sharedKm' | 'detourKm'>[]): TripEconomics {
   const detourKm = passengers.reduce((sum, passenger) => sum + passenger.detourKm, 0);
   const fuelCostMnt = Math.round((routeKm + detourKm) * FUEL_COST_PER_KM);
   const vehicleCostMnt = Math.round((routeKm + detourKm) * PRICING_PARAMETERS.vehicleCostPerKm);
   const shares = passengers.map((passenger) => {
-    // Detours are a shared trip cost, so every fare is capped against the total detour (domain semantics).
     const fare = calculatePassengerFare({ passengerCount: passengers.length, sharedDistanceKm: passenger.sharedKm, additionalDetourKm: detourKm });
     const platform = Math.round(fare.farePerPassenger * PRICING_PARAMETERS.platformFeeRate);
     return { id: passenger.id, fareMnt: fare.farePerPassenger, driverShareMnt: fare.farePerPassenger - platform };
@@ -66,7 +64,6 @@ export function tripEconomics(routeKm: number, passengers: readonly Pick<Request
     fuelCostMnt,
     vehicleCostMnt,
     coveragePercent: fuelCostMnt > 0 ? Math.round((100 * revenueMnt) / fuelCostMnt) : 0,
-    withinCostCap: revenueMnt <= vehicleCostMnt,
     shares,
   };
 }
