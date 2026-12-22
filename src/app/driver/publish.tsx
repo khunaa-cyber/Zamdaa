@@ -7,6 +7,7 @@ import { z } from 'zod';
 import { hasRealDriverMap } from '@/components/driver/DriverGeoMap';
 import { DriverMap } from '@/components/driver/DriverMap';
 import { PlaceAutocompleteField } from '@/components/driver/PlaceAutocompleteField';
+import { TimePicker } from '@/components/driver/TimePicker';
 import { Card, Chip, DriverScreen, LimeButton, Row, SectionTitle, Tag, ToggleRow, TopBar, driverText, useDriverLocation } from '@/components/driver/DriverUi';
 import { AppIcon } from '@/components/ui/AppIcon';
 import { estimateDriverRoute } from '@/features/demo/selectors';
@@ -29,7 +30,6 @@ const MAX_DESTINATION = 60;
 const MAX_QUICK_SEATS = 3;
 const waitOptions = [5, 10, 15] as const;
 const moreWaitOptions = [20, 30, 45] as const;
-const timeOptions = ['06:30', '07:00', '07:30', '08:00', '08:30', '12:30', '17:30', '18:10', '18:40'] as const;
 const weekdays: Weekday[] = [1, 2, 3, 4, 5, 6, 7];
 
 /** Demo destinations the driver can tap on the map. */
@@ -360,7 +360,7 @@ function RecurringRouteEditor({ id }: { id?: string }) {
           </>
         ) : null}
         <Text style={styles.label}>Хөдлөх цаг</Text>
-        <View style={styles.wrap}>{timeOptions.map((time) => <Chip key={time} label={time} selected={departureTime === time} onPress={() => setDepartureTime(time)} />)}</View>
+        <TimePicker label="Хөдлөх цаг" value={departureTime} onChange={setDepartureTime} />
         <Text style={styles.label}>Давтагдах өдрүүд</Text>
         <View style={styles.wrap}>
           {weekdays.map((day) => <Chip key={day} role="checkbox" label={weekdayLabels[day]} selected={days.includes(day)} onPress={() => { setDays((current) => (current.includes(day) ? current.filter((item) => item !== day) : [...current, day].sort())); setErrors((e) => ({ ...e, days: undefined })); }} />)}
