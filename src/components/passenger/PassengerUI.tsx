@@ -132,7 +132,7 @@ export type OfferCardData = {
   detourKm?: number;
 };
 
-/** Offer row from the "Дайгдах" and "Санал болгосон такси" screens. */
+/** Offer row from the "Дайгдах" and "Тохирох жолооч" screens. */
 export function OfferCard({ offer, selected = false, onPress }: { offer: OfferCardData; selected?: boolean; onPress: () => void }) {
   return (
     <Pressable

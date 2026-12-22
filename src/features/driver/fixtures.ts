@@ -24,6 +24,8 @@ export type RecurringRoute = {
   /** Coordinates the driver picked (autocomplete or map tap); saved instead of guessing from the text. */
   fromGeo?: GeoPoint;
   toGeo?: GeoPoint;
+  /** The way the driver chose to drive; passengers walk to it. */
+  path?: readonly GeoPoint[];
   /** Present when the route lives in Supabase. */
   remote?: { origin: { latitude: number; longitude: number } | null; destination: { latitude: number; longitude: number } | null; departureIso: string; femaleOnly: boolean };
 };

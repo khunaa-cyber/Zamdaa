@@ -153,7 +153,8 @@ export async function saveRecurringRoute(route: RecurringRoute, isNew: boolean):
   if (!origin || !destination) return { ok: false, message: 'Хаанаас, хаашаа гэсэн газрыг олж чадсангүй. Санал болгосон жагсаалтаас сонгох эсвэл газрын зураг дээр дарна уу.' };
   const departureTime = nextDeparture(route.departureTime, route.days);
   const { driverId, preferences } = store();
-  const path = await roadPath(origin, destination);
+  // The way the driver picked among Google's options; otherwise Google's first.
+  const path = route.path && route.path.length > 1 ? [...route.path] : await roadPath(origin, destination);
   if (isNew) {
     const created = await guarded(() => remote.createRoute(driverId as string, { origin, destination, path, departureTime, isRecurring: true, seats: route.seats, maxDetourKm: route.maxDetourKm, femaleOnly: preferences.womenOnlyPassengers }));
     await refreshDriverData();

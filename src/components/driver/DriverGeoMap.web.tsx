@@ -15,6 +15,7 @@ export const hasRealDriverMap = GOOGLE_MAPS_WEB_KEY.length > 0;
 
 const UB = { lat: 47.9184, lng: 106.9177 };
 const EMPTY: readonly never[] = [];
+const EMPTY_LINES: readonly (readonly GeoPoint[])[] = [];
 const fill: CSSProperties = { width: '100%', height: '100%' };
 const toLatLng = (point: GeoPoint): google.maps.LatLngLiteral => ({ lat: point.latitude, lng: point.longitude });
 
@@ -65,7 +66,7 @@ function carElement(): HTMLElement {
   return halo;
 }
 
-export function DriverGeoMap({ height, stops, car, route = EMPTY, commute = EMPTY, radiusMeters, radiusTone = 'indigo', onPress, children, accessibilityLabel = 'Газрын зураг' }: DriverGeoMapProps) {
+export function DriverGeoMap({ height, stops, car, route = EMPTY, commute = EMPTY, alternatives = EMPTY_LINES, radiusMeters, radiusTone = 'indigo', onPress, children, accessibilityLabel = 'Газрын зураг' }: DriverGeoMapProps) {
   const element = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<google.maps.Map | null>(null);
   const libsRef = useRef<Libs | null>(null);
@@ -109,7 +110,7 @@ export function DriverGeoMap({ height, stops, car, route = EMPTY, commute = EMPT
     };
   }, []);
 
-  const fitKey = [car, ...stops.map((stop) => stop.location), ...route, ...commute].filter(Boolean).map((point) => `${point?.latitude.toFixed(4)},${point?.longitude.toFixed(4)}`).join('|');
+  const fitKey = [car, ...stops.map((stop) => stop.location), ...route, ...commute, ...alternatives.flat()].filter(Boolean).map((point) => `${point?.latitude.toFixed(4)},${point?.longitude.toFixed(4)}`).join('|');
   const drawKey = `${fitKey}#${stops.map((stop) => `${stop.id}:${stop.tone ?? ''}:${stop.badge ?? ''}`).join(',')}#${radiusMeters ?? 0}`;
 
   useEffect(() => {
@@ -118,11 +119,12 @@ export function DriverGeoMap({ height, stops, car, route = EMPTY, commute = EMPT
     if (status !== 'ready' || !map || !libs) return undefined;
     const markers = stops.map((stop) => new libs.AdvancedMarkerElement({ map, position: toLatLng(stop.location), title: stop.label, content: stopElement(stop) }));
     const carMarker = car ? new libs.AdvancedMarkerElement({ map, position: toLatLng(car), title: 'Таны машин', content: carElement() }) : null;
+    const altLines = alternatives.filter((line) => line.length > 1).map((line) => new libs.Polyline({ map, path: line.map(toLatLng), strokeColor: '#9C978F', strokeOpacity: 0.9, strokeWeight: 5, zIndex: 0 }));
     const commuteEdge = commute.length > 1 ? new libs.Polyline({ map, path: commute.map(toLatLng), strokeColor: c.ink, strokeOpacity: 1, strokeWeight: 11, zIndex: 1 }) : null;
     const commuteLine = commute.length > 1 ? new libs.Polyline({ map, path: commute.map(toLatLng), strokeColor: c.lime, strokeOpacity: 1, strokeWeight: 6, zIndex: 2 }) : null;
     const line = route.length > 1 ? new libs.Polyline({ map, path: route.map(toLatLng), strokeColor: c.indigo, strokeOpacity: 1, strokeWeight: 5, zIndex: 3 }) : null;
     const circle = car && radiusMeters ? new libs.Circle({ map, center: toLatLng(car), radius: radiusMeters, strokeColor: radiusTone === 'lime' ? c.limePressed : c.indigoBorder, strokeWeight: 1.5, fillColor: radiusTone === 'lime' ? c.lime : c.indigo, fillOpacity: radiusTone === 'lime' ? 0.24 : 0.06 }) : null;
-    const points = [...(car ? [car] : []), ...stops.map((stop) => stop.location), ...route, ...commute];
+    const points = [...(car ? [car] : []), ...stops.map((stop) => stop.location), ...route, ...commute, ...alternatives.flat()];
     if (points.length === 1) {
       map.setCenter(toLatLng(points[0]));
       map.setZoom(15);
@@ -136,6 +138,7 @@ export function DriverGeoMap({ height, stops, car, route = EMPTY, commute = EMPT
       if (carMarker) carMarker.map = null;
       line?.setMap(null);
       commuteEdge?.setMap(null);
+      for (const altLine of altLines) altLine.setMap(null);
       commuteLine?.setMap(null);
       circle?.setMap(null);
     };

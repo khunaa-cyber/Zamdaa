@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Platform, StyleSheet, Text, View } from 'react-native';
 import MapView, { Circle, Marker, Polyline, PROVIDER_GOOGLE } from 'react-native-maps';
 
+import type { GeoPoint } from '@/features/maps/types';
 import { driverColors as c } from '@/theme/tokens';
 
 import type { DriverGeoMapProps, GeoStop } from './DriverGeoMap.types';
@@ -11,6 +12,7 @@ export const hasRealDriverMap = true;
 
 const ULAANBAATAR = { latitude: 47.9184, longitude: 106.9177, latitudeDelta: 0.08, longitudeDelta: 0.08 };
 const EMPTY: readonly never[] = [];
+const EMPTY_LINES: readonly (readonly GeoPoint[])[] = [];
 /** Room for the top pills, the label above each pin (~180 px wide) and the bottom pills. */
 const FIT_PADDING = { top: 120, right: 100, bottom: 70, left: 100 };
 
@@ -27,10 +29,10 @@ function StopMarker({ stop }: { stop: GeoStop }) {
   );
 }
 
-export function DriverGeoMap({ height, stops, car, route = EMPTY, commute = EMPTY, radiusMeters, radiusTone = 'indigo', onPress, children, accessibilityLabel = 'Газрын зураг' }: DriverGeoMapProps) {
+export function DriverGeoMap({ height, stops, car, route = EMPTY, commute = EMPTY, alternatives = EMPTY_LINES, radiusMeters, radiusTone = 'indigo', onPress, children, accessibilityLabel = 'Газрын зураг' }: DriverGeoMapProps) {
   const mapRef = useRef<MapView>(null);
   const [ready, setReady] = useState(false);
-  const points = useMemo(() => [...(car ? [car] : []), ...stops.map((stop) => stop.location), ...route, ...commute], [car, stops, route, commute]);
+  const points = useMemo(() => [...(car ? [car] : []), ...stops.map((stop) => stop.location), ...route, ...commute, ...alternatives.flat()], [car, stops, route, commute, alternatives]);
   const fitKey = points.map((point) => `${point.latitude.toFixed(4)},${point.longitude.toFixed(4)}`).join('|');
 
   useEffect(() => {
@@ -54,6 +56,7 @@ export function DriverGeoMap({ height, stops, car, route = EMPTY, commute = EMPT
         toolbarEnabled={false}
         style={StyleSheet.absoluteFill}>
         {car && radiusMeters ? <Circle center={car} radius={radiusMeters} strokeColor={radiusTone === 'lime' ? c.limePressed : c.indigoBorder} fillColor={radiusTone === 'lime' ? 'rgba(208,250,66,0.24)' : 'rgba(53,37,205,0.06)'} strokeWidth={1.5} /> : null}
+        {alternatives.map((line, index) => (line.length > 1 ? <Polyline key={`alt-${index}`} coordinates={[...line]} strokeColor="#9C978F" strokeWidth={5} lineCap="round" lineJoin="round" zIndex={0} /> : null))}
         {commute.length > 1 ? <Polyline coordinates={[...commute]} strokeColor={c.ink} strokeWidth={11} lineCap="round" lineJoin="round" zIndex={1} /> : null}
         {commute.length > 1 ? <Polyline coordinates={[...commute]} strokeColor={c.lime} strokeWidth={6} lineCap="round" lineJoin="round" zIndex={2} /> : null}
         {route.length > 1 ? <Polyline zIndex={3} coordinates={[...route]} strokeColor={c.indigo} strokeWidth={5} /> : null}

@@ -96,7 +96,7 @@ export default function HomeScreen() {
           </Pressable>
         </View>
 
-        <LimeButton icon="search" title="Такси хайх" onPress={() => openSearch('destination')} />
+        <LimeButton icon="search" title="Хайх" onPress={() => openSearch('destination')} />
       </Sheet>
     </View>
   );

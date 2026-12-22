@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
 import type { GeoPoint } from '@/features/maps/types';
-import { decodePostgisPoint, toLineEwkt } from './postgis';
+import { decodePostgisLine, decodePostgisPoint, toLineEwkt } from './postgis';
 import { supabase } from './supabase';
 
 /**
@@ -22,6 +22,7 @@ const routeRowSchema = z.object({
   id: z.string(),
   origin: z.string(),
   destination: z.string(),
+  route_polyline: z.string().nullable().optional(),
   departure_time: z.string(),
   is_recurring: z.boolean(),
   total_seats: z.number().int(),
@@ -57,6 +58,8 @@ export type RemoteRoute = {
   id: string;
   origin: GeoPoint | null;
   destination: GeoPoint | null;
+  /** The road path the driver chose (null on routes saved before paths were kept). */
+  path: GeoPoint[] | null;
   departureTime: string;
   isRecurring: boolean;
   totalSeats: number;
@@ -126,6 +129,7 @@ export function mapRouteRow(row: z.infer<typeof routeRowSchema>): RemoteRoute {
     id: row.id,
     origin: decodePostgisPoint(row.origin),
     destination: decodePostgisPoint(row.destination),
+    path: decodePostgisLine(row.route_polyline),
     departureTime: row.departure_time,
     isRecurring: row.is_recurring,
     totalSeats: row.total_seats,
@@ -158,7 +162,7 @@ export function mapBookingRow(row: z.infer<typeof bookingRowSchema>): RemoteBook
   };
 }
 
-const ROUTE_COLUMNS = 'id, origin, destination, departure_time, is_recurring, total_seats, available_seats, max_detour_km, female_only, status';
+const ROUTE_COLUMNS = 'id, origin, destination, route_polyline, departure_time, is_recurring, total_seats, available_seats, max_detour_km, female_only, status';
 const BOOKING_COLUMNS = 'id, route_id, passenger_id, pickup, dropoff, shared_km, detour_km, status, final_price, created_at, updated_at, expires_at, profiles!bookings_passenger_id_fkey(full_name, gender, rating_avg)';
 const HISTORY_DAYS = 30;
 
