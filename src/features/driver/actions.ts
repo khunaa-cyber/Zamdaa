@@ -8,7 +8,7 @@ import { ubLandmarks } from '@/features/maps/ub-landmarks';
 import { driverStartGeo, type RecurringRoute, type Weekday } from './fixtures';
 import { roadKm } from './remote-mapping';
 import { useDriverStore, type OfferInput, type PinResult } from './store';
-import { matrixLegCost, orderTrip, replanScope, ridersSignature, tripPoints } from './trip-plan';
+import { lastKnownStop, matrixLegCost, orderTrip, replanScope, ridersSignature, tripPoints } from './trip-plan';
 
 /**
  * Driver commands. In demo mode they only change the local store; after a
@@ -25,6 +25,8 @@ let remote: DriverRemote = supabaseDriverRemote;
 /** Tests swap in a fake database. */
 export function setDriverRemote(next: DriverRemote): void {
   remote = next;
+  plannedSignature = '';
+  savedPlanRoute = null;
 }
 
 /** Where the demo driver starts when GPS is unavailable. */
@@ -225,12 +227,35 @@ export function startTrip(): boolean {
 
 let plannedSignature = '';
 let planRun = 0;
+/** The route whose planned_polyline this app last wrote. */
+let savedPlanRoute: string | null = null;
 
 /** Plans again when the riders to serve changed (a booking accepted, cancelled, or a no-show). */
 function replanIfChanged(): void {
   const signature = ridersSignature(store());
   if (signature === plannedSignature) return;
   void planTrip();
+}
+
+/** The saved path passes riders' addresses, so it goes once nobody on that route is left to serve. */
+async function clearUnusedPlan(): Promise<void> {
+  const routeId = savedPlanRoute;
+  if (!routeId || !isRemote()) return;
+  const state = store();
+  const inUse = state.trip?.routeId === routeId
+    ? state.trip.stops.length > 0
+    : state.requests.some((request) => request.routeId === routeId && request.status === 'accepted');
+  if (inUse) return;
+  savedPlanRoute = null;
+  await remote.updateRoute(routeId, { plannedPath: null }).catch(() => { savedPlanRoute ??= routeId; });
+}
+
+/** Where the car is mid-trip: GPS, else the stop it is at or served last. */
+async function carPoint(routeStart: GeoPoint): Promise<GeoPoint> {
+  const stop = lastKnownStop(store().trip?.stops ?? []);
+  const request = store().requests.find((item) => item.id === stop?.requestId);
+  const fallback = stop && request ? (stop.kind === 'pickup' ? request.pickupGeo : request.dropoffGeo) : routeStart;
+  return getCurrentPoint().catch(() => fallback);
 }
 
 /**
@@ -246,6 +271,8 @@ export async function planTrip(): Promise<void> {
   const scope = replanScope(store());
   plannedSignature = ridersSignature(store());
   const run = ++planRun;
+  const duringTrip = store().trip !== null;
+  await clearUnusedPlan();
   // Before the trip a plan is only worth making to save it with the route.
   if (!scope || (!store().trip && !isRemote())) return;
   const route = store().routes.find((item) => item.id === scope.routeId);
@@ -254,7 +281,7 @@ export async function planTrip(): Promise<void> {
   const routeStart = route?.fromGeo ?? route?.remote?.origin ?? null;
   const destination = route?.toGeo ?? route?.remote?.destination ?? null;
   if (!route || !routeStart || !destination || riders.length === 0) return;
-  const origin = scope.midTrip ? await getCurrentPoint().catch(() => routeStart) : routeStart;
+  const origin = scope.midTrip ? await carPoint(routeStart) : routeStart;
   const { keys, points } = tripPoints(origin, destination, riders);
   const estimate = estimatedLegCost(points);
   let cost = estimate;
@@ -277,12 +304,12 @@ export async function planTrip(): Promise<void> {
     }
   }
   // A newer plan started meanwhile, or the trip ended.
-  if (run !== planRun) return;
+  if (run !== planRun || (duringTrip && !store().trip)) return;
   if (store().trip) store().applyPlan(plan.stopIds, path);
   if (!isRemote()) return;
   // Saving the plan is a convenience: a failure (offline, or a database that
   // doesn't have planned_polyline yet) must not show the driver an error.
-  await remote.updateRoute(route.id, { plannedPath: path }).catch(() => undefined);
+  await remote.updateRoute(route.id, { plannedPath: path }).then(() => { savedPlanRoute = route.id; }, () => undefined);
 }
 
 /** With Supabase the server compares the code and starts the ride; the app never sees the right one. */

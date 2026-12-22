@@ -283,7 +283,11 @@ export const useDriverStore = create<DriverState>((set, get) => ({
     set((state) => {
       const live = snapshot.routes.filter((route) => route.status === 'draft' || route.status === 'published');
       const byId = new Map(snapshot.routes.map((route) => [route.id, route]));
-      const tripIds = new Set(state.trip?.stops.map((stop) => stop.requestId) ?? []);
+      // A passenger who cancelled before boarding leaves the trip; a no-show stays on it for the summary.
+      const cancelled = new Set(snapshot.bookings.filter((booking) => ['declined', 'expired'].includes(toLocalStatus(booking.status))).map((booking) => booking.id));
+      const leaving = new Set(state.trip?.stops.filter((stop) => stop.kind === 'pickup' && (stop.status === 'pending' || stop.status === 'arrived') && cancelled.has(stop.requestId)).map((stop) => stop.requestId) ?? []);
+      const trip = state.trip && leaving.size > 0 ? { ...state.trip, stops: state.trip.stops.filter((stop) => !leaving.has(stop.requestId)), plannedPath: undefined } : state.trip;
+      const tripIds = new Set(trip?.stops.map((stop) => stop.requestId) ?? []);
       const requests: DriverRequest[] = snapshot.bookings.flatMap((booking) => {
         const route = byId.get(booking.routeId);
         if (!route || (route.status !== 'draft' && route.status !== 'published')) return [];
@@ -306,7 +310,7 @@ export const useDriverStore = create<DriverState>((set, get) => ({
             expiresAt: Date.parse(offerRoute.departureTime),
           }
         : null;
-      return { routes: live.map(toLocalRoute), requests, offer, history: toHistory(snapshot.routes, snapshot.bookings), lastSyncedAt: now, syncing: false, syncError: null };
+      return { routes: live.map(toLocalRoute), requests, trip, offer, history: toHistory(snapshot.routes, snapshot.bookings), lastSyncedAt: now, syncing: false, syncError: null };
     }),
 
   setSync: (patch) => set(patch),

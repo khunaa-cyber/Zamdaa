@@ -189,6 +189,34 @@ describe('driver actions against a fake database', () => {
     expect(calculatePassengerFare({ passengerCount: 1, sharedDistanceKm: b1?.sharedKm ?? 0, additionalDetourKm: b1?.detourKm ?? 0 }).farePerPassenger).toBe(1840);
   });
 
+  it('drops a rider who cancels mid-trip and plans again for the others from the last stop when GPS fails', async () => {
+    snapshot.routes = [route({ availableSeats: 3 })];
+    snapshot.bookings.push(booking({ id: 'b-3', passengerId: 'p-3', pickup: { latitude: 47.9179, longitude: 106.89 }, dropoff: { latitude: 47.9185, longitude: 106.905 } }));
+    await actions.refreshDriverData();
+    await actions.acceptRequests(['b-1', 'b-3']);
+    expect(actions.startTrip()).toBe(true);
+    useDriverStore.getState().arriveAtStop('b-3:pickup');
+    await actions.verifyPickupPin('b-3:pickup', '1234');
+
+    vi.mocked(getCurrentPoint).mockRejectedValueOnce(new Error('denied'));
+    snapshot.bookings = snapshot.bookings.map((item) => (item.id === 'b-1' ? { ...item, status: 'CANCELLED' } : item));
+    await actions.refreshDriverData();
+    expect(useDriverStore.getState().trip?.stops.map((stop) => stop.id)).toEqual(['b-3:pickup', 'b-3:dropoff']);
+    // From b-3's pickup (the last stop served), through their drop-off, to the route's end.
+    await vi.waitFor(() => expect(useDriverStore.getState().trip?.plannedPath).toEqual([{ latitude: 47.9179, longitude: 106.89 }, { latitude: 47.9185, longitude: 106.905 }, square]));
+    await actions.completeDropoff('b-3:dropoff');
+    expect((await actions.finishTrip())?.passengers).toBe(1);
+  });
+
+  it('clears the saved plan when the last rider cancels', async () => {
+    await actions.refreshDriverData();
+    await actions.acceptRequests(['b-1']);
+    await vi.waitFor(() => expect(calls.some((call) => call.startsWith('route:route-1:{"plannedPath":['))).toBe(true));
+    snapshot.bookings = snapshot.bookings.map((item) => (item.id === 'b-1' ? { ...item, status: 'CANCELLED' } : item));
+    await actions.refreshDriverData();
+    await vi.waitFor(() => expect(calls.at(-1)).toBe('route:route-1:{"plannedPath":null}'));
+  });
+
   it('lets the server decide about the boarding code', async () => {
     await actions.refreshDriverData();
     await actions.acceptRequests(['b-1']);
