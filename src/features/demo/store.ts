@@ -14,7 +14,6 @@ type DemoStore = {
   destinationPlace: PlaceSuggestion | null;
   routeDetails: RouteDetails | null;
   demoMode: boolean;
-  womenOnly: boolean;
   selectedDriver: DriverSummary | null;
   /** The fare the database settled for a live booking; null in the demo flow. */
   settledFareMnt: number | null;
@@ -34,7 +33,6 @@ type DemoStore = {
   ) => void;
   setPickupPlace: (place: PlaceSuggestion) => void;
   setDestinationPlace: (place: PlaceSuggestion | null) => void;
-  setWomenOnly: (enabled: boolean) => void;
   selectDriver: (driver: DriverSummary) => void;
   setBookingStatus: (status: BookingStatus) => void;
   setPaymentMethod: (method: DemoPaymentMethod) => void;
@@ -55,7 +53,6 @@ export const useDemoStore = create<DemoStore>((set) => ({
   destinationPlace: null,
   routeDetails: null,
   demoMode: true,
-  womenOnly: false,
   selectedDriver: null,
   settledFareMnt: null,
   bookingStatus: 'REQUESTED',
@@ -68,7 +65,6 @@ export const useDemoStore = create<DemoStore>((set) => ({
     set({ pickup, destination, departureTime, pickupPlace, destinationPlace, routeDetails }),
   setPickupPlace: (pickupPlace) => set({ pickupPlace, pickup: pickupPlace.name }),
   setDestinationPlace: (destinationPlace) => set({ destinationPlace, destination: destinationPlace?.name ?? '' }),
-  setWomenOnly: (womenOnly) => set({ womenOnly }),
   selectDriver: (selectedDriver) =>
     set({ selectedDriver, settledFareMnt: null, bookingStatus: 'ACCEPTED' }),
   setBookingStatus: (bookingStatus) => set({ bookingStatus }),
@@ -94,7 +90,6 @@ export const useDemoStore = create<DemoStore>((set) => ({
       paymentCompleted: false,
       impactAnswer: null,
       driverApproved: false,
-      womenOnly: false,
       pickupPlace: null,
       destinationPlace: null,
       routeDetails: null,

@@ -34,9 +34,7 @@ const roleOptions = [
 export default function ProfileScreen() {
   const insets = useSafeAreaInsets();
   const role = useDemoStore((state) => state.role);
-  const womenOnly = useDemoStore((state) => state.womenOnly);
   const setRole = useDemoStore((state) => state.setRole);
-  const setWomenOnly = useDemoStore((state) => state.setWomenOnly);
   const resetDemo = useDemoStore((state) => state.resetDemo);
   const { profile, email, mode, isLoading, errorMessage, hasLocalEdits, retry } = useProfile();
   const leaveDemo = useAuthStore((state) => state.leaveDemo);
@@ -188,8 +186,7 @@ export default function ProfileScreen() {
         </ListCard>
 
         <ListCard title="Тохиргоо">
-          <ToggleRow icon="bell" title="Мэдэгдэл" detail="Жолооч ирэх, аялал эхлэх үед" value={notificationsEnabled} onValueChange={setNotificationsEnabled} />
-          <ToggleRow icon="women" title="Зөвхөн эмэгтэй жолооч" detail="Тохирох жолоочийг шүүнэ" value={womenOnly} onValueChange={setWomenOnly} last />
+          <ToggleRow icon="bell" title="Мэдэгдэл" detail="Жолооч ирэх, аялал эхлэх үед" value={notificationsEnabled} onValueChange={setNotificationsEnabled} last />
         </ListCard>
 
         {mode === 'demo' ? (

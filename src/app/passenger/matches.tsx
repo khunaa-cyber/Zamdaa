@@ -12,7 +12,6 @@ import { EmptyState, ErrorState, LoadingState } from '@/components/ui/StateView'
 import { useAuthStore } from '@/features/auth/store';
 import { createBooking, fetchActiveBooking } from '@/features/database/booking-repository';
 import { isSupabaseConfigured } from '@/features/database/supabase';
-import type { DemoDriver } from '@/features/demo/fixtures';
 import { getAvailableDrivers } from '@/features/demo/service';
 import { useDemoStore } from '@/features/demo/store';
 import { useAddressLabel } from '@/features/maps/device-location';
@@ -86,8 +85,8 @@ export default function MatchesScreen() {
   const from = route.pickupPlace?.location;
   const to = route.destinationPlace?.location;
   const query = useQuery({
-    queryKey: ['available-drivers', userId, route.womenOnly],
-    queryFn: () => getAvailableDrivers(route.womenOnly, userId),
+    queryKey: ['available-drivers', userId],
+    queryFn: () => getAvailableDrivers(userId),
     // New routes appear on their own while the passenger is looking.
     staleTime: 0,
     refetchInterval: isSupabaseConfigured ? 5_000 : false,
@@ -96,9 +95,9 @@ export default function MatchesScreen() {
   const live = query.data?.source === 'supabase';
   const matches = useMemo<RouteMatch[]>(() => {
     if (!from || !to) return [];
-    const drivers = (query.data?.drivers ?? []).filter((driver) => live || !route.womenOnly || (driver as DemoDriver).gender === 'female');
+    const drivers = query.data?.drivers ?? [];
     return matchRoutes(drivers, { from, to });
-  }, [from, live, query.data?.drivers, route.womenOnly, to]);
+  }, [from, query.data?.drivers, to]);
   const selected = matches.find((match) => match.driver.id === selectedId) ?? matches[0] ?? null;
   const misses = useMemo(() => {
     if (!from || !to || matches.length > 0) return [];

@@ -36,7 +36,6 @@ const icons = {
   idCard: { ios: 'person.text.rectangle', android: 'badge', web: 'badge' },
   history: { ios: 'clock.arrow.circlepath', android: 'history', web: 'history' },
   edit: { ios: 'pencil', android: 'edit', web: 'edit' },
-  women: { ios: 'figure.stand.dress', android: 'woman', web: 'woman' },
   leaf: { ios: 'leaf', android: 'eco', web: 'eco' },
   warning: { ios: 'exclamationmark.triangle', android: 'warning', web: 'warning' },
   document: { ios: 'doc.text', android: 'description', web: 'description' },

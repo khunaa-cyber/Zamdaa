@@ -53,7 +53,7 @@ function minutesUntil(departureTime: string): number {
 
 
 /** Open offers that have not departed yet; a driver never sees their own route. */
-export async function listPublishedDrivers(womenOnly: boolean, userId: string | null = null): Promise<readonly DriverSummary[]> {
+export async function listPublishedDrivers(userId: string | null = null): Promise<readonly DriverSummary[]> {
   if (!supabase || !isSupabaseConfigured) {
     throw new Error('Сервертэй холбогдох тохиргоо дутуу байна.');
   }
@@ -80,7 +80,6 @@ export async function listPublishedDrivers(womenOnly: boolean, userId: string | 
     .limit(50);
 
   if (userId) query = query.neq('driver_id', userId);
-  if (womenOnly) query = query.eq('female_only', true);
 
   const { data, error } = await query;
   if (error) {

@@ -31,12 +31,8 @@ describe('trip impact', () => {
 });
 
 describe('rankDemoDrivers', () => {
-  it('puts female drivers first when "women only" is on', () => {
-    expect(rankDemoDrivers(demoDrivers, true)[0].gender).toBe('female');
-  });
-
-  it('otherwise ranks by smallest detour', () => {
-    const ranked = rankDemoDrivers(demoDrivers, false);
+  it('ranks by smallest detour, whatever the driver\'s gender', () => {
+    const ranked = rankDemoDrivers(demoDrivers);
     expect(ranked.map((driver) => driver.additionalDetourKm)).toEqual([...ranked.map((driver) => driver.additionalDetourKm)].sort((a, b) => a - b));
   });
 });

@@ -60,7 +60,6 @@ function PreferencesCard() {
   const setPreferences = useDriverStore((state) => state.setPreferences);
   return (
     <Card>
-      <ToggleRow title="Зөвхөн эмэгтэй зорчигч" description="Эмэгтэй жолоочид илүү аюулгүй сонголт" value={preferences.womenOnlyPassengers} onChange={(value) => setPreferences({ womenOnlyPassengers: value })} />
       <ToggleRow title="Тамхи татахгүй" value={preferences.noSmoking} onChange={(value) => setPreferences({ noSmoking: value })} />
       <ToggleRow title="Ачаа тээш зөвшөөрнө" description="Унтраавал ачаатай хүсэлт харагдахгүй" value={preferences.luggageOk} onChange={(value) => setPreferences({ luggageOk: value })} />
     </Card>

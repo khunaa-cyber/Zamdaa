@@ -80,9 +80,9 @@ export function previewRequest(routeKm: number, accepted: readonly RequestTempla
   };
 }
 
-/** Women-only drivers see only female passengers; luggage requests need luggage allowed. */
-export function visibleRequests<T extends Pick<RequestTemplate, 'gender' | 'luggage'>>(requests: readonly T[], prefs: { womenOnlyPassengers: boolean; luggageOk: boolean }): T[] {
-  return requests.filter((request) => (!prefs.womenOnlyPassengers || request.gender === 'female') && (prefs.luggageOk || !request.luggage));
+/** Requests with luggage show only to drivers who allow it; a passenger's gender never filters. */
+export function visibleRequests<T extends Pick<RequestTemplate, 'luggage'>>(requests: readonly T[], prefs: { luggageOk: boolean }): T[] {
+  return requests.filter((request) => prefs.luggageOk || !request.luggage);
 }
 
 export type StopStatus = 'pending' | 'arrived' | 'boarded' | 'dropped' | 'no_show' | 'skipped';

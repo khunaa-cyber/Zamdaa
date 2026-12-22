@@ -60,11 +60,10 @@ export function calculateTripImpactKg(answer: ImpactAnswer, distanceKm: number, 
   }).netProjectCO2;
 }
 
-/** Detour first (as the matcher ranks); with "women only" female drivers come first. */
-export function rankDemoDrivers(drivers: readonly DemoDriver[], womenOnly: boolean): DemoDriver[] {
+/** Smallest detour first, then the soonest arrival (as the matcher ranks). */
+export function rankDemoDrivers(drivers: readonly DemoDriver[]): DemoDriver[] {
   return [...drivers].sort((a, b) =>
-    (womenOnly ? Number(b.gender === 'female') - Number(a.gender === 'female') : 0)
-    || a.additionalDetourKm - b.additionalDetourKm
+    a.additionalDetourKm - b.additionalDetourKm
     || a.arrivalMinutes - b.arrivalMinutes);
 }
 
