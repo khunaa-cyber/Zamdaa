@@ -18,7 +18,7 @@ export const demoPlaces: readonly PlaceSuggestion[] = [
   { id: 'demo-erdene', name: 'Эрдэнэ хотхон', address: 'Хан-Уул дүүрэг · демо байршил', location: { latitude: 47.8925, longitude: 106.9035 } },
 ];
 
-const ROAD_FACTOR = 1.3; // straight line → typical street distance
+export const ROAD_FACTOR = 1.3; // straight line → typical street distance
 const AVERAGE_SPEED_KMH = 22; // Ulaanbaatar peak-hour average (assumption)
 
 export function searchDemoPlaces(query: string): PlaceSuggestion[] {
