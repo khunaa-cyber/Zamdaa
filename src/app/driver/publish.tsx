@@ -1,4 +1,4 @@
-import { calculatePassengerFare } from '@domain/engines/pricing';
+import { rideFare } from '@domain/engines/pricing';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, View, type GestureResponderEvent, type LayoutChangeEvent } from 'react-native';
@@ -80,8 +80,8 @@ function QuickOfferEditor() {
   const MAP_HEIGHT = 250;
 
   const picked = mapDestinations.find((item) => item.name === destination.trim());
-  const fullFare = calculatePassengerFare({ passengerCount: seats, sharedDistanceKm: TYPICAL_SHARED_KM, additionalDetourKm: 0 }).farePerPassenger;
-  const soloFare = calculatePassengerFare({ passengerCount: 1, sharedDistanceKm: TYPICAL_SHARED_KM, additionalDetourKm: 1 }).farePerPassenger;
+  // Every passenger pays the same per km, however many share the car.
+  const seatFare = rideFare(TYPICAL_SHARED_KM);
   const estimate = estimateDriverRoute({ routeKm: DEFAULT_ROUTE_KM, seats, maxDetourKm: 0 });
 
   function tapMap(event: GestureResponderEvent) {
@@ -174,12 +174,12 @@ function QuickOfferEditor() {
 
         <Card tone="lavender" style={styles.estimate}>
           <View style={styles.rowBetween}>
-            <Text style={driverText.small}>Нэг суудал</Text>
-            <Text style={driverText.priceBig}>{range(fullFare, soloFare, formatMnt)}</Text>
+            <Text style={driverText.small}>Нэг зорчигч · {TYPICAL_SHARED_KM} км</Text>
+            <Text style={driverText.priceBig}>{formatMnt(seatFare)}</Text>
           </View>
           <Row label="Бүтэн дүүрвэл танд (10% хассан)" value={`≈ ${formatMnt(estimate.maxRevenueMnt)}`} />
           <Row label="Шатахууны нөхөлт" value={range(estimate.minCoveragePercent, estimate.maxCoveragePercent, (value) => `${value}%`)} valueTone="success" />
-          <Text style={driverText.small}>Үнийг систем зардал хуваалтаар тооцно: орлого машины зардлаас хэтрэхгүй (≤100%).</Text>
+          <Text style={driverText.small}>Зорчигч бүр явсан км тутамдаа 800₮ төлнө. Үүний 10% нь платформын шимтгэл.</Text>
         </Card>
 
         <SectionTitle>Зорчигчийн тохиргоо</SectionTitle>

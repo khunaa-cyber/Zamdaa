@@ -18,20 +18,20 @@ describe('driver logic', () => {
     expect(todaysRoutes(defaultRoutes, new Date(2026, 11, 6, 7, 0)).next).toBeNull();
   });
 
-  it('reproduces the spec example: 1 passenger 83% → 2 passengers 89% fuel coverage', () => {
+  it('pays the driver 800₮ per km of each rider, less 10%: 1 rider 111% → 2 riders 213% fuel coverage', () => {
     const preview = previewRequest(12, [saraa], naraa);
-    expect(preview.before.coveragePercent).toBe(83);
-    expect(preview.before.revenueMnt).toBe(3240);
-    expect(preview.after.revenueMnt).toBe(3600);
-    expect(preview.candidateShareMnt).toBe(1800);
-    expect(preview.after.coveragePercent).toBe(89);
-    expect(preview.after.withinCostCap).toBe(true);
+    // Сараа and Нараа ride 6 km each: 4,800₮ apiece, 4,320₮ of it to the driver.
+    expect(preview.before.revenueMnt).toBe(4320);
+    expect(preview.before.coveragePercent).toBe(111);
+    expect(preview.candidateShareMnt).toBe(4320);
+    expect(preview.after.revenueMnt).toBe(8640);
+    expect(preview.after.coveragePercent).toBe(213);
   });
 
-  it('keeps every combination within the ≤100% cost-sharing cap', () => {
-    for (const set of [[saraa], [saraa, naraa], [saraa, naraa, temuulen]]) {
-      expect(tripEconomics(12, set).withinCostCap).toBe(true);
-    }
+  it('charges every rider the same per km, however many share the car', () => {
+    const fares = [[saraa], [saraa, naraa], [saraa, naraa, temuulen]].map((set) => tripEconomics(12, set).shares.find((share) => share.id === saraa.id)?.fareMnt);
+    expect(fares).toEqual([4800, 4800, 4800]);
+    expect(tripEconomics(12, [temuulen]).shares[0].fareMnt).toBe(6400);
   });
 
   it('applies women-only and luggage preferences', () => {
@@ -99,8 +99,8 @@ describe('driver store flow', () => {
     s().completeDropoff('req-saraa:dropoff');
     const entry = s().finishTrip(now + 30 * 60_000);
     expect(entry?.passengers).toBe(1);
-    expect(entry?.waitingFeeMnt).toBe(200); // capped by the cost-sharing rule
-    expect(entry?.earningsMnt).toBe(3240 + 180);
+    expect(entry?.waitingFeeMnt).toBe(1000); // 2 full minutes after the free 3, no cap
+    expect(entry?.earningsMnt).toBe(4320 + 900);
     expect(s().trip).toBeNull();
     expect(s().history).toHaveLength(baseWeekHistory.length + 1);
   });
@@ -120,7 +120,7 @@ describe('driver store flow', () => {
     const entry = s().finishTrip(now);
     expect([entry?.passengers, entry?.noShows]).toEqual([1, 1]);
     const saraaShare = entry?.earningsMnt ?? 0;
-    expect(saraaShare).toBeLessThan(3240); // fare agreed for two riders is not raised
+    expect(saraaShare).toBe(4320); // the fare is per km, so another rider's no-show changes nothing
   });
 
   it('applies a planned order to the stops still ahead and keeps the planned path', () => {
@@ -155,8 +155,9 @@ describe('request expiry', () => {
     expect(s().requests.filter((request) => request.status === 'pending')).toHaveLength(5);
   });
 
-  it('caps the waiting fee at zero when two riders already pay the full cost share', () => {
-    expect(waitingFeeMnt(saraa, 2, 10, 1.5)).toBe(0);
+  it('charges 500₮ per full waiting minute after the free 3, without a cap', () => {
+    expect(waitingFeeMnt(saraa, 2, 10, 1.5)).toBe(3500);
+    expect(waitingFeeMnt(saraa, 1, 3.9)).toBe(0);
   });
 });
 

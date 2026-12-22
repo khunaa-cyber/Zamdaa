@@ -155,7 +155,7 @@ export default function DriverTripScreen() {
               </View>
             </Pressable>
           ))}
-          <Text style={styles.footnote}>Зорчигч бүр суухдаа 4 оронтой кодоо хэлнэ. Үнэ зардал хуваалтаар тооцогдоно.</Text>
+          <Text style={styles.footnote}>Зорчигч бүр суухдаа 4 оронтой кодоо хэлнэ. Зорчигч бүр явсан км тутамдаа 800₮ төлнө.</Text>
         </View>
       </DriverScreen>
     );
@@ -289,8 +289,8 @@ export default function DriverTripScreen() {
                       {waitedSeconds < FREE_WAIT_SECONDS
                         ? `Үнэгүй хүлээлт · ${formatClock(FREE_WAIT_SECONDS - waitedSeconds)} үлдлээ`
                         : fee > 0
-                          ? `Хүлээлтийн төлбөр: ${formatMnt(fee)} (дээд хязгаартай)`
-                          : 'Үнэ зардлын дээд хязгаарт хүрсэн тул хүлээлтийн төлбөр нэмэгдэхгүй'}
+                          ? `Хүлээлтийн төлбөр: ${formatMnt(fee)} (минут тутам 500₮)`
+                          : 'Бүтэн минут болохоор 500₮ нэмэгдэнэ'}
                     </Text>
                   </View>
                   <Text style={[driverText.small, styles.center]}>Зорчигчоос 4 оронтой кодыг асууна уу</Text>

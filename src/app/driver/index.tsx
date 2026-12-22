@@ -263,7 +263,7 @@ export default function DriverHomeScreen() {
           </Card>
         ) : null}
 
-        <Text style={styles.footnote}>Зардал хуваалт: орлого машины зардлаас хэтрэхгүй (≤100%)</Text>
+        <Text style={styles.footnote}>Үнэ: зорчигч бүр км тутамд 800₮, үүний 10% нь платформын шимтгэл</Text>
       </Sheet>
     </DriverScreen>
   );

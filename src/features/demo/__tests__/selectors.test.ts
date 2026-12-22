@@ -42,11 +42,11 @@ describe('rankDemoDrivers', () => {
 });
 
 describe('estimateDriverRoute', () => {
-  it('reproduces the Figma example: 1–2 passengers, 3,240–3,600₮, 83–89% fuel coverage', () => {
+  it('estimates 1–2 riders on 6 km at 800₮/km: 4,320–8,640₮ to the driver, 111–213% of fuel', () => {
     const estimate = estimateDriverRoute({ seats: 3, maxDetourKm: 1.5 });
-    expect([estimate.minRevenueMnt, estimate.maxRevenueMnt]).toEqual([3240, 3600]);
+    expect([estimate.minRevenueMnt, estimate.maxRevenueMnt]).toEqual([4320, 8640]);
     expect([estimate.minFuelCostMnt, estimate.maxFuelCostMnt]).toEqual([3900, 4050]);
-    expect([estimate.minCoveragePercent, estimate.maxCoveragePercent]).toEqual([83, 89]);
+    expect([estimate.minCoveragePercent, estimate.maxCoveragePercent]).toEqual([111, 213]);
   });
 
   it('changes with seats and the detour limit', () => {

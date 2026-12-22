@@ -21,10 +21,11 @@ The schema lives in `supabase/migrations/`, applied in this order:
 | `20261216040000_roll_recurring_routes.sql` | Moves each published recurring route to its next Monday–Friday run 30 min after it leaves (pg_cron, every 10 min) |
 | `20261222080000_abandon_by_booked_run.sql` | `bookings.run_departure` keeps the departure of the run a booking was made for; an unfinished ride is closed 12 h after that run, so rolling a recurring route forward no longer keeps it open |
 | `20261222090000_planned_detour_routes.sql` | Routes may detour: `request_ride` lets the car fetch a passenger more than 120 m from `route_polyline` when the driver allows it (out-and-back × 1.3 as `detour_km`, all detours within `max_detour_km`, checked again on accept); `driver_routes.planned_polyline` holds the driver's planned path, hidden from the API and cleared on a new run |
+| `20261222100000_flat_per_km_fare.sql` | `passenger_fare` becomes 800₮ × km ridden for every passenger (no rounding to 100₮, detour not charged, no cost cap); `final_price` is still set at drop-off |
 
 ## Deploy the migrations
 
-> **Not yet on the live project (as of 2026-12-22):** `20261222080000_abandon_by_booked_run.sql` and `20261222090000_planned_detour_routes.sql` are in `main` but have not been applied to `avdtgluxwequlynpclna`. Until they are, rides left open on recurring routes keep their seat, door pickups are refused with "Not on route", and the driver app skips saving `planned_polyline`. Apply them in this order. Whether `20261216040000_roll_recurring_routes.sql` was applied has not been confirmed.
+> **Not yet on the live project (as of 2026-12-22):** `20261222080000_abandon_by_booked_run.sql`, `20261222090000_planned_detour_routes.sql` and `20261222100000_flat_per_km_fare.sql` are in `main` but have not been applied to `avdtgluxwequlynpclna`. Until they are, rides left open on recurring routes keep their seat, door pickups are refused with "Not on route", the driver app skips saving `planned_polyline`, and the server still settles fares with the old cost-sharing rule. Apply them in this order. Whether `20261216040000_roll_recurring_routes.sql` was applied has not been confirmed.
 
 Apply the migrations through the Supabase CLI, which skips those already applied:
 
@@ -122,7 +123,7 @@ Drivers use the app-wide Supabase sign-in (`/auth/sign-in`, `features/auth`). Af
 | Finish a quick offer | route `completed`, waiting requests `CANCELLED` (a recurring route stays `published`) |
 | Cancel offer | route `cancelled`, its waiting and accepted bookings `CANCELLED` |
 
-Reads (`driver_routes` of the driver plus `bookings` on them with the passenger's name, gender and rating) refresh on Realtime events and every 15 seconds. Trip history and earnings come from the passengers dropped off in the last 30 days: the fare the database settled (`final_price`) when there is one, otherwise the shared cost rule. `final_price`, `wait_fee` and `payments` are not written by the app.
+Reads (`driver_routes` of the driver plus `bookings` on them with the passenger's name, gender and rating) refresh on Realtime events and every 15 seconds. Trip history and earnings come from the passengers dropped off in the last 30 days: the fare the database settled (`final_price`) when there is one, otherwise 800₮ × km. `final_price`, `wait_fee` and `payments` are not written by the app.
 
 A signed-in user registers before the driver section opens: name and phone go to `profiles`, car model, plate and seats to their own `driver_kyc` row. The document statuses stay `pending`, because the app does not check documents; only the service role or the SQL Editor can change them. Guest demo mode uses a 5-step demo checklist instead, stored only on the device. The database refuses a published route from a user without a car model and plate, but it does not check that the car is real or that the documents are approved.
 
