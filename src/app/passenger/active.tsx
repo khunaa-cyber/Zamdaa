@@ -20,6 +20,7 @@ import { useCountdown } from '@/hooks/use-countdown';
 import { formatMnt } from '@/features/ui/format';
 import { colors, radii, spacing } from '@/theme/tokens';
 import { DemoOnly } from '@/components/ui/DemoOnly';
+import { CancelRideSheet } from '@/components/passenger/CancelRideSheet';
 
 const ARRIVAL_SECONDS = 240;
 
@@ -34,7 +35,7 @@ function DemoRide() {
   const insets = useSafeAreaInsets();
   const seconds = useCountdown(ARRIVAL_SECONDS);
   const [bookedAt] = useState(() => new Date());
-  const [confirmCancel, setConfirmCancel] = useState(false);
+  const [askCancel, setAskCancel] = useState(false);
 
   const selectedDriver = useDemoStore((state) => state.selectedDriver);
   const bookingStatus = useDemoStore((state) => state.bookingStatus);
@@ -84,10 +85,7 @@ function DemoRide() {
   }
 
   function cancelRide() {
-    if (!confirmCancel) {
-      setConfirmCancel(true);
-      return;
-    }
+    setAskCancel(false);
     if (canTransitionBooking(bookingStatus, 'CANCELLED')) setBookingStatus('CANCELLED');
     router.replace('/');
   }
@@ -142,8 +140,8 @@ function DemoRide() {
         <PillButton
           icon="close"
           tone="danger"
-          title={confirmCancel ? 'Дахин дарж цуцлахаа баталгаажуулна уу' : 'Захиалгаа цуцлах'}
-          onPress={cancelRide}
+          title="Захиалгаа цуцлах"
+          onPress={() => setAskCancel(true)}
         />
 
         <View style={styles.actions}>
@@ -155,6 +153,7 @@ function DemoRide() {
         <SOSButton />
         <LimeButton title="Аялал дуусгах · Төлбөр" onPress={completeRide} />
       </ScrollView>
+      <CancelRideSheet visible={askCancel} message="Жолооч тан руу ирж байна." onClose={() => setAskCancel(false)} onConfirm={cancelRide} />
     </View>
   );
 }

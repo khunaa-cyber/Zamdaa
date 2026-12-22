@@ -40,6 +40,9 @@ const icons = {
   leaf: { ios: 'leaf', android: 'eco', web: 'eco' },
   warning: { ios: 'exclamationmark.triangle', android: 'warning', web: 'warning' },
   document: { ios: 'doc.text', android: 'description', web: 'description' },
+  logout: { ios: 'rectangle.portrait.and.arrow.right', android: 'logout', web: 'logout' },
+  eye: { ios: 'eye', android: 'visibility', web: 'visibility' },
+  eyeSlash: { ios: 'eye.slash', android: 'visibility_off', web: 'visibility_off' },
   arrowUp: { ios: 'arrow.up', android: 'arrow_upward', web: 'arrow_upward' },
 } as const satisfies Record<string, SymbolViewProps['name']>;
 

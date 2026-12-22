@@ -1,16 +1,14 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { ProfileHero } from '@/components/profile/ProfileHero';
-import { MenuRow, SectionCard, SegmentedControl, StatTile, ToggleRow } from '@/components/profile/ProfileParts';
+import { DangerRow, ListCard, MenuRow, ProfileIdentity, SegmentedControl, ToggleRow } from '@/components/profile/ProfileParts';
+import { AppIcon } from '@/components/ui/AppIcon';
 import { AppButton } from '@/components/ui/AppButton';
 import { AppText } from '@/components/ui/AppText';
-import { ScreenContainer } from '@/components/ui/ScreenContainer';
-import { ScreenHeader } from '@/components/ui/ScreenHeader';
 import { LoadingState } from '@/components/ui/StateView';
-import { StatusBadge } from '@/components/ui/StatusBadge';
 import { signOut } from '@/features/auth/service';
 import { useAuthStore } from '@/features/auth/store';
 import { isSupabaseConfigured } from '@/features/database/supabase';
@@ -19,13 +17,13 @@ import { useDemoStore } from '@/features/demo/store';
 import { useDriverStore } from '@/features/driver/store';
 import { useDriverAccess } from '@/features/driver/use-driver-access';
 import { demoDriverVehicle } from '@/features/profile/fixtures';
-import { calculateProfileStats, initialsOf, maskPhone, tripCountLabel } from '@/features/profile/selectors';
+import { calculateProfileStats, genderLabels, initialsOf, maskPhone, tripCountLabel } from '@/features/profile/selectors';
 import { useProfileStore } from '@/features/profile/store';
 import { useProfile } from '@/features/profile/use-profile';
 import { useTripHistory } from '@/features/profile/use-trip-history';
 import { finishFlow, goBack } from '@/features/ui/navigation';
 import { formatMnt } from '@/features/ui/format';
-import { colors, spacing } from '@/theme/tokens';
+import { colors, radii, spacing } from '@/theme/tokens';
 
 type Role = 'passenger' | 'driver';
 const roleOptions = [
@@ -34,12 +32,13 @@ const roleOptions = [
 ] as const satisfies readonly { value: Role; label: string }[];
 
 export default function ProfileScreen() {
+  const insets = useSafeAreaInsets();
   const role = useDemoStore((state) => state.role);
   const womenOnly = useDemoStore((state) => state.womenOnly);
   const setRole = useDemoStore((state) => state.setRole);
   const setWomenOnly = useDemoStore((state) => state.setWomenOnly);
   const resetDemo = useDemoStore((state) => state.resetDemo);
-  const { profile, email, mode, source, isLoading, errorMessage, hasLocalEdits, retry } = useProfile();
+  const { profile, email, mode, isLoading, errorMessage, hasLocalEdits, retry } = useProfile();
   const leaveDemo = useAuthStore((state) => state.leaveDemo);
   const queryClient = useQueryClient();
   const [signingOut, setSigningOut] = useState(false);
@@ -115,140 +114,125 @@ export default function ProfileScreen() {
     leaveDemo();
   }
 
+  const summary = [
+    `${stats.completedTrips} аялал`,
+    isDriver ? `${formatMnt(stats.driverRevenueMnt)} орлого` : null,
+    stats.totalCo2SavedKg > 0 ? `${stats.totalCo2SavedKg} кг CO₂ бууруулсан` : null,
+  ].filter(Boolean).join(' · ');
+  const verified = isDriver ? driverAccess.verified : profile.isVerified;
+  const driverStatus = driverAccess.status === 'loading' ? 'Шалгаж байна'
+    : driverAccess.status === 'error' ? 'Уншиж чадсангүй'
+    : !driverApproved ? 'Бүртгэлгүй'
+    : driverAccess.verified ? 'Зөвшөөрөгдсөн' : 'Шалгагдаж байна';
+  const vehicleLine = mode === 'account'
+    ? (driverApproved && driverProfile ? `${driverProfile.vehicleModel ?? 'Машин'} · ${driverProfile.vehiclePlate}${driverProfile.seats ? ` · ${driverProfile.seats} суудал` : ''}` : 'Машинаа бүртгүүлээгүй')
+    : (driverApproved ? `${demoDriverVehicle.model} · ${demoDriverVehicle.plateNumber}` : 'Демо баталгаажуулалт хийгээгүй');
+
   return (
     <View style={styles.page}>
-      <ScreenContainer bottomInset={false}>
-        <ScreenHeader title="Миний профайл" back onBack={leave} demo={mode === 'demo'} />
+      <View style={[styles.topBar, { paddingTop: insets.top + spacing.xs }]}>
+        <Pressable accessibilityRole="button" accessibilityLabel="Буцах" onPress={leave} style={styles.topSide}>
+          <AppIcon name="back" size={26} />
+        </Pressable>
+        <AppText size={18} weight="700" style={styles.topTitle}>Профайл</AppText>
+        <View style={[styles.topSide, styles.topRight]}>
+          {mode === 'account' ? (
+            <Pressable accessibilityRole="button" accessibilityLabel="Гарах" onPress={() => void handleSignOut()} disabled={signingOut} style={styles.topSide}>
+              <AppIcon name="logout" size={24} />
+            </Pressable>
+          ) : null}
+        </View>
+      </View>
+
+      <ScrollView contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + spacing.xxl }]}>
         {isLoading ? (
           <View style={styles.loading}><LoadingState label="Профайл уншиж байна…" /></View>
         ) : (
-          <ProfileHero
-            eyebrow={isDriver ? 'ЗАМДАА · ЖОЛООЧ' : 'ЗАМДАА · ЗОРЧИГЧ'}
+          <ProfileIdentity
             name={profile.fullName}
             initials={initialsOf(profile.fullName)}
-            subtitle={profile.phone ? maskPhone(profile.phone) : email ?? maskPhone(profile.phone)}
-            rating={profile.rating}
-            verified={isDriver ? driverAccess.verified : profile.isVerified}
+            phone={profile.phone || null}
+            maskedPhone={profile.phone ? maskPhone(profile.phone) : email ?? maskPhone(profile.phone)}
+            summary={summary}
+            badge={verified ? 'Баталгаажсан' : undefined}
             onEdit={() => router.push('/profile/edit')}
           />
         )}
         {errorMessage ? (
           <View style={styles.errorCard}>
-            <AppText size={12} weight="900" style={styles.errorText}>Профайл уншиж чадсангүй</AppText>
-            <AppText size={12} tone="secondary">{errorMessage} {mode === 'account' ? 'Бүртгэлийн үндсэн мэдээллийг харуулж байна.' : 'Одоогоор демо мэдээлэл харуулж байна.'}</AppText>
+            <AppText size={13} weight="800" style={styles.errorText}>Профайл уншиж чадсангүй</AppText>
+            <AppText size={13} tone="secondary">{mode === 'account' ? 'Бүртгэлийн үндсэн мэдээллийг харуулж байна.' : 'Одоогоор демо мэдээлэл харуулж байна.'}</AppText>
             <AppButton title="Дахин оролдох" variant="secondary" onPress={retry} />
           </View>
         ) : null}
 
         <SegmentedControl options={roleOptions} value={role} onChange={changeRole} />
 
-        <View style={styles.stats}>
-          <StatTile value={String(stats.completedTrips)} label="Дууссан аялал" />
-          {isDriver
-            ? <StatTile value={formatMnt(stats.driverRevenueMnt)} label="Орлого" highlighted />
-            : <StatTile value={formatMnt(stats.totalSavedMnt)} label="Таксинаас хэмнэсэн" highlighted />}
-          <StatTile value={`${stats.totalCo2SavedKg} кг`} label="CO₂ бууруулсан" />
-        </View>
-
         {isDriver ? (
-          <SectionCard title="Миний машин">
-            {driverAccess.status === 'registered' ? <AppButton title="Жолоочийн хэсэг рүү орох" onPress={enterDriverSection} style={styles.enterDriverButton} /> : null}
+          <ListCard title="Жолооч">
+            {driverAccess.status === 'registered' ? <MenuRow icon="car" title="Жолоочийн хэсэг рүү орох" detail={`${vehicleLine} · ${driverStatus}`} onPress={enterDriverSection} /> : null}
             {driverAccess.status === 'none' ? (
-              <AppButton title={mode === 'account' ? 'Жолоочоор бүртгүүлэх' : 'Демо баталгаажуулалт хийх'} onPress={() => router.push('/driver/onboarding')} style={styles.enterDriverButton} />
+              <MenuRow icon="car" title={mode === 'account' ? 'Жолоочоор бүртгүүлэх' : 'Демо баталгаажуулалт хийх'} detail="Нэр, утас, машинаа оруулна" onPress={() => router.push('/driver/onboarding')} />
             ) : null}
-            {driverAccess.status === 'loading' ? <LoadingState label="Жолоочийн бүртгэл шалгаж байна…" /> : null}
-            {driverAccess.status === 'error' ? (
-              <View style={styles.driverError}>
-                <AppText weight="800">Жолоочийн мэдээлэл уншиж чадсангүй</AppText>
-                <AppText size={12} tone="secondary">{driverAccess.errorMessage}</AppText>
-                <AppButton title="Дахин оролдох" variant="secondary" onPress={driverAccess.retry} />
-              </View>
-            ) : null}
-            <View style={styles.vehicle}>
-              <View style={styles.flex}>
-                {mode === 'account' ? (
-                  <>
-                    <AppText weight="900">{driverProfile?.vehicleModel ?? (driverAccess.status === 'none' ? 'Жолоочоор бүртгүүлээгүй' : 'Машины мэдээлэл')}</AppText>
-                    <AppText size={12} tone="secondary">
-                      {driverApproved && driverProfile
-                        ? `${driverProfile.vehiclePlate}${driverProfile.seats ? ` · ${driverProfile.seats} суудал` : ''}`
-                        : 'Жолоочийн хэсэг рүү орохын өмнө машинаа бүртгүүлнэ үү'}
-                    </AppText>
-                  </>
-                ) : driverApproved ? (
-                  <>
-                    <AppText weight="900">{demoDriverVehicle.model}</AppText>
-                    <AppText size={12} tone="secondary">{demoDriverVehicle.plateNumber} · {demoDriverVehicle.seats} суудал</AppText>
-                  </>
-                ) : (
-                  <AppText weight="900">Демо баталгаажуулалт хийгээгүй</AppText>
-                )}
-              </View>
-              <StatusBadge
-                label={driverAccess.status === 'loading' ? 'Шалгаж байна' : driverAccess.status === 'error' ? 'Алдаа' : !driverApproved ? 'Бүртгэлгүй' : driverAccess.verified ? 'Зөвшөөрөгдсөн' : 'Шалгагдаж байна'}
-                tone={!driverApproved ? 'warning' : driverAccess.verified ? 'positive' : 'warning'}
-              />
-            </View>
-            {mode === 'account' ? (
-              <MenuRow icon="car" title={driverApproved ? 'Машины мэдээлэл' : 'Жолоочоор бүртгүүлэх'} detail={driverApproved ? 'Марк, улсын дугаар, суудал' : 'Нэр, утас, машинаа оруулна'} onPress={() => router.push('/driver/onboarding')} last={!driverApproved} />
-            ) : (
-              <MenuRow icon="idCard" title="Баталгаажуулалт" detail={driverApproved ? '5/5 алхам дууссан' : 'Демо баримтаа илгээнэ үү'} onPress={() => router.push('/driver/onboarding')} last={!driverApproved} />
-            )}
+            {driverAccess.status === 'loading' ? <View style={styles.inlineState}><LoadingState label="Жолоочийн бүртгэл шалгаж байна…" /></View> : null}
+            {driverAccess.status === 'error' ? <MenuRow icon="warning" title="Жолоочийн мэдээлэл уншиж чадсангүй" detail="Дахин оролдох" onPress={driverAccess.retry} /> : null}
+            {driverApproved ? <MenuRow icon={mode === 'account' ? 'idCard' : 'document'} title={mode === 'account' ? 'Машины мэдээлэл' : 'Баталгаажуулалт'} detail={mode === 'account' ? 'Марк, улсын дугаар, суудал' : '5/5 алхам дууссан'} onPress={() => router.push('/driver/onboarding')} /> : null}
             {driverApproved ? <MenuRow icon="money" title="Орлогын тайлан" detail="7 хоногийн орлого, зардал" onPress={() => router.push('/driver/earnings')} last /> : null}
-          </SectionCard>
+          </ListCard>
         ) : null}
 
-        <SectionCard title="Аялал">
-          <MenuRow icon="history" title="Аяллын түүх" detail={tripCountLabel(trips, role)} onPress={() => router.push({ pathname: '/profile/trips', params: { role } })} />
-          <MenuRow icon="edit" title="Хувийн мэдээлэл" detail="Нэр, утас, хүйс" onPress={() => router.push('/profile/edit')} last={isDriver} />
+        <ListCard>
+          <MenuRow icon="idCard" title="Хувийн мэдээлэл" detail={`${profile.fullName} · ${genderLabels[profile.gender]}`} onPress={() => router.push('/profile/edit')} />
+          <MenuRow icon="history" title="Аяллын түүх" detail={tripCountLabel(trips, role)} onPress={() => router.push({ pathname: '/profile/trips', params: { role } })} last={isDriver} />
           {isDriver ? null : <MenuRow icon="car" title="Жолооч болох" detail="Замдаа зорчигч аваад зардлаа хуваа" onPress={() => { setRole('driver'); openDriverFlow(); }} last />}
-        </SectionCard>
+        </ListCard>
 
-        <SectionCard title="Тохиргоо">
+        <ListCard title="Тохиргоо">
           <ToggleRow icon="bell" title="Мэдэгдэл" detail="Жолооч ирэх, аялал эхлэх үед" value={notificationsEnabled} onValueChange={setNotificationsEnabled} />
           <ToggleRow icon="women" title="Зөвхөн эмэгтэй жолооч" detail="Тохирох жолоочийг шүүнэ" value={womenOnly} onValueChange={setWomenOnly} last />
-        </SectionCard>
+        </ListCard>
 
-        {mode === 'account' ? (
-          <SectionCard title="Бүртгэл">
-            <View style={styles.account}>
-              <AppText size={12} tone="secondary">Нэвтэрсэн и-мэйл</AppText>
-              <AppText weight="800">{email}</AppText>
-            </View>
-            {signOutError ? <AppText size={12} style={styles.errorText}>{signOutError}</AppText> : null}
-            <AppButton title="Гарах" variant="secondary" onPress={handleSignOut} loading={signingOut} style={styles.accountButton} />
-          </SectionCard>
+        {mode === 'demo' ? (
+          <View style={styles.demoNote}>
+            <AppText size={13} tone="secondary">
+              {`${hasLocalEdits ? 'Таны засвар зөвхөн энэ төхөөрөмж дээр хадгалагдсан. ' : ''}Демо горим: өгөгдөл хадгалагдахгүй, төлбөр, SMS, SOS жинхэнэ биш.`}
+            </AppText>
+          </View>
         ) : null}
 
-        <View style={styles.demoNote}>
-          <AppText size={12} weight="900">{source === 'supabase' ? 'Профайл: таны бүртгэл' : 'Профайл: демо өгөгдөл'}</AppText>
-          <AppText size={12} tone="secondary">
-            {mode === 'account'
-              ? 'Профайл, захиалга, аяллын түүх таны бүртгэлд хадгалагдана. Төлбөр, жолоочийн баталгаажуулалт, SMS, SOS демо хэвээр.'
-              : `${hasLocalEdits ? 'Таны засвар зөвхөн энэ төхөөрөмж дээр хадгалагдсан. ' : ''}Демо горимд засвар DB-д хадгалагдахгүй. Аяллын түүх, төлбөр, SMS, SOS демо хэвээр.`}
-          </AppText>
-        </View>
-        {mode === 'demo' && isSupabaseConfigured ? (
-          <AppButton title="Нэвтрэх / Бүртгүүлэх" onPress={openSignIn} style={styles.signInButton} />
-        ) : null}
-        {mode === 'demo' ? <AppButton title="Демо төлөвийг шинэчлэх" variant="secondary" onPress={resetAll} /> : null}
-      </ScreenContainer>
+        <ListCard>
+          {mode === 'account' ? (
+            <>
+              <View style={styles.accountRow}>
+                <AppText size={13} tone="secondary">Нэвтэрсэн и-мэйл</AppText>
+                <AppText size={15}>{email}</AppText>
+              </View>
+              <DangerRow icon="logout" title="Гарах" busy={signingOut} onPress={() => void handleSignOut()} last />
+            </>
+          ) : (
+            <>
+              {isSupabaseConfigured ? <MenuRow icon="person" title="Нэвтрэх / Бүртгүүлэх" onPress={openSignIn} /> : null}
+              <DangerRow icon="history" title="Демо төлөвийг шинэчлэх" onPress={resetAll} last />
+            </>
+          )}
+        </ListCard>
+        {signOutError ? <AppText size={13} style={styles.errorText}>{signOutError}</AppText> : null}
+      </ScrollView>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   page: { flex: 1, backgroundColor: colors.background },
-  loading: { marginBottom: spacing.md },
-  errorCard: { gap: spacing.sm, padding: spacing.lg, borderRadius: 18, backgroundColor: colors.dangerSoft, marginBottom: spacing.md },
+  topBar: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: spacing.md, paddingBottom: spacing.sm, backgroundColor: colors.surface, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.handle },
+  topSide: { width: 48, height: 48, alignItems: 'center', justifyContent: 'center' },
+  topRight: { alignItems: 'flex-end' },
+  topTitle: { flex: 1, textAlign: 'center' },
+  content: { width: '100%', maxWidth: 560, alignSelf: 'center', paddingHorizontal: spacing.lg },
+  loading: { marginVertical: spacing.lg },
+  inlineState: { padding: spacing.md },
+  errorCard: { gap: spacing.sm, padding: spacing.lg, borderRadius: radii.lg, backgroundColor: colors.dangerSoft, marginBottom: spacing.lg },
   errorText: { color: colors.danger },
-  stats: { flexDirection: 'row', gap: spacing.sm, marginBottom: spacing.md },
-  driverError: { gap: spacing.xs, marginBottom: spacing.sm },
-  enterDriverButton: { marginVertical: spacing.sm },
-  vehicle: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingVertical: spacing.sm, borderBottomWidth: 1, borderBottomColor: colors.border },
-  flex: { flex: 1 },
-  account: { gap: 2, paddingVertical: spacing.sm },
-  accountButton: { marginBottom: spacing.sm },
-  signInButton: { marginBottom: spacing.sm },
-  demoNote: { gap: spacing.xs, padding: spacing.lg, borderRadius: 18, backgroundColor: colors.highlightSoft, marginBottom: spacing.md },
+  accountRow: { gap: 2, paddingHorizontal: spacing.lg, paddingVertical: spacing.md, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.handle },
+  demoNote: { padding: spacing.lg, borderRadius: radii.lg, backgroundColor: colors.highlightSoft, marginBottom: spacing.lg },
 });
