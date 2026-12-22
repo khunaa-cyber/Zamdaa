@@ -24,6 +24,8 @@ The schema lives in `supabase/migrations/`, applied in this order:
 
 ## Deploy the migrations
 
+> **Not yet on the live project (as of 2026-12-22):** `20261222080000_abandon_by_booked_run.sql` and `20261222090000_planned_detour_routes.sql` are in `main` but have not been applied to `avdtgluxwequlynpclna`. Until they are, rides left open on recurring routes keep their seat, door pickups are refused with "Not on route", and the driver app skips saving `planned_polyline`. Apply them in this order. Whether `20261216040000_roll_recurring_routes.sql` was applied has not been confirmed.
+
 Apply the migrations through the Supabase CLI, which skips those already applied:
 
 ```bash
@@ -41,11 +43,15 @@ Use the publishable/anon key only in the app. Never place a Supabase database pa
 
 ## Mobile data flow
 
-`src/features/database/driver-route-repository.ts` reads published routes directly from Supabase using the publishable key and the database RLS policies. The passenger matches screen displays this live route data. PostGIS EWKB points are decoded locally to calculate the route's straight-line distance without calling Google APIs.
+`src/features/database/driver-route-repository.ts` reads published routes directly from Supabase using the publishable key and the database RLS policies, including each route's road path (`route_polyline`, which PostgREST returns as GeoJSON). The passenger app matches the trip against those paths on the phone (see [How a passenger is matched to a route](#how-a-passenger-is-matched-to-a-route)); the server checks the chosen points again in `request_ride`.
 
 The app does not write payments or final fares; those remain demo-only until server endpoints enforce the production rules. Booking changes go to the database, which checks them (see [Ride request flow](#ride-request-flow)). If Supabase is not configured, the route list uses the existing demo fixture as an Expo Go-compatible fallback.
 
 The current public route query intentionally selects only the driver's display name, rating, and verification flag. Phone numbers, bank accounts, KYC documents, payments, and audit logs are not selected by the app.
+
+## Route access
+
+Anyone may read published routes (RLS); a driver also reads their own drafts. Every `driver_routes` column is readable except `planned_polyline`: the planned path passes riders' own addresses, so nobody reads it through the API. Only the route's driver may write a route, including its planned path. A plan belongs to one run: it is cleared whenever `departure_time` changes. New `driver_routes` columns are private until a migration grants access to them.
 
 ## Profile access
 
@@ -61,10 +67,12 @@ The phone number is readable only by its owner, through `my_profile()`. `role`, 
 1. The passenger calls `request_ride(p_route_id, p_pickup, p_dropoff, p_shared_km)`. Direct inserts into `bookings` are refused. The function rejects the request when:
    - the route is not published, is full, belongs to the passenger, or departed more than 5 minutes ago;
    - the route is women-only and the passenger's profile gender is not female;
-   - the detour is longer than the route's `max_detour_km`;
+   - the drop-off does not come after the pickup along the route's path ("Wrong direction");
+   - a point is more than 120 m from the path and the route allows no detour ("Not on route");
+   - fetching the passenger would push the route's detours (accepted and started rides plus this one) over `max_detour_km` ("Route too far"); routes saved without a path use the older straight-line detour check;
    - the passenger already has an unfinished booking.
 2. The new booking is `REQUESTED` with a boarding code (`pin_code`) and an `expires_at`: 3 minutes, or less when the route leaves sooner (at least 1 minute). It does not take a seat yet.
-3. The driver accepts or declines. `available_seats` is recomputed from the bookings that hold a seat, so any value the app sends is overwritten.
+3. The driver accepts or declines. Accepting re-checks the seats and the detour budget, since other requests may have been accepted meanwhile. `available_seats` is recomputed from the bookings that hold a seat, so any value the app sends is overwritten.
 4. The `bookings_guard` trigger allows only these changes:
 
 | From | Passenger may set | Driver may set |
@@ -75,15 +83,15 @@ The phone number is readable only by its owner, through `my_profile()`. `role`, 
 
 After the deadline a request can only become `EXPIRED` or `CANCELLED`.
 
-An `ACCEPTED` or `IN_PROGRESS` ride left untouched is abandoned 12 hours after its last change or the route's departure, whichever is later. It becomes `CANCELLED`, which frees the seat and lets the passenger book again. Nobody is charged or paid for it.
+An `ACCEPTED` or `IN_PROGRESS` ride left untouched is abandoned 12 hours after its last change or the departure of the run it was booked for (`bookings.run_departure`, set once when the booking is made), whichever is later. A recurring route's `departure_time` moves on every day, so the booking keeps its own run's time. The ride becomes `CANCELLED`, which frees the seat and lets the passenger book again. Nobody is charged or paid for it.
 
-A pg_cron job calls `expire_stale_requests()` every minute. The function also runs on every new request and when a passenger's app sees a stale booking.
+pg_cron calls `expire_stale_requests()` every minute and `roll_recurring_routes()` every 10 minutes (moves a published recurring route to its next Monday–Friday run 30 minutes after it leaves). `expire_stale_requests()` also runs on every new request and when a passenger's app sees a stale booking.
 
 ### Boarding code
 
 Neither side can select `bookings.pin_code`. The passenger reads their own code through `my_boarding_code(p_booking_id)` while the booking is unfinished. The driver types it in and the app calls `start_ride(p_booking_id, p_pin)`, which returns `{ ok, attempts_left }`. After 5 wrong codes the booking can no longer start; the driver can only cancel it as a no-show.
 
-New `bookings` columns are private until a migration grants access to them, `select *` on the table is refused, and users may update only `status`, `updated_at` and `cancel_reason`.
+New `bookings` columns are private until a migration grants access to them, `select *` on the table is refused, and users may update only `status`, `updated_at` and `cancel_reason`. `detour_km`, `shared_km`, `run_departure` and `final_price` are set by the database alone.
 
 ### Car details
 
@@ -108,12 +116,13 @@ Drivers use the app-wide Supabase sign-in (`/auth/sign-in`, `features/auth`). Af
 | Accept passengers | `bookings.status = ACCEPTED` |
 | Decline a request | `bookings.status = REJECTED` |
 | No-show | `bookings.status = CANCELLED`, `cancel_reason = no_show`; the database returns the seat |
+| Start the trip | orders the stops on the phone, then `update driver_routes.planned_polyline` with the road path through them (skipped quietly if it fails) |
 | PIN verified at pickup | `start_ride(booking, code)` sets `bookings.status = IN_PROGRESS` |
 | Drop-off | `bookings.status = COMPLETED` |
 | Finish a quick offer | route `completed`, waiting requests `CANCELLED` (a recurring route stays `published`) |
 | Cancel offer | route `cancelled`, its waiting and accepted bookings `CANCELLED` |
 
-Reads (`driver_routes` of the driver plus `bookings` on them with the passenger's name, gender and rating) refresh on Realtime events and every 15 seconds. Trip history and earnings are calculated from the last 7 days of completed routes with the shared cost rule; `final_price`, `wait_fee` and `payments` are not written by the app.
+Reads (`driver_routes` of the driver plus `bookings` on them with the passenger's name, gender and rating) refresh on Realtime events and every 15 seconds. Trip history and earnings come from the passengers dropped off in the last 30 days: the fare the database settled (`final_price`) when there is one, otherwise the shared cost rule. `final_price`, `wait_fee` and `payments` are not written by the app.
 
 A signed-in user registers before the driver section opens: name and phone go to `profiles`, car model, plate and seats to their own `driver_kyc` row. The document statuses stay `pending`, because the app does not check documents; only the service role or the SQL Editor can change them. Guest demo mode uses a 5-step demo checklist instead, stored only on the device. The database refuses a published route from a user without a car model and plate, but it does not check that the car is real or that the documents are approved.
 
@@ -137,7 +146,7 @@ Supabase-ийн **Authentication → URL Configuration** хэсэгт:
 
 Routes are driver-first: the car follows `driver_routes.route_polyline` unchanged.
 
-1. **Saving the path.** The driver app gets the road path from Google Routes and simplifies it with Ramer–Douglas–Peucker (3 m tolerance, at most 400 points), so bends are kept. Without Google a straight line is saved.
+1. **Saving the path.** Google Routes offers up to three ways and the driver picks one. The app simplifies it with Ramer–Douglas–Peucker (3 m tolerance, at most 400 points), so bends are kept. Without Google a straight line between the ends is saved, and the server then accepts points along that line even where no road runs.
 2. **Finding where to board and get off.** For each published route the passenger app builds a graph and runs Dijkstra (`src/features/passenger/ride-along.ts`, `src/features/maps/graph.ts`):
    - nodes: the passenger's start, a point every ≤ 40 m along the path (plus the exact nearest points to the start and destination), the destination;
    - edges: walk start → route point (within 1.5 km, and only where the passenger arrives before the car), ride route point → next point (forward only), walk route point → destination;
